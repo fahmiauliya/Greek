@@ -6,7 +6,7 @@
 # line up pixel for pixel, and the metal shows the same damage.
 #
 # Run:  blender -b -P make_hero.py -- OUT_DIR [final|preview|quick]
-#   final = 2880 x 1920, preview = 1920 x 1280, quick = 1536 x 1024 (3:2)
+#   final = 3840 x 1920, preview = 2560 x 1280, quick = 2048 x 1024 (2:1, the sketch is the middle 3:2)
 #   First: .venv/bin/python -I make_hero_height.py W H   (the same W H as the mode)
 #   STONE_FINISH=0.8, WALL_FINISH=0.87, STONE_GRIME=0.45, WHITE=1, ALBEDO=0.84 as in B2.
 #   KEY=1.32 SUN_ANGLE=30 FILL=0.59, no cast shadows, as in B2. ENGINE stays Eevee.
@@ -30,19 +30,19 @@ OUT = os.path.abspath(argv[0] if argv else 'out')
 MODE = argv[1] if len(argv) > 1 else 'final'
 os.makedirs(OUT, exist_ok=True)
 
-W, H = {'final': (2880, 1920), 'preview': (1920, 1280), 'quick': (1536, 1024)}[MODE]
-GW, GH = {'final': (1920, 1280), 'preview': (1920, 1280), 'quick': (1536, 1024)}[MODE]  # mesh cells
+W, H = {'final': (3840, 1920), 'preview': (2560, 1280), 'quick': (2048, 1024)}[MODE]
+GW, GH = {'final': (2560, 1280), 'preview': (2560, 1280), 'quick': (2048, 1024)}[MODE]  # mesh cells
 HERE = os.path.dirname(os.path.abspath(__file__)) if '__file__' in globals() else os.getcwd()
 ENGINE = os.environ.get('ENGINE', 'EEVEE').upper()
 env = lambda k, d: float(os.environ.get(k, d))
 
-# Frame: x from -1 to 1, y from -HY to HY (y up, HY = 2/3 for 3:2). Heights in the same units.
+# Frame: x from -1 to 1, y from -HY to HY (y up, HY = 1/2 for 2:1). Heights in the same units.
 FH = 2.0 * H / W                  # frame height
 HY = FH / 2
 WEAR = env('WEAR', 1.0)           # how worn the carving is
 PITS = env('PITS', 1.0)           # how many pits
 CRACKS = env('CRACKS', 1.0)       # crack depth
-CHIPS = env('CHIPS', 1.0)         # 0 turns the chipped edges off
+CHIPS = env('CHIPS', 0.0)         # v2: off, the chips traced each outline (1 turns them back on)
 SEED = int(env('SEED', 11))
 
 t_start = time.time()
@@ -248,13 +248,14 @@ def crack(x, y, ang, length, w0, depth, branches=2, level=0):
               w0 * 0.6, depth * 0.7, branches=1 if level == 0 else 0, level=level + 1)
 
 D = 0.0013 * CRACKS
-crack(0.625, 0.56, math.radians(-100), 0.38, 0.0009, D)       # down through the medallion
-crack(-0.70, -0.66, math.radians(72), 0.34, 0.0009, D)         # up into the olive trunk
-crack(0.93, -0.66, math.radians(115), 0.22, 0.0008, D)         # the owl's rock
-crack(0.05, 0.60, math.radians(-78), 0.12, 0.0007, D * 0.8)    # top key band
-crack(0.36, -0.62, math.radians(62), 0.12, 0.0007, D * 0.8)    # bottom key band
-crack(-0.95, 0.10, math.radians(-25), 0.16, 0.0007, D * 0.8)   # the bust
-crack(-0.82, 0.62, math.radians(-60), 0.18, 0.0007, D * 0.8)   # the warrior panel
+SK = 0.75                                                      # the sketch's share of the frame width
+crack(0.625 * SK, 0.56 * SK, math.radians(-100), 0.38 * SK, 0.0009, D)   # down through the medallion
+crack(-0.70 * SK, -0.66 * SK, math.radians(72), 0.34 * SK, 0.0009, D)   # up into the olive trunk
+crack(0.93 * SK, -0.66 * SK, math.radians(115), 0.22 * SK, 0.0008, D)   # the owl's rock
+crack(0.05 * SK, 0.60 * SK, math.radians(-78), 0.12 * SK, 0.0007, D * 0.8)   # top key band
+crack(0.36 * SK, -0.62 * SK, math.radians(62), 0.12 * SK, 0.0007, D * 0.8)   # bottom key band
+crack(-0.95 * SK, 0.10 * SK, math.radians(-25), 0.16 * SK, 0.0007, D * 0.8)  # the bust
+crack(-0.82 * SK, 0.62 * SK, math.radians(-60), 0.18 * SK, 0.0007, D * 0.8)  # the warrior panel
 print('cracks', round(time.time() - t_start, 1), 's')
 
 # ---------------------------------------------------------------- the whole surface
@@ -262,7 +263,7 @@ print('cracks', round(time.time() - t_start, 1), 's')
 # the open wall stays clean; the pot keeps all its texture and damage
 NEAR = smoothstep(-0.006, -0.001, EDGE)                              # 1 on the pot and its soft edge, 0 on the open wall
 WALL = WALL_BIG + NEAR * WALL_SMALL
-PIT = PIT * NEAR                                                     # no pits or patches on the open wall
+PIT = PIT * smoothstep(0.0, 0.004, EDGE)                             # pits only on the objects, no ring along the outline
 CRK = CRK * smoothstep(-0.050, -0.006, EDGE)                         # cracks fade out just past the pot
 SHAPE = (HP + WALL + PIT + CRK).astype(F32)                          # the carved shape
 stone.LOOK['grime'] = env('STONE_GRIME', 0.45)                       # light dirt in the hollows, so the pot reads smooth
@@ -307,6 +308,8 @@ mask = outline * smoothstep(0.15, 0.4, keep)
 WHITE = env('WHITE', 1.0)
 ALB = env('ALBEDO', 0.84)
 tone = STONE['tone'] / float(np.median(STONE['tone']))
+rim = 1 - smoothstep(0.0, 5 * px, np.abs(EDGE))                     # a few px either side of the outline
+tone = tone + rim * np.clip(1.0 - tone, 0, None) * env('RIM_CLEAN', 0.85)   # dirt there is mostly washed off
 ALBEDO_RGB = stone.colour(tone, STONE['warm'], ALB, WHITE)
 del STONE, tone
 

@@ -1,7 +1,9 @@
 # Builds make_hero.py from B2's make_cave_b2.py by exact replacements (each must match once),
 # so every change from B2 is listed here. Run: python3 build_make_hero.py
 #   - the pot's procedural height and outline -> the Option 1 hero height and mask (work/hero_*.npy)
-#   - 3:2 frame (x -1..1, y -2/3..2/3), sizes quick 1536x1024, preview 1920x1280, final 2880x1920
+#   - 2:1 frame as in B2 (x -1..1, y -1/2..1/2): the 3:2 sketch in the middle, plain wall left and right;
+#     sizes quick 2048x1024, preview 2560x1280, final 3840x1920
+#   - v2: no outline chips, no grime on the silhouette edge, pits only on the objects
 #   - chips along the objects' outline, cracks through the objects (NEAR rule kept from B2)
 #   - B2's white settings, light and passes unchanged
 import hashlib, pathlib
@@ -31,7 +33,7 @@ cut('# Greek pot, Variant B2', 'import bpy', '''# Greek hero background, Option 
 # line up pixel for pixel, and the metal shows the same damage.
 #
 # Run:  blender -b -P make_hero.py -- OUT_DIR [final|preview|quick]
-#   final = 2880 x 1920, preview = 1920 x 1280, quick = 1536 x 1024 (3:2)
+#   final = 3840 x 1920, preview = 2560 x 1280, quick = 2048 x 1024 (2:1, the sketch is the middle 3:2)
 #   First: .venv/bin/python -I make_hero_height.py W H   (the same W H as the mode)
 #   STONE_FINISH=0.8, WALL_FINISH=0.87, STONE_GRIME=0.45, WHITE=1, ALBEDO=0.84 as in B2.
 #   KEY=1.32 SUN_ANGLE=30 FILL=0.59, no cast shadows, as in B2. ENGINE stays Eevee.
@@ -49,19 +51,19 @@ cut('# Greek pot, Variant B2', 'import bpy', '''# Greek hero background, Option 
 
 rep("""W, H = {'final': (4096, 2048), 'preview': (2048, 1024), 'quick': (1024, 512)}[MODE]
 GW, GH = {'final': (2048, 1024), 'preview': (2048, 1024), 'quick': (1024, 512)}[MODE]  # mesh cells
-""", """W, H = {'final': (2880, 1920), 'preview': (1920, 1280), 'quick': (1536, 1024)}[MODE]
-GW, GH = {'final': (1920, 1280), 'preview': (1920, 1280), 'quick': (1536, 1024)}[MODE]  # mesh cells
+""", """W, H = {'final': (3840, 1920), 'preview': (2560, 1280), 'quick': (2048, 1024)}[MODE]
+GW, GH = {'final': (2560, 1280), 'preview': (2560, 1280), 'quick': (2048, 1024)}[MODE]  # mesh cells
 HERE = os.path.dirname(os.path.abspath(__file__)) if '__file__' in globals() else os.getcwd()
 """)
 
 # ---- frame and the pot -> the hero
-cut('# Frame: x from -1 to 1', '# ---------------------------------------------------------------- helpers', '''# Frame: x from -1 to 1, y from -HY to HY (y up, HY = 2/3 for 3:2). Heights in the same units.
+cut('# Frame: x from -1 to 1', '# ---------------------------------------------------------------- helpers', '''# Frame: x from -1 to 1, y from -HY to HY (y up, HY = 1/2 for 2:1). Heights in the same units.
 FH = 2.0 * H / W                  # frame height
 HY = FH / 2
 WEAR = env('WEAR', 1.0)           # how worn the carving is
 PITS = env('PITS', 1.0)           # how many pits
 CRACKS = env('CRACKS', 1.0)       # crack depth
-CHIPS = env('CHIPS', 1.0)         # 0 turns the chipped edges off
+CHIPS = env('CHIPS', 0.0)         # v2: off, the chips traced each outline (1 turns them back on)
 SEED = int(env('SEED', 11))
 
 t_start = time.time()
@@ -137,14 +139,25 @@ rep('''crack(0.30, 0.52, math.radians(-98), 0.78, 0.0010, D)          # from the
 crack(-0.52, -0.52, math.radians(68), 0.50, 0.0009, D)         # from the bottom left, up into the foot
 crack(-0.62, 0.28, math.radians(-18), 0.36, 0.0007, D * 0.8)   # wall, upper left
 crack(0.62, -0.30, math.radians(158), 0.30, 0.0007, D * 0.8)   # wall, lower right
-''', '''crack(0.625, 0.56, math.radians(-100), 0.38, 0.0009, D)       # down through the medallion
-crack(-0.70, -0.66, math.radians(72), 0.34, 0.0009, D)         # up into the olive trunk
-crack(0.93, -0.66, math.radians(115), 0.22, 0.0008, D)         # the owl's rock
-crack(0.05, 0.60, math.radians(-78), 0.12, 0.0007, D * 0.8)    # top key band
-crack(0.36, -0.62, math.radians(62), 0.12, 0.0007, D * 0.8)    # bottom key band
-crack(-0.95, 0.10, math.radians(-25), 0.16, 0.0007, D * 0.8)   # the bust
-crack(-0.82, 0.62, math.radians(-60), 0.18, 0.0007, D * 0.8)   # the warrior panel
+''', '''SK = 0.75                                                      # the sketch's share of the frame width
+crack(0.625 * SK, 0.56 * SK, math.radians(-100), 0.38 * SK, 0.0009, D)   # down through the medallion
+crack(-0.70 * SK, -0.66 * SK, math.radians(72), 0.34 * SK, 0.0009, D)   # up into the olive trunk
+crack(0.93 * SK, -0.66 * SK, math.radians(115), 0.22 * SK, 0.0008, D)   # the owl's rock
+crack(0.05 * SK, 0.60 * SK, math.radians(-78), 0.12 * SK, 0.0007, D * 0.8)   # top key band
+crack(0.36 * SK, -0.62 * SK, math.radians(62), 0.12 * SK, 0.0007, D * 0.8)   # bottom key band
+crack(-0.95 * SK, 0.10 * SK, math.radians(-25), 0.16 * SK, 0.0007, D * 0.8)  # the bust
+crack(-0.82 * SK, 0.62 * SK, math.radians(-60), 0.18 * SK, 0.0007, D * 0.8)  # the warrior panel
 ''')
+
+# ---- pits only on the objects themselves, so they do not trace a ring around each outline
+rep("PIT = PIT * NEAR                                                     # no pits or patches on the open wall\n",
+    "PIT = PIT * smoothstep(0.0, 0.004, EDGE)                             # pits only on the objects, no ring along the outline\n")
+
+# ---- v2: no grime line along the silhouette (it drew an outline round every object)
+rep("tone = STONE['tone'] / float(np.median(STONE['tone']))\n",
+    "tone = STONE['tone'] / float(np.median(STONE['tone']))\n"
+    "rim = 1 - smoothstep(0.0, 5 * px, np.abs(EDGE))                     # a few px either side of the outline\n"
+    "tone = tone + rim * np.clip(1.0 - tone, 0, None) * env('RIM_CLEAN', 0.85)   # dirt there is mostly washed off\n")
 
 # ---- relief.json for the page
 rep("""    json.dump({'width': W, 'height': H, 'frame': [2.0, 1.0], 'heightMin': HMIN, 'heightScale': HMAX - HMIN,
