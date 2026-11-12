@@ -382,7 +382,7 @@ function step() {
   renderer.render(scene, camera);
 }
 // ---------------------------------------------------------------- the scripted cursor
-const DT = 1 / 30, CYCLE = 8.0, STEPS = Math.round(CYCLE / DT);
+const DT = 1 / 60, CYCLE = 8.0, STEPS = Math.round(CYCLE / DT);
 // a closed path in window px: part of the rim, then across Achilles' face, the joined hands,
 // Patroclus' face, and back to the rim
 const CTRL = [[795, 330], [690, 236], [545, 205], [395, 240], [300, 330], [372, 420], [455, 450],
@@ -444,7 +444,7 @@ Promise.all([
   s.heightMin.value = info.heightMin; s.heightScale.value = info.heightScale;
   window.__hero.ready = true;
   resize();
-  for (let i = 0; i < 3 * STEPS; i++) demoStep();         // warm-up: three full cycles; from then on every cycle is identical (measured), so the loop is seamless
+  for (let i = 0; i < 5 * STEPS; i++) demoStep();         // warm-up: five full cycles (at 1/60 s every cycle is identical from the 4th on, measured), so the loop is seamless
   tick = 0;
   window.__hero.ready = true;
   let acc = 0, last = performance.now();

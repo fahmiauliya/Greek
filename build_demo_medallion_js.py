@@ -3,8 +3,8 @@
 #     on the medallion; the page shows it centred and scaled to fit the browser window, on the wall colour
 #   - reveal3's hover look: the cursor's light leaves the stone as baked (stoneGain 0); the metal unchanged
 #   - the hover works on the medallion disc only (public/demo-medallion/mask.png)
-#   - a scripted cursor on a closed, smooth 8 s path, on a fixed 1/30 s clock (the same timeline the
-#     video export will use), warmed up for three cycles so the loop is seamless; a small ring cursor on top
+#   - a scripted cursor on a closed, smooth 8 s path, on a fixed 1/60 s clock (the same timeline the
+#     video export will use), warmed up for five cycles so the loop is seamless; a small ring cursor on top
 # Run: python3 build_demo_medallion_js.py
 import pathlib
 
@@ -54,7 +54,7 @@ for l in ("window.addEventListener('pointermove', addPoint);\n", "window.addEven
     rep(l, '')                                          # the demo cursor is scripted, not the mouse
 rep("map((f) => load('/hero-v7/' + f))", "map((f) => load((f === 'mask.png' ? '/demo-medallion/' : '/hero-v7/') + f))")
 rep("function frame() { step(); requestAnimationFrame(frame); }", """// ---------------------------------------------------------------- the scripted cursor
-const DT = 1 / 30, CYCLE = 8.0, STEPS = Math.round(CYCLE / DT);
+const DT = 1 / 60, CYCLE = 8.0, STEPS = Math.round(CYCLE / DT);
 // a closed path in window px: part of the rim, then across Achilles' face, the joined hands,
 // Patroclus' face, and back to the rim
 const CTRL = [[795, 330], [690, 236], [545, 205], [395, 240], [300, 330], [372, 420], [455, 450],
@@ -96,7 +96,7 @@ function demoStep() {
 }
 function frame() { step(); requestAnimationFrame(frame); }""")
 rep("  if (MANUAL) step(); else requestAnimationFrame(frame);\n});", """  resize();
-  for (let i = 0; i < 3 * STEPS; i++) demoStep();         // warm-up: three full cycles; from then on every cycle is identical (measured), so the loop is seamless
+  for (let i = 0; i < 5 * STEPS; i++) demoStep();         // warm-up: five full cycles (at 1/60 s every cycle is identical from the 4th on, measured), so the loop is seamless
   tick = 0;
   window.__hero.ready = true;
   let acc = 0, last = performance.now();
