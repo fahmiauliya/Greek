@@ -96,6 +96,10 @@ CUT = load_hero('cut')                                              # the carved
 EDGE = load_hero('edge')                                            # signed distance to the outline, + inside
 wear = np.clip(0.45 + 0.75 * fbm(0.16, 3), 0, 1) * WEAR             # some areas more worn than others
 RISE = env('RISE', 1.0)                                             # v5-rise intro frames: 0 = plain wall, 1 = the finished carving
+MAPPED = 'RISE_MAP' in os.environ                                    # v7-reveal: a per-pixel rise (each object's front)
+if MAPPED:
+    RISE = RISE * np.load(os.environ['RISE_MAP']).astype(F32)
+    assert RISE.shape == (H, W), RISE.shape
 REL = REL * RISE; CUT = CUT * RISE
 HP = REL + 0.6 * wear * (blur(REL, 0.0016 / px) - REL)               # a little rounded; depth is soft already
 HP = (HP + CUT).astype(F32)                                         # the letters stay crisp
@@ -204,7 +208,7 @@ def more_cracks():
         j, i = obj[crng.integers(len(obj))]
         x, y = to_frame(i, j)
         crack(x, y, math.radians(crng.uniform(0, 360)), crng.uniform(0.06, 0.16), CRACK_W * 1.2, CRACK_D, branches=1)
-    new = wall_part + (CRK - wall_part) * RISE                     # cracks on the objects rise with them
+    new = CRK * RISE if MAPPED else wall_part + (CRK - wall_part) * RISE   # cracks on the objects rise with them (v7-reveal: all of them, with the front)
     CRK = keep
     # tiny chipped spots along the new cracks
     along = np.argwhere(new < -0.5 * CRACK_D * 0.7)
@@ -252,6 +256,10 @@ rep("SK = 0.75                                                      # the sketch
     "SK = 0.75 * CS                                                 # the sketch's share of the frame width")
 rep("REL = REL * RISE; CUT = CUT * RISE", "REL = REL * RISE * CS; CUT = CUT * RISE * CS   # (CS keeps the slopes when the frame grows a margin)")
 rep("('fast_gi_distance', 0.3)", "('fast_gi_distance', env('FAST_GI_DIST', 0.3))")
+
+# ---- v7-reveal: with a rise map the wall's grain arrives with the front too (start: a clean wall)
+rep("FINISH = NEAR * env('STONE_FINISH', 0.8) + (1 - NEAR) * env('WALL_FINISH', 0.87)",
+    "FINISH = NEAR * env('STONE_FINISH', 0.8) + (1 - NEAR) * ((1 - (1 - env('WALL_FINISH', 0.87)) * RISE) if MAPPED else env('WALL_FINISH', 0.87))")
 
 # ---- relief.json for the page
 rep("""    json.dump({'width': W, 'height': H, 'frame': [2.0, 1.0], 'heightMin': HMIN, 'heightScale': HMAX - HMIN,

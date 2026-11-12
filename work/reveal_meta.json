@@ -1,0 +1,30 @@
+{
+ "order": [
+  "Athena",
+  "olive tree",
+  "victor, amphora and Nike",
+  "bust",
+  "warriors",
+  "top key band",
+  "medallion",
+  "pomegranate",
+  "owl and rock",
+  "bottom key band",
+  "free words"
+ ],
+ "starts": {
+  "Athena": 0.0,
+  "olive tree": 0.177,
+  "victor, amphora and Nike": 0.327,
+  "bust": 0.506,
+  "warriors": 0.631,
+  "top key band": 0.787,
+  "medallion": 0.93,
+  "owl and rock": 1.228,
+  "bottom key band": 1.401,
+  "free words": 1.553
+ },
+ "spread": 0.5,
+ "ramp": 0.25,
+ "t_end": 2.722475290298462
+}
