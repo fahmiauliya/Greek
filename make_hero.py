@@ -316,7 +316,8 @@ NEAR = smoothstep(-0.006, -0.001, EDGE)                              # 1 on the 
 WALL = WALL_BIG + NEAR * WALL_SMALL
 SIDEM = np.load(os.path.join(HERE, 'work', 'hero_side.npy')).astype(F32) if os.path.exists(os.path.join(HERE, 'work', 'hero_side.npy')) else np.zeros((H, W), F32)
 SIDEM = SIDEM if SIDEM.shape == (H, W) else np.zeros((H, W), F32)    # v5: the side figures (edge clean-up applies only there)
-PIT = PIT * (smoothstep(0.0, 0.004, EDGE) * (1 - SIDEM) + smoothstep(6 * px, 6 * px + 0.004, EDGE) * SIDEM)   # v2 rule on the core, v4 edge band on the side figures
+EB = env('EDGE_BAND', 6)                                            # px of clean band at the outline
+PIT = PIT * (smoothstep(0.0, 0.004, EDGE) * (1 - SIDEM) + smoothstep(EB * px, EB * px + 0.004, EDGE) * SIDEM)   # v2 rule on the core, v4 edge band on the side figures
 CRK = CRK * smoothstep(-0.050, -0.006, EDGE)                         # cracks fade out just past the pot
 CRK = CRK + more_cracks()                                           # v4: an old wall's cracks (seeded, tunable)
 SHAPE = (HP + WALL + PIT + CRK).astype(F32)                          # the carved shape
@@ -326,7 +327,7 @@ FINISH = NEAR * env('STONE_FINISH', 0.8) + (1 - NEAR) * env('WALL_FINISH', 0.87)
 METAL_GRAIN = 0.25                                                   # share of B's weathered surface the metal shows (as in B)
 STONE = stone.Stone(W, H, px).make(SHAPE, breaks=CHIPMASK, inside=np.clip(EDGE / (8 * px), 0, 1), finish=FINISH)   # the stone's own surface and colour
 del FINISH, NEAR
-calm = 1 - 0.85 * (1 - smoothstep(0.0, 6 * px, np.abs(EDGE))) * SIDEM   # v5: edge band calmed on the side figures only (core as v2)
+calm = 1 - 0.85 * (1 - smoothstep(0.0, EB * px, np.abs(EDGE))) * SIDEM   # v5: edge band calmed on the side figures only (core as v2)
 for _k in ('height', 'damage', 'surface'):
     STONE[_k] = STONE[_k] * calm
 HF = (SHAPE + STONE['height']).astype(F32)

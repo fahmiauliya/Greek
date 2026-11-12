@@ -156,10 +156,11 @@ if env('COLUMNS', 0) == 2:                                                  # on
 rep("PIT = PIT * NEAR                                                     # no pits or patches on the open wall\n",
     "SIDEM = np.load(os.path.join(HERE, 'work', 'hero_side.npy')).astype(F32) if os.path.exists(os.path.join(HERE, 'work', 'hero_side.npy')) else np.zeros((H, W), F32)\n"
     "SIDEM = SIDEM if SIDEM.shape == (H, W) else np.zeros((H, W), F32)    # v5: the side figures (edge clean-up applies only there)\n"
-    "PIT = PIT * (smoothstep(0.0, 0.004, EDGE) * (1 - SIDEM) + smoothstep(6 * px, 6 * px + 0.004, EDGE) * SIDEM)   # v2 rule on the core, v4 edge band on the side figures\n")
+    "EB = env('EDGE_BAND', 6)                                            # px of clean band at the outline\n"
+    "PIT = PIT * (smoothstep(0.0, 0.004, EDGE) * (1 - SIDEM) + smoothstep(EB * px, EB * px + 0.004, EDGE) * SIDEM)   # v2 rule on the core, v4 edge band on the side figures\n")
 # v4: the stone's own erosion stays off the outline too (it read as a dotted line round every object)
 rep("HF = (SHAPE + STONE['height']).astype(F32)\n",
-    "calm = 1 - 0.85 * (1 - smoothstep(0.0, 6 * px, np.abs(EDGE))) * SIDEM   # v5: edge band calmed on the side figures only (core as v2)\n"
+    "calm = 1 - 0.85 * (1 - smoothstep(0.0, EB * px, np.abs(EDGE))) * SIDEM   # v5: edge band calmed on the side figures only (core as v2)\n"
     "for _k in ('height', 'damage', 'surface'):\n"
     "    STONE[_k] = STONE[_k] * calm\n"
     "HF = (SHAPE + STONE['height']).astype(F32)\n")
