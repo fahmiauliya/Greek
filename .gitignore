@@ -1,0 +1,16 @@
+.venv/
+node_modules/
+__pycache__/
+*.pyc
+.DS_Store
+.hf/
+work/*.npy
+out/quick/
+work/core/*.npy
+out/demo_frames/
+out/scroll2_shots/
+out/scroll3_shots/
+out/scroll4_shots/
+out/scroll5_shots/
+out/scroll6_shots/
+scroll-check/scroll7/raw/

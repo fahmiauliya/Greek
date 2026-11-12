@@ -1,0 +1,399 @@
+// Variant B2: Variant B with a clean, honed stone surface (stone.py finish 0.8: the grain,
+// stains and flecks are only a faint trace; the cracks, holes and chipped edges stay)
+// and a white torch light. The metal looks the same as B: its faint grain is already
+// in shape.png, so metalGrain is 0 here.
+// public/v4b2/ holds the maps from make_cave_b2.py (same view, pixel aligned):
+//   plaster.jpg, normal.png, shape.png, height.png, fold.png, mask.png, relief.json
+import * as THREE from 'three';
+
+const IMG_ASPECT = 2;           // the maps are 2:1
+const POT = 0.71;               // pot height as a share of the image
+const REACH = 0.6;              // metal reach compared with the reference brush (sized to the torch glow)
+
+const TUNE = {
+  // trail (the reference numbers, scaled to the pot and to the torch glow)
+  brushFull: 0.31 * POT * REACH,   // full metal inside this radius (image heights)
+  brushZero: 0.52 * POT * REACH,   // no metal outside this radius
+  trailLength: 0.83 * POT * REACH, // how much of the recent path stays metal
+  spread: 0.35,            // s, the metal grows out from the touch point over this time
+  touchPad: 0.015,         // the cursor counts as touching the pot this close to its edge (image heights)
+  rise: 0.13,              // s, fade-in time constant
+  fall: 0.50,              // s, fade-out time of the buffer
+  leaveFall: 0.45,         // s, fade-out after the pointer leaves
+  hold: 4.0,               // s, slow decay of the trail behind the cursor
+  step: 0.008,             // new path point after this much movement
+  edge: 0.14,              // softness of the metal edge
+  breakup: 0.30,           // how strongly the carving leads the metal edge
+
+  // torch
+  torchHeight: 0.15,       // how far in front of the wall the torch is held (image heights)
+  torchLag: 16.0,          // spring stiffness of the hand: lower = the torch trails further behind
+  torchSway: 0.004,        // small wander of the flame (image heights)
+  flicker: 0.10,           // flicker strength (share of brightness)
+  torchFar: 0.62 * POT,    // the torch light is gone past this distance
+  torchFade: 0.25,         // s, torch fade in / out when the pointer enters or leaves
+  warmth: 0.0,             // 0 = white light (B2), 1 = full torch orange
+  stoneGain: 0.30,         // how much the torch brightens the stone
+  metalGain: 3.3,          // how much the torch brightens the metal
+  rough: 0.42,             // metal roughness for the broad glow
+  glint: 0.16,             // metal roughness for the crisp edge glints
+  glintGain: 0.7,          // strength of the glints
+  envDark: 0.08,           // cave seen in the metal: facing down / at the viewer
+  envLight: 0.24,          // cave seen in the metal: facing up
+  pewter: 0.78,            // the in-between tone as stone turns to metal (share of the stone brightness)
+  metalGrain: 0.0,         // B's faint grain is already in shape.png, so the metal looks like B
+  envKey: 0.22,            // soft daylight from the top left, as on the stone
+};
+
+const MAXP = 128;
+const params = new URLSearchParams(location.search);
+const MANUAL = params.has('manual');
+const VIEW = params.has('trail') ? 1 : params.has('mask') ? 2 : params.has('metal') ? 3 : params.has('normal') ? 4 : 0;
+
+// ---------------------------------------------------------------- page
+document.title = 'Greek pot, Variant B2';
+const style = document.createElement('style');
+style.textContent = `
+  html, body { margin: 0; height: 100%; background: #e9e9e8; overflow: hidden; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; }
+`;
+document.head.appendChild(style);
+
+const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: false, preserveDrawingBuffer: MANUAL });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // the shader writes display values itself
+document.body.appendChild(renderer.domElement);
+
+const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+const scene = new THREE.Scene();
+scene.add(quad);
+
+const VERT = `
+  varying vec2 vUv;
+  void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }
+`;
+
+// ---------------------------------------------------------------- trail buffer
+// each path point: x, y, strength, brush size (the size grows after the cursor touches the pot)
+const rtOpts = {
+  type: THREE.HalfFloatType, format: THREE.RGBAFormat,
+  minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false,
+};
+let rtA = new THREE.WebGLRenderTarget(1024, 512, rtOpts);
+let rtB = new THREE.WebGLRenderTarget(1024, 512, rtOpts);
+
+const ptsData = new Float32Array(MAXP * 4);
+const trailMat = new THREE.ShaderMaterial({
+  vertexShader: VERT,
+  uniforms: {
+    prev: { value: null }, pts: { value: ptsData }, count: { value: 0 },
+    rFull: { value: TUNE.brushFull }, rZero: { value: TUNE.brushZero },
+    riseK: { value: 0 }, fallStep: { value: 0 },
+  },
+  defines: { MAXP },
+  fragmentShader: `
+    uniform sampler2D prev;
+    uniform vec4 pts[MAXP];
+    uniform int count;
+    uniform float rFull, rZero, riseK, fallStep;
+    varying vec2 vUv;
+    float brush(float d, float s) { return 1.0 - smoothstep(rFull * s, max(rZero * s, 1e-4), d); }
+    void main() {
+      vec2 q = vec2(vUv.x * 2.0, 1.0 - vUv.y);
+      float target = 0.0;
+      if (count == 1) target = pts[0].z * brush(length(q - pts[0].xy), pts[0].w);
+      for (int i = 0; i != MAXP - 1; i++) {
+        if (i + 1 >= count) break;
+        vec4 a = pts[i];
+        vec4 b = pts[i + 1];
+        vec2 ab = b.xy - a.xy;
+        float h = clamp(dot(q - a.xy, ab) / max(dot(ab, ab), 1e-8), 0.0, 1.0);
+        float d = length(q - a.xy - ab * h);
+        target = max(target, mix(a.z, b.z, h) * brush(d, mix(a.w, b.w, h)));
+      }
+      float v = texture2D(prev, vUv).r;
+      v = target > v ? v + (target - v) * riseK : max(target, v - fallStep);
+      gl_FragColor = vec4(v, 0.0, 0.0, 1.0);
+    }
+  `,
+});
+
+// ---------------------------------------------------------------- composite: stone, metal, torch
+const loader = new THREE.TextureLoader();
+function load(url) {
+  return new Promise((resolve, reject) => loader.load(url, (t) => {
+    t.colorSpace = THREE.NoColorSpace;
+    t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    resolve(t);
+  }, undefined, reject));
+}
+
+const U = (v) => ({ value: v });
+const showMat = new THREE.ShaderMaterial({
+  vertexShader: VERT,
+  uniforms: {
+    plaster: U(null), normalMap: U(null), shapeNormal: U(null), heightMap: U(null), foldMap: U(null), mask: U(null), trail: U(null),
+    view: U(new THREE.Vector2(1, 1)),
+    fit: U(new THREE.Vector4(0, 0, 1, 1)),
+    heightMin: U(0), heightScale: U(0.04),
+    torch: U(new THREE.Vector4(0, 0, TUNE.torchHeight, 0)),    // x, y (frame units), height, brightness
+    torchColor: U(new THREE.Vector3(1, 1, 1)),
+    torchFar: U(TUNE.torchFar), stoneGain: U(TUNE.stoneGain), metalGain: U(TUNE.metalGain),
+    rough: U(TUNE.rough), glint: U(TUNE.glint), glintGain: U(TUNE.glintGain),
+    envDark: U(TUNE.envDark), envLight: U(TUNE.envLight), envKey: U(TUNE.envKey), edge: U(TUNE.edge), breakup: U(TUNE.breakup),
+    pewter: U(TUNE.pewter), metalGrain: U(TUNE.metalGrain),
+    mode: U(VIEW),
+  },
+  fragmentShader: `
+    uniform sampler2D plaster, normalMap, shapeNormal, heightMap, foldMap, mask, trail;
+    uniform vec2 view;
+    uniform vec4 fit, torch;
+    uniform vec3 torchColor;
+    uniform float heightMin, heightScale, torchFar, stoneGain, metalGain, rough, glint, glintGain;
+    uniform float envDark, envLight, envKey, edge, breakup, pewter, metalGrain;
+    uniform int mode;
+    varying vec2 vUv;
+
+    vec3 toLinear(vec3 c) { return pow(c, vec3(2.2)); }
+    vec3 toDisplay(vec3 c) { return pow(max(c, 0.0), vec3(1.0 / 2.2)); }
+    // GGX highlight, normalised so its peak is 1
+    float lobe(float ndh, float a) {
+      float a2 = a * a;
+      float d = ndh * ndh * (a2 - 1.0) + 1.0;
+      return a2 / (d * d);
+    }
+    // the dark cave seen in the metal, with the same soft top-left daylight as the stone
+    float cave(vec3 r) {
+      float c = mix(envDark, envLight, smoothstep(-0.3, 0.9, r.y));
+      c += envKey * pow(max(dot(r, normalize(vec3(-0.55, 0.62, 0.55))), 0.0), 4.0);
+      return c;
+    }
+    // soft shoulder before white, and very bright light turns paler
+    vec3 tone(vec3 x) {
+      vec3 y = x * (1.0 + x / 6.25) / (1.0 + x);
+      float l = dot(y, vec3(0.2126, 0.7152, 0.0722));
+      return mix(y, vec3(l), smoothstep(0.55, 1.0, l) * 0.6);
+    }
+
+    void main() {
+      vec2 px = vec2(vUv.x * view.x, (1.0 - vUv.y) * view.y);
+      vec2 uv = (px - fit.xy) / fit.zw;
+      vec2 tuv = vec2(uv.x, 1.0 - uv.y);
+      vec3 stone = toLinear(texture2D(plaster, tuv).rgb);
+      float k = texture2D(mask, tuv).r;
+      float t = texture2D(trail, tuv).r;
+      vec3 n = normalize(texture2D(normalMap, tuv).xyz * 2.0 - 1.0);
+      float fold = texture2D(foldMap, tuv).r;
+      vec3 P = vec3(tuv.x * 2.0 - 1.0, tuv.y - 0.5, heightMin + texture2D(heightMap, tuv).r * heightScale);
+      vec3 V = vec3(0.0, 0.0, 1.0);
+
+      // torch: soft inverse-square light from a point held in front of the wall
+      vec3 Lv = torch.xyz - P;
+      float d = length(Lv.xy);
+      vec3 L = normalize(Lv);
+      float fall = (torch.z * torch.z) / dot(Lv, Lv) * (1.0 - smoothstep(torchFar * 0.55, torchFar, d)) * torch.w;
+      float ndl = max(dot(n, L), 0.0);
+      vec3 light = torchColor * fall;
+
+      // stone lit by the torch (the shapes facing it catch more)
+      vec3 stoneLit = stone * (1.0 + stoneGain * light * (0.35 + 0.65 * ndl / max(L.z, 0.35)));
+
+      // metal: dark cave reflections, plus a broad warm glow and crisp glints from the torch
+      // the metal follows the polished carving and sees the stone grain only faintly
+      vec3 nm = normalize(mix(texture2D(shapeNormal, tuv).xyz * 2.0 - 1.0, n, metalGrain));
+      float ndlm = max(dot(nm, L), 0.0);
+      vec3 R = reflect(-V, nm);
+      vec3 Hv = normalize(L + V);
+      float ndh = max(dot(nm, Hv), 0.0);
+      float spec = (lobe(ndh, rough) * 0.10 + lobe(ndh, glint) * 0.02 * glintGain) * ndlm;
+      vec3 silver = vec3(0.90, 0.92, 0.95);
+      vec3 metal = silver * (vec3(cave(R)) + metalGain * light * (spec + 0.05 * ndlm));
+      metal *= mix(0.30, 1.0, fold);
+      vec3 m = tone(metal);
+
+      // the metal comes and goes along the carved shapes instead of pale stone and dark
+      // metal mixing into a grey haze
+      // raised carving keeps its metal longest and turns first; pits and grooves stay stone longest
+      float hl = (texture2D(heightMap, tuv).r - texture2D(heightMap, tuv, 5.0).r) * heightScale;
+      float th = 0.5 - breakup * clamp(hl / 0.003, -1.0, 1.0);
+      float a = smoothstep(th - edge, th + edge, t) * k;
+
+      // stone -> soft pewter -> lit metal, so the change never shows as a dark patch
+      vec3 pew = vec3(dot(stoneLit, vec3(0.2126, 0.7152, 0.0722)) * pewter) * vec3(0.96, 0.98, 1.02);
+      vec3 c = toDisplay(mix(mix(stoneLit, pew, smoothstep(0.0, 0.5, a)), m, smoothstep(0.35, 1.0, a)));
+      if (mode == 1) c = mix(toDisplay(stone) * 0.6, vec3(1.0, 0.35, 0.2), t);
+      if (mode == 2) c = vec3(k);
+      if (mode == 3) c = toDisplay(mix(stoneLit, m, k));
+      if (mode == 4) c = n * 0.5 + 0.5;
+      gl_FragColor = vec4(c, 1.0);
+    }
+  `,
+});
+
+// ---------------------------------------------------------------- pointer
+let fit = { x: 0, y: 0, w: 1, h: 1 };
+function resize() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  renderer.setSize(vw, vh, false);
+  const h = Math.max(vh, vw / IMG_ASPECT), w = h * IMG_ASPECT;
+  fit = { x: (vw - w) / 2, y: (vh - h) / 2, w, h };
+  showMat.uniforms.view.value.set(vw, vh);
+  showMat.uniforms.fit.value.set(fit.x, fit.y, fit.w, fit.h);
+}
+window.addEventListener('resize', resize);
+resize();
+
+const path = [];
+let manualClock = 0;
+const clock = () => (MANUAL ? manualClock : performance.now() / 1000);
+let leaving = false;
+const pointer = { x: 0, y: 0, on: false };             // frame units
+const torch = { x: 0, y: 0, vx: 0, vy: 0, on: 0 };    // the torch follows the pointer on a spring
+
+// the pot's outline on the CPU (from mask.png), to know when the cursor touches the pot
+let potMask = null, maskW = 0, maskH = 0;
+function readMask(img) {
+  maskW = 512; maskH = 256;
+  const cv = document.createElement('canvas'); cv.width = maskW; cv.height = maskH;
+  const cx = cv.getContext('2d', { willReadFrequently: true });
+  cx.drawImage(img, 0, 0, maskW, maskH);
+  const d = cx.getImageData(0, 0, maskW, maskH).data;
+  potMask = new Uint8Array(maskW * maskH);
+  for (let i = 0; i < potMask.length; i++) potMask[i] = d[i * 4] > 127 ? 1 : 0;
+}
+function onPotAt(x, y) {        // image coords: x 0..2, y 0..1 from the top
+  const i = Math.floor((x / IMG_ASPECT) * maskW), j = Math.floor(y * maskH);
+  return i >= 0 && j >= 0 && i < maskW && j < maskH && potMask[j * maskW + i] === 1;
+}
+function touchesPot(p) {
+  if (!potMask) return false;
+  if (onPotAt(p.x, p.y)) return true;
+  const r = TUNE.touchPad;
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2;
+    if (onPotAt(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r)) return true;
+  }
+  return false;
+}
+let touching = false, touchT = -1e9;
+
+function toImage(e) {
+  return { x: ((e.clientX - fit.x) / fit.w) * IMG_ASPECT, y: (e.clientY - fit.y) / fit.h };
+}
+function addPoint(e) {
+  const p = toImage(e), now = clock();
+  leaving = false;
+  pointer.x = p.x - 1; pointer.y = 0.5 - p.y;
+  if (!pointer.on && torch.on < 0.02) { torch.x = pointer.x; torch.y = pointer.y; torch.vx = torch.vy = 0; }
+  pointer.on = true;
+  const on = touchesPot(p);
+  if (on && !touching) touchT = now;               // the metal grows out from here
+  touching = on;
+  const last = path[path.length - 1];
+  if (last && Math.hypot(p.x - last.x, p.y - last.y) < TUNE.step && path.length > 1 && last.on === on) {
+    last.x = p.x; last.y = p.y; last.t = now;
+  } else {
+    path.push({ x: p.x, y: p.y, t: now, born: now, on });
+  }
+}
+function clearPath() { path.length = 0; leaving = true; pointer.on = false; touching = false; }
+
+window.addEventListener('pointermove', addPoint);
+window.addEventListener('pointerdown', addPoint);
+window.addEventListener('pointerout', (e) => { if (!e.relatedTarget) clearPath(); });
+window.addEventListener('blur', clearPath);
+window.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') clearPath(); });
+window.addEventListener('pointercancel', clearPath);
+
+function trimPath() {
+  let len = 0;
+  for (let i = path.length - 1; i > 0; i--) {
+    len += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+    if (len > TUNE.trailLength) { path.splice(0, i); break; }
+  }
+  if (path.length > MAXP) path.splice(0, path.length - MAXP);
+}
+
+// smooth 1D noise for the flame, -1..1
+function noise1(x, seed) {
+  const h = (i) => { const s = Math.sin(i * 127.1 + seed * 311.7) * 43758.5453; return (s - Math.floor(s)) * 2 - 1; };
+  const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f);
+  return h(i) * (1 - u) + h(i + 1) * u;
+}
+
+// warm torch colour: 0 = white, 1 = deep orange; dims a little redder
+function torchColor(warm, dim) {
+  const w = warm > 0 ? Math.min(1, Math.max(0, warm + dim * 0.4)) : 0;   // white light stays white when it dims
+  return [1.0, 1.0 - 0.32 * w, 1.0 - 0.62 * w];
+}
+
+// ---------------------------------------------------------------- loop
+let lastT = clock();
+function step() {
+  const now = clock();
+  const dt = Math.min(0.05, Math.max(0.001, now - lastT));
+  lastT = now;
+
+  trimPath();
+  const g = Math.min(1, Math.max(0, (now - touchT) / TUNE.spread));
+  const grow = 0.06 + 0.94 * (1 - Math.pow(1 - g, 3));   // ease out: quick at first, settling
+  for (let i = 0; i < path.length; i++) {
+    const p = path[i];
+    ptsData[i * 4] = p.x;
+    ptsData[i * 4 + 1] = p.y;
+    // only points on the pot count; the point under the cursor stays full, older points fade slowly
+    ptsData[i * 4 + 2] = !p.on ? 0 : i === path.length - 1 ? 1 : Math.exp(-(now - p.t) / TUNE.hold);
+    ptsData[i * 4 + 3] = p.born >= touchT ? grow : 1;
+  }
+  const u = trailMat.uniforms;
+  u.count.value = path.length;
+  u.riseK.value = 1 - Math.exp(-dt / TUNE.rise);
+  u.fallStep.value = dt / (leaving ? TUNE.leaveFall : TUNE.fall);
+  u.prev.value = rtA.texture;
+  quad.material = trailMat;
+  renderer.setRenderTarget(rtB);
+  renderer.render(scene, camera);
+  [rtA, rtB] = [rtB, rtA];
+
+  // torch: a critically damped spring (the hand), a small wander and a flicker
+  const w = TUNE.torchLag;
+  for (let s = 0, n = Math.ceil(dt / 0.004), h = dt / n; s < n; s++) {
+    torch.vx += (w * w * (pointer.x - torch.x) - 2 * w * torch.vx) * h;
+    torch.vy += (w * w * (pointer.y - torch.y) - 2 * w * torch.vy) * h;
+    torch.x += torch.vx * h; torch.y += torch.vy * h;
+  }
+  torch.on += ((pointer.on ? 1 : 0) - torch.on) * (1 - Math.exp(-dt / TUNE.torchFade));
+  const fl = 1 + TUNE.flicker * (0.55 * noise1(now * 3.1, 1) + 0.30 * noise1(now * 7.7, 2) + 0.15 * noise1(now * 15.3, 3));
+  const sx = TUNE.torchSway * noise1(now * 1.7, 4), sy = TUNE.torchSway * noise1(now * 2.3, 5);
+  const s = showMat.uniforms;
+  s.torch.value.set(torch.x + sx, torch.y + sy, TUNE.torchHeight, torch.on * fl);
+  s.torchColor.value.set(...torchColor(TUNE.warmth, 1 - fl));
+
+  s.trail.value = rtA.texture;
+  quad.material = showMat;
+  renderer.setRenderTarget(null);
+  renderer.render(scene, camera);
+}
+function frame() { step(); requestAnimationFrame(frame); }
+
+// test hooks: stepped frames for measuring
+window.__greek = {
+  TUNE,
+  tick(dt) { manualClock += dt; step(); },
+  setTune(k, v) { TUNE[k] = v; const u = showMat.uniforms; if (u[k]) u[k].value = v; },
+  ready: false,
+};
+
+Promise.all([
+  fetch('/v4b2/relief.json').then((r) => r.json()),
+  ...['plaster.jpg', 'normal.png', 'shape.png', 'height.png', 'fold.png', 'mask.png'].map((f) => load('/v4b2/' + f)),
+]).then(([info, plasterT, normalT, shapeT, heightT, foldT, maskT]) => {
+  const s = showMat.uniforms;
+  s.plaster.value = plasterT; s.normalMap.value = normalT; s.shapeNormal.value = shapeT; s.heightMap.value = heightT;
+  s.foldMap.value = foldT; s.mask.value = maskT;
+  readMask(maskT.image);
+  s.heightMin.value = info.heightMin; s.heightScale.value = info.heightScale;
+  window.__greek.ready = true;
+  if (MANUAL) step(); else requestAnimationFrame(frame);
+});
