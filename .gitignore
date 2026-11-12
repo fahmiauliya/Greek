@@ -8,3 +8,4 @@ work/*.npy
 out/quick/
 work/core/*.npy
 out/demo_frames/
+out/scroll2_shots/
