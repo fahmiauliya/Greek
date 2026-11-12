@@ -1,14 +1,14 @@
 // Greek hero background, Option 1 (carved words), with Variant B2's white torch and metal.
 // A full-screen background: the stone relief covers the window; the torch follows the cursor,
 // and the carving turns to metal only where the cursor touches it (mask.png).
-// public/hero/ holds the maps from make_hero.py (same view, pixel aligned, 3:2):
+// public/hero/ holds the maps from make_hero.py (same view, pixel aligned, 2:1; the sketch is the middle 3:2):
 //   plaster.jpg, normal.png, shape.png, height.png, fold.png, mask.png, relief.json
 // Built from src/v4b2.js by build_hero_js.py.
 import * as THREE from 'three';
 
-const IMG_ASPECT = 1.5;         // the maps are 3:2
+const IMG_ASPECT = 2;           // the maps are 2:1 (v2: the wall runs on left and right)
 const FH = 2 / IMG_ASPECT;      // frame height (the frame is 2 wide, as in B2)
-const POT = 0.55;               // brush scale: the hero's objects are smaller than B2's pot (0.71)
+const POT = 0.42;               // brush scale: the hero's objects are smaller than B2's pot (0.71); v1 was 0.55 on a 3:2 frame
 const REACH = 0.6;              // metal reach compared with the reference brush (sized to the torch glow)
 
 const TUNE = {
@@ -81,8 +81,8 @@ const rtOpts = {
   type: THREE.HalfFloatType, format: THREE.RGBAFormat,
   minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false,
 };
-let rtA = new THREE.WebGLRenderTarget(1536, 1024, rtOpts);
-let rtB = new THREE.WebGLRenderTarget(1536, 1024, rtOpts);
+let rtA = new THREE.WebGLRenderTarget(2048, 1024, rtOpts);
+let rtB = new THREE.WebGLRenderTarget(2048, 1024, rtOpts);
 
 const ptsData = new Float32Array(MAXP * 4);
 const trailMat = new THREE.ShaderMaterial({
@@ -256,7 +256,7 @@ const torch = { x: 0, y: 0, vx: 0, vy: 0, on: 0 };    // the torch follows the p
 // the pot's outline on the CPU (from mask.png), to know when the cursor touches the pot
 let potMask = null, maskW = 0, maskH = 0;
 function readMask(img) {
-  maskW = 768; maskH = 512;
+  maskW = 1024; maskH = 512;
   const cv = document.createElement('canvas'); cv.width = maskW; cv.height = maskH;
   const cx = cv.getContext('2d', { willReadFrequently: true });
   cx.drawImage(img, 0, 0, maskW, maskH);
