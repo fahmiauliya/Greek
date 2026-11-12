@@ -110,6 +110,8 @@ REL = load_hero('relief')                                           # the object
 CUT = load_hero('cut')                                              # the carved words (0 or below)
 EDGE = load_hero('edge')                                            # signed distance to the outline, + inside
 wear = np.clip(0.45 + 0.75 * fbm(0.16, 3), 0, 1) * WEAR             # some areas more worn than others
+RISE = env('RISE', 1.0)                                             # v5-rise intro frames: 0 = plain wall, 1 = the finished carving
+REL = REL * RISE; CUT = CUT * RISE
 HP = REL + 0.6 * wear * (blur(REL, 0.0016 / px) - REL)               # a little rounded; depth is soft already
 HP = (HP + CUT).astype(F32)                                         # the letters stay crisp
 del REL, CUT
@@ -236,12 +238,14 @@ def more_cracks():
             x, y = (crng.choice([-1, 1]) * 0.99, crng.choice([-1, 1]) * HY * 0.98)
             a = math.degrees(math.atan2(-y, -x))
         crack(x, y, math.radians(a + crng.uniform(-35, 35)), crng.uniform(0.16, 0.42), CRACK_W, CRACK_D * 0.7, branches=2)
+    wall_part = CRK.copy()                                         # the wall's own cracks (stay on the plain wall)
     obj = np.argwhere(EDGE > 0.012)
     for k in range(N_OBJ_CRACKS):
         j, i = obj[crng.integers(len(obj))]
         x, y = to_frame(i, j)
         crack(x, y, math.radians(crng.uniform(0, 360)), crng.uniform(0.06, 0.16), CRACK_W * 1.2, CRACK_D, branches=1)
-    new = CRK; CRK = keep
+    new = wall_part + (CRK - wall_part) * RISE                     # cracks on the objects rise with them
+    CRK = keep
     # tiny chipped spots along the new cracks
     along = np.argwhere(new < -0.5 * CRACK_D * 0.7)
     for _ in range(min(len(along), CHIPS_PER * (N_WALL_CRACKS + N_OBJ_CRACKS))):
@@ -313,12 +317,14 @@ print('cracks', round(time.time() - t_start, 1), 's')
 
 # the open wall stays clean; the pot keeps all its texture and damage
 NEAR = smoothstep(-0.006, -0.001, EDGE)                              # 1 on the pot and its soft edge, 0 on the open wall
+NEAR = NEAR * RISE                                                   # v5-rise: the honed object finish and small bumps rise too
 WALL = WALL_BIG + NEAR * WALL_SMALL
 SIDEM = np.load(os.path.join(HERE, 'work', 'hero_side.npy')).astype(F32) if os.path.exists(os.path.join(HERE, 'work', 'hero_side.npy')) else np.zeros((H, W), F32)
 SIDEM = SIDEM if SIDEM.shape == (H, W) else np.zeros((H, W), F32)    # v5: the side figures (edge clean-up applies only there)
 EB = env('EDGE_BAND', 6)                                            # px of clean band at the outline
 PIT = PIT * (smoothstep(0.0, 0.004, EDGE) * (1 - SIDEM) + smoothstep(EB * px, EB * px + 0.004, EDGE) * SIDEM)   # v2 rule on the core, v4 edge band on the side figures
 CRK = CRK * smoothstep(-0.050, -0.006, EDGE)                         # cracks fade out just past the pot
+PIT = PIT * RISE; CRK = CRK * RISE                                   # v5-rise: the objects' pits and cracks rise with them
 CRK = CRK + more_cracks()                                           # v4: an old wall's cracks (seeded, tunable)
 SHAPE = (HP + WALL + PIT + CRK).astype(F32)                          # the carved shape
 stone.LOOK['grime'] = env('STONE_GRIME', 0.45)                       # light dirt in the hollows, so the pot reads smooth

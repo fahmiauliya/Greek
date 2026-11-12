@@ -95,6 +95,8 @@ REL = load_hero('relief')                                           # the object
 CUT = load_hero('cut')                                              # the carved words (0 or below)
 EDGE = load_hero('edge')                                            # signed distance to the outline, + inside
 wear = np.clip(0.45 + 0.75 * fbm(0.16, 3), 0, 1) * WEAR             # some areas more worn than others
+RISE = env('RISE', 1.0)                                             # v5-rise intro frames: 0 = plain wall, 1 = the finished carving
+REL = REL * RISE; CUT = CUT * RISE
 HP = REL + 0.6 * wear * (blur(REL, 0.0016 / px) - REL)               # a little rounded; depth is soft already
 HP = (HP + CUT).astype(F32)                                         # the letters stay crisp
 del REL, CUT
@@ -195,12 +197,14 @@ def more_cracks():
             x, y = (crng.choice([-1, 1]) * 0.99, crng.choice([-1, 1]) * HY * 0.98)
             a = math.degrees(math.atan2(-y, -x))
         crack(x, y, math.radians(a + crng.uniform(-35, 35)), crng.uniform(0.16, 0.42), CRACK_W, CRACK_D * 0.7, branches=2)
+    wall_part = CRK.copy()                                         # the wall's own cracks (stay on the plain wall)
     obj = np.argwhere(EDGE > 0.012)
     for k in range(N_OBJ_CRACKS):
         j, i = obj[crng.integers(len(obj))]
         x, y = to_frame(i, j)
         crack(x, y, math.radians(crng.uniform(0, 360)), crng.uniform(0.06, 0.16), CRACK_W * 1.2, CRACK_D, branches=1)
-    new = CRK; CRK = keep
+    new = wall_part + (CRK - wall_part) * RISE                     # cracks on the objects rise with them
+    CRK = keep
     # tiny chipped spots along the new cracks
     along = np.argwhere(new < -0.5 * CRACK_D * 0.7)
     for _ in range(min(len(along), CHIPS_PER * (N_WALL_CRACKS + N_OBJ_CRACKS))):
@@ -228,6 +232,14 @@ rep("tone = STONE['tone'] / float(np.median(STONE['tone']))\n",
     "rim = 1 - smoothstep(0.0, 5 * px, np.abs(EDGE))                     # a few px either side of the outline\n"
     "tone = tone + rim * np.clip(1.0 - tone, 0, None) * env('RIM_CLEAN', 0.85)   # dirt there is mostly washed off\n"
     "if 'CRACK_LINE' in globals(): tone = tone * (1 - env('CRACK_DIRT', 0.0) * CRACK_LINE)   # v4: a little dirt settles in the cracks\n")
+
+# ---- v5-rise: everything that belongs to the objects rises with them (RISE=1 leaves v5 exactly as it was)
+rep("NEAR = smoothstep(-0.006, -0.001, EDGE)                              # 1 on the pot and its soft edge, 0 on the open wall\n",
+    "NEAR = smoothstep(-0.006, -0.001, EDGE)                              # 1 on the pot and its soft edge, 0 on the open wall\n"
+    "NEAR = NEAR * RISE                                                   # v5-rise: the honed object finish and small bumps rise too\n")
+rep("CRK = CRK * smoothstep(-0.050, -0.006, EDGE)                         # cracks fade out just past the pot\n",
+    "CRK = CRK * smoothstep(-0.050, -0.006, EDGE)                         # cracks fade out just past the pot\n"
+    "PIT = PIT * RISE; CRK = CRK * RISE                                   # v5-rise: the objects' pits and cracks rise with them\n")
 
 # ---- relief.json for the page
 rep("""    json.dump({'width': W, 'height': H, 'frame': [2.0, 1.0], 'heightMin': HMIN, 'heightScale': HMAX - HMIN,
