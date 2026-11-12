@@ -540,6 +540,16 @@ vcut = np.clip(0.55 * wd + 0.45 * np.minimum(core / stroke, 1.0), 0, 1)
 vcut = cv2.GaussianBlur(vcut, (0, 0), 0.6 * WC / 1920)        # crisp, but no stair steps
 CUT = np.zeros((H, W), np.float32); CUT[:, PL:PL + WC] = -WORD_DEPTH * vcut
 WORDS = np.zeros((H, W), np.float32); WORDS[:, PL:PL + WC] = np.clip(cv2.GaussianBlur(wd, (0, 0), 1.0), 0, 1)
+# ---- v3 (plan B): the two side pieces from make_sides.py (Athena with the olive sapling, left;
+# the victor crowned by Nike with the prize amphora, right). SIDES=1 to use them. Where a piece
+# meets a core object, the core object stays in front.
+if env('SIDES', 0) > 0:
+    rs = lambda a: cv2.resize(np.load(a).astype(np.float32), (W, H), interpolation=cv2.INTER_CUBIC)
+    srel, shp, se1 = rs('work/side_rel.npy'), rs('work/side_hp.npy'), np.clip(rs('work/side_edge1.npy'), 0, 1)
+    side = OBJ_HEIGHT * np.clip(srel, 0, None) + DETAIL * shp
+    core = MASK > 0.5
+    RELIEF = np.where(core, RELIEF, np.maximum(RELIEF, side))
+    MASK = np.maximum(MASK, se1 * (~core))
 CUT = CUT + COL_CUT                                           # the inscription on the right column's base
 HEIGHT = RELIEF + CUT
 
