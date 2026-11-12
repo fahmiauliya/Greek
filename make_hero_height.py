@@ -97,7 +97,10 @@ gn = g0 / np.maximum(G(g0, 30), 1e-3)                         # the vignette tak
 df = G(np.abs(gn - G(gn, 4)), 1.2)
 leaf = cv2.morphologyEx((df > env('LEAF', 0.09)).astype(np.uint8), cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))) > 0
 leaf = ndi.binary_fill_holes(leaf) & ndi.binary_dilation(dd > SILT * 0.5, iterations=4)   # only where the depth agrees a little
-sil = ((dd > SILT) | (big > env('BIG_SIL', 0.25)) | leaf) & m
+# big smooth volumes (a chest, a body) count when they are large; small soft ovals (depth noise in the canopy) do not
+bigreg = big > 0.12
+lb, nb = ndi.label(bigreg); zb = ndi.sum(bigreg, lb, range(1, nb + 1)); kb = np.zeros(nb + 1, bool); kb[1:] = zb > env('BIG_AREA', 6000)
+sil = ((dd > SILT) | (big > env('BIG_SIL', 0.25)) | kb[lb] | leaf) & m
 sil = ndi.binary_opening(sil, iterations=1)
 # holes inside one carving (a face, a body) close; the wall between branches stays open
 f2 = ndi.binary_fill_holes(sil); hl, hn = ndi.label(f2 & ~sil)
@@ -150,6 +153,60 @@ def place(a, fade=True):
 REL, HP = place(rel), place(hp)
 MASK = np.clip(place(edge1), 0, 1)
 RELIEF = OBJ_HEIGHT * REL + DETAIL * HP
+
+# ---- v3 (plan A): a fluted Doric pilaster carved at each outer edge of the wall, all from code.
+# COLUMNS=0 leaves them out. Frame units: x -1..1, y -0.5..0.5 (up). Heights in the relief's units.
+def pilaster(xc):
+    px_ = 2.0 / W
+    x = (np.arange(W, dtype=np.float32) + 0.5) * px_ - 1.0
+    y = 0.5 - (np.arange(H, dtype=np.float32) + 0.5) * px_
+    X, Y = np.meshgrid(x, y)
+    dx = X - xc
+    ss = lambda e0, e1, v: np.clip((v - e0) / (e1 - e0), 0, 1) ** 2 * (3 - 2 * np.clip((v - e0) / (e1 - e0), 0, 1))
+    def box(hw, y0, y1, depth, round_=0.004):
+        """A flat block with softly rounded edges (1-2 px bevel at the outline)."""
+        ex = hw - np.abs(dx); ey = np.minimum(Y - y0, y1 - Y)
+        e = np.minimum(ex, ey)
+        return np.where(e > 0, depth * (0.75 + 0.25 * ss(0, round_, e)), 0.0), e
+    out = np.zeros((H, W), np.float32); edge = np.full((H, W), -1.0, np.float32)
+    def put(h, e):
+        nonlocal out, edge
+        out = np.maximum(out, h); edge = np.maximum(edge, e)
+    D = OBJ_HEIGHT                                          # same depth scale as the carving
+    # base: plinth and torus
+    put(*box(0.078, -0.500, -0.468, 0.42 * D))
+    ty0, ty1 = -0.468, -0.444
+    t = np.clip((Y - ty0) / (ty1 - ty0), 0, 1)
+    hw_t = 0.068 + 0.004 * np.sin(np.pi * t)
+    ex = hw_t - np.abs(dx); ey = np.minimum(Y - ty0, ty1 - Y)
+    put(np.where((ex > 0) & (ey > 0), D * (0.38 + 0.22 * np.sin(np.pi * t)) * np.sqrt(np.clip(1 - (dx / hw_t) ** 2, 0, 1)) ** 0.5, 0), np.minimum(ex, ey))
+    # shaft: half round, slight taper, flutes with sharp ridges between them
+    sy0, sy1 = -0.444, 0.392
+    u = np.clip((Y - sy0) / (sy1 - sy0), 0, 1)
+    hw_s = 0.056 * (1 - 0.10 * u) * (1 + 0.012 * np.sin(np.pi * u))   # taper + a touch of entasis
+    q = np.clip(dx / hw_s, -1, 1)
+    th = np.arcsin(q)
+    N = 20                                                   # 10 flutes across the visible half (a Doric shaft has 20)
+    fl = (0.5 + 0.5 * np.cos(N * th)) ** 0.5                 # 1 on the ridges, 0 in the flute
+    body = 0.30 * D + 0.55 * D * np.cos(th)
+    shaft = body - 0.09 * D * (1 - fl) * np.cos(th) ** 0.3
+    ex = hw_s - np.abs(dx); ey = np.minimum(Y - sy0, sy1 - Y)
+    put(np.where((ex > 0) & (ey > 0), shaft, 0), np.minimum(ex, ey))
+    # capital: necking ring, echinus, abacus
+    put(*box(0.052, 0.392, 0.402, 0.80 * D))
+    ey0, ey1 = 0.402, 0.436
+    v = np.clip((Y - ey0) / (ey1 - ey0), 0, 1)
+    hw_e = 0.051 + 0.024 * np.sqrt(v)                        # the echinus swells out under the abacus
+    ex = hw_e - np.abs(dx); ey = np.minimum(Y - ey0, ey1 - Y)
+    put(np.where((ex > 0) & (ey > 0), D * (0.55 + 0.30 * np.sqrt(np.clip(1 - (dx / hw_e) ** 2, 0, 1))) * (0.85 + 0.15 * v), 0), np.minimum(ex, ey))
+    put(*box(0.080, 0.436, 0.468, 0.62 * D))
+    return out.astype(np.float32), edge
+if env('COLUMNS', 1) > 0:
+    XC = env('COL_X', 0.905)                                 # column centre, frame units from the middle
+    for xc in (-XC, XC):
+        ph, pe = pilaster(xc)
+        RELIEF = np.maximum(RELIEF, ph)
+        MASK = np.maximum(MASK, np.clip(pe / (2.0 / W) + 0.5, 0, 1))   # the metal follows the column too
 
 wd = np.asarray(Image.open('work/words.png').convert('L').resize((WC, H), Image.LANCZOS), np.float32) / 255
 wd = np.clip((wd - 0.08) / 0.84, 0, 1)
