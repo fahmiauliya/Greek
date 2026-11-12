@@ -184,6 +184,7 @@ CHIPS_PER = int(env('CRACK_CHIPS', 0))      # tiny chipped spots along each crac
 FACES = [(-0.633, 0.148, 0.05), (-0.570, 0.36, 0.04), (-0.492, 0.367, 0.04), (0.422, 0.32, 0.05), (0.539, 0.289, 0.05),
          (-0.839, 0.073, 0.045), (0.755, -0.08, 0.04), (0.830, -0.005, 0.035), (0.531, -0.289, 0.04)]
 def more_cracks():
+    FACES_ = [(x * CS, y * CS, r * CS) for (x, y, r) in FACES]
     global CRK
     keep = CRK; CRK = np.zeros((H, W), F32)
     crng = np.random.default_rng(CRACK_SEED)
@@ -216,7 +217,7 @@ def more_cracks():
         new[j0:j1, i0:i1] = np.minimum(new[j0:j1, i0:i1], -CRACK_D * 1.2 * np.clip(1 - d * d, 0, 1))
     # off the faces and off the carved words, so everything stays readable
     protect = np.zeros((H, W), F32)
-    for (fx, fy, fr) in FACES:
+    for (fx, fy, fr) in FACES_:
         protect = np.maximum(protect, 1 - smoothstep(fr * 0.8, fr * 1.2, np.hypot(X - fx, Y - fy)))
     words = load_hero('words')
     protect = np.maximum(protect, np.clip(blur(words, 6 * W / 3840) * 4, 0, 1))
@@ -240,6 +241,17 @@ rep("NEAR = smoothstep(-0.006, -0.001, EDGE)                              # 1 on
 rep("CRK = CRK * smoothstep(-0.050, -0.006, EDGE)                         # cracks fade out just past the pot\n",
     "CRK = CRK * smoothstep(-0.050, -0.006, EDGE)                         # cracks fade out just past the pot\n"
     "PIT = PIT * RISE; CRK = CRK * RISE                                   # v5-rise: the objects' pits and cracks rise with them\n")
+
+# ---- v7: a rendered margin of real wall for the page's zoom, and the polish settings (defaults keep v5 exact)
+rep("W, H = {'final': (3840, 1920), 'preview': (2560, 1280), 'quick': (2048, 1024)}[MODE]",
+    "W, H = {'final': (3840, 1920), 'preview': (2560, 1280), 'quick': (2048, 1024), 'final_bleed': (4096, 2176), 'preview_bleed': (2730, 1450)}[MODE]")
+rep("GW, GH = {'final': (2560, 1280), 'preview': (2560, 1280), 'quick': (2048, 1024)}[MODE]",
+    "GW, GH = {'final': (2560, 1280), 'preview': (2560, 1280), 'quick': (2048, 1024), 'final_bleed': (2560, 1360), 'preview_bleed': (2048, 1088)}[MODE]")
+rep("HY = FH / 2\n", "HY = FH / 2\nCS = env('CONTENT_SCALE', 1.0)    # v7: the carving's share of the frame (3840/4096 with the zoom margin); 1 = v5\n")
+rep("SK = 0.75                                                      # the sketch's share of the frame width",
+    "SK = 0.75 * CS                                                 # the sketch's share of the frame width")
+rep("REL = REL * RISE; CUT = CUT * RISE", "REL = REL * RISE * CS; CUT = CUT * RISE * CS   # (CS keeps the slopes when the frame grows a margin)")
+rep("('fast_gi_distance', 0.3)", "('fast_gi_distance', env('FAST_GI_DIST', 0.3))")
 
 # ---- relief.json for the page
 rep("""    json.dump({'width': W, 'height': H, 'frame': [2.0, 1.0], 'heightMin': HMIN, 'heightScale': HMAX - HMIN,

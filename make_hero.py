@@ -30,8 +30,8 @@ OUT = os.path.abspath(argv[0] if argv else 'out')
 MODE = argv[1] if len(argv) > 1 else 'final'
 os.makedirs(OUT, exist_ok=True)
 
-W, H = {'final': (3840, 1920), 'preview': (2560, 1280), 'quick': (2048, 1024)}[MODE]
-GW, GH = {'final': (2560, 1280), 'preview': (2560, 1280), 'quick': (2048, 1024)}[MODE]  # mesh cells
+W, H = {'final': (3840, 1920), 'preview': (2560, 1280), 'quick': (2048, 1024), 'final_bleed': (4096, 2176), 'preview_bleed': (2730, 1450)}[MODE]
+GW, GH = {'final': (2560, 1280), 'preview': (2560, 1280), 'quick': (2048, 1024), 'final_bleed': (2560, 1360), 'preview_bleed': (2048, 1088)}[MODE]  # mesh cells
 HERE = os.path.dirname(os.path.abspath(__file__)) if '__file__' in globals() else os.getcwd()
 ENGINE = os.environ.get('ENGINE', 'EEVEE').upper()
 env = lambda k, d: float(os.environ.get(k, d))
@@ -39,6 +39,7 @@ env = lambda k, d: float(os.environ.get(k, d))
 # Frame: x from -1 to 1, y from -HY to HY (y up, HY = 1/2 for 2:1). Heights in the same units.
 FH = 2.0 * H / W                  # frame height
 HY = FH / 2
+CS = env('CONTENT_SCALE', 1.0)    # v7: the carving's share of the frame (3840/4096 with the zoom margin); 1 = v5
 WEAR = env('WEAR', 1.0)           # how worn the carving is
 PITS = env('PITS', 1.0)           # how many pits
 CRACKS = env('CRACKS', 1.0)       # crack depth
@@ -111,7 +112,7 @@ CUT = load_hero('cut')                                              # the carved
 EDGE = load_hero('edge')                                            # signed distance to the outline, + inside
 wear = np.clip(0.45 + 0.75 * fbm(0.16, 3), 0, 1) * WEAR             # some areas more worn than others
 RISE = env('RISE', 1.0)                                             # v5-rise intro frames: 0 = plain wall, 1 = the finished carving
-REL = REL * RISE; CUT = CUT * RISE
+REL = REL * RISE * CS; CUT = CUT * RISE * CS   # (CS keeps the slopes when the frame grows a margin)
 HP = REL + 0.6 * wear * (blur(REL, 0.0016 / px) - REL)               # a little rounded; depth is soft already
 HP = (HP + CUT).astype(F32)                                         # the letters stay crisp
 del REL, CUT
@@ -225,6 +226,7 @@ CHIPS_PER = int(env('CRACK_CHIPS', 0))      # tiny chipped spots along each crac
 FACES = [(-0.633, 0.148, 0.05), (-0.570, 0.36, 0.04), (-0.492, 0.367, 0.04), (0.422, 0.32, 0.05), (0.539, 0.289, 0.05),
          (-0.839, 0.073, 0.045), (0.755, -0.08, 0.04), (0.830, -0.005, 0.035), (0.531, -0.289, 0.04)]
 def more_cracks():
+    FACES_ = [(x * CS, y * CS, r * CS) for (x, y, r) in FACES]
     global CRK
     keep = CRK; CRK = np.zeros((H, W), F32)
     crng = np.random.default_rng(CRACK_SEED)
@@ -257,7 +259,7 @@ def more_cracks():
         new[j0:j1, i0:i1] = np.minimum(new[j0:j1, i0:i1], -CRACK_D * 1.2 * np.clip(1 - d * d, 0, 1))
     # off the faces and off the carved words, so everything stays readable
     protect = np.zeros((H, W), F32)
-    for (fx, fy, fr) in FACES:
+    for (fx, fy, fr) in FACES_:
         protect = np.maximum(protect, 1 - smoothstep(fr * 0.8, fr * 1.2, np.hypot(X - fx, Y - fy)))
     words = load_hero('words')
     protect = np.maximum(protect, np.clip(blur(words, 6 * W / 3840) * 4, 0, 1))
@@ -300,7 +302,7 @@ def crack(x, y, ang, length, w0, depth, branches=2, level=0):
               w0 * 0.6, depth * 0.7, branches=1 if level == 0 else 0, level=level + 1)
 
 D = 0.0013 * CRACKS
-SK = 0.75                                                      # the sketch's share of the frame width
+SK = 0.75 * CS                                                 # the sketch's share of the frame width
 crack(0.625 * SK, 0.56 * SK, math.radians(-100), 0.38 * SK, 0.0009, D)   # down through the medallion
 crack(-0.70 * SK, -0.66 * SK, math.radians(72), 0.34 * SK, 0.0009, D)   # up into the olive trunk
 crack(0.93 * SK, -0.66 * SK, math.radians(115), 0.22 * SK, 0.0008, D)   # the owl's rock
@@ -516,7 +518,7 @@ else:
     r.engine = 'BLENDER_EEVEE' if 'BLENDER_EEVEE' in [e.identifier for e in r.bl_rna.properties['engine'].enum_items] else 'BLENDER_EEVEE_NEXT'
     ee = scene.eevee
     for k, v in (('taa_render_samples', int(env('SAMPLES', 128))), ('use_shadows', True), ('use_raytracing', True),
-                 ('shadow_ray_count', 4), ('shadow_step_count', 16), ('use_fast_gi', True), ('fast_gi_distance', 0.3),
+                 ('shadow_ray_count', 4), ('shadow_step_count', 16), ('use_fast_gi', True), ('fast_gi_distance', env('FAST_GI_DIST', 0.3)),
                  ('shadow_resolution_scale', 1.0)):
         if hasattr(ee, k):
             try: setattr(ee, k, v)
