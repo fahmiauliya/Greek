@@ -307,7 +307,7 @@ def carve_text(lines, cx, cy_top, cap, line_gap, depth):
     d = ndi.distance_transform_edt(img == 0) * PXF
     return -depth * np.clip(1 - d / (sw / 2 + 0.5 * PXF), 0, 1)
 
-if env('COLUMNS', 1) > 0:
+if env('COLUMNS', 2) == 1:                                    # the first, clean pilasters (kept for comparison)
     XC = env('COL_X', 0.905)
     KW = env('COL_W', 1.0)
     for xc in (-XC, XC):
@@ -323,6 +323,214 @@ if env('COLUMNS', 1) > 0:
             gap = 0.35 * cap
             mid = 0.5 * (PLINTH[0] + PLINTH[1])
             COL_CUT += carve_text(['ΑΘΗΝΑΙ', 'ΠΑΡΘΕΝΩΙ'], xc, mid + cap + gap / 2, cap, gap, WORD_DEPTH)
+
+# ---- v3b (plan A, ruins; fahmi: "more natural, part of the middle"). COLUMNS=2 (default).
+#   LEFT : a Doric column broken into three drums, each shifted and tilted a little, with
+#          shrubby roots that run from the olive tree's foot along the floor, climb the column
+#          and bind the broken pieces, with a few leafy sprigs.
+#   RIGHT: a Doric column rising out of rough, half-cut stone (non-finito) that merges with the
+#          owl's rock; the flutes fade into chisel marks lower down. ΑΘΗΝΑΙ ΠΑΡΘΕΝΩΙ is cut on
+#          a smoothed band of the shaft.
+#   Both : slim shafts with entasis, Doric capital (necking rings, cushion echinus, square
+#          abacus), no base; jagged breaks, a missing chunk, chipped edges.
+RNG_R = np.random.default_rng(int(env('RUIN_SEED', 5)))
+
+def noise1d(n, scale, seed):
+    r = np.random.default_rng(seed)
+    g = G(r.standard_normal((1, n)).astype(np.float32), scale)[0]
+    return g / (g.std() + 1e-9)
+
+def fbm2(scale_px, oct_=4, seed=0):
+    r = np.random.default_rng(seed); out = np.zeros((H, W), np.float32); a = 1.0; tot = 0
+    for k in range(oct_):
+        s = max(scale_px / 2 ** k, 0.8)
+        f = G(r.standard_normal((H, W)).astype(np.float32), s); f /= f.std() + 1e-9
+        out += a * f; tot += a; a *= 0.55
+    return out / tot
+
+def doric_piece(xc, yc, ang_deg, y0, y1, hw0, cap=False, break_lo=None, break_hi=None, flute_fade=None):
+    """One piece of a Doric column in its own tilted frame. Local v runs up the axis from the
+    column's floor line; y0..y1 is the piece's span on that axis. break_lo / break_hi: jagged
+    break amplitudes (frame units) at the ends (None = a clean end). Returns height and inside-distance."""
+    a = np.radians(ang_deg); ca, sa = np.cos(a), np.sin(a)
+    qx, qy = XF - xc, YF - yc
+    u = qx * ca + qy * sa                    # across
+    v = -qx * sa + qy * ca                   # along the axis, from the piece's pivot
+    D = OBJ_HEIGHT
+    LEN = 0.92                               # whole column height on the axis (entasis reference)
+    t = np.clip((v - (-0.5 - yc)) / LEN, 0, 1)
+    hw = hw0 * (1 - 0.12 * t) * (1 + 0.025 * np.sin(np.pi * t))   # taper + entasis
+    th = np.arcsin(np.clip(u / hw, -1, 1))
+    fl = (0.5 + 0.5 * np.cos(20 * th)) ** 0.5
+    famp = np.ones_like(v) if flute_fade is None else np.clip((v - flute_fade[0]) / (flute_fade[1] - flute_fade[0]), 0, 1)
+    shaft = 0.32 * D + 0.50 * D * np.cos(th) - 0.10 * D * (1 - fl) * np.cos(th) ** 0.3 * famp
+    out = np.where(np.abs(u) < hw, shaft, 0.0)
+    e = hw - np.abs(u)
+    # jagged break lines across the axis
+    n = W
+    lo = y0 + (break_lo * noise1d(n, 6, int(xc * 1000 + y0 * 77) % 9999)[np.clip(((u + 1) / PXF).astype(int), 0, n - 1)] if break_lo else 0)
+    hi = y1 + (break_hi * noise1d(n, 6, int(xc * 1000 + y1 * 91) % 9999)[np.clip(((u + 1) / PXF).astype(int), 0, n - 1)] if break_hi else 0)
+    e = np.minimum(e, np.minimum(v - lo, hi - v))
+    if cap:                                  # necking rings, echinus, abacus, above y1 on the axis
+        top = y1
+        ring = (v > top) & (v < top + 0.010)
+        ringh = np.where(ring & (np.abs(u) < hw0 * 0.90), D * (0.80 + 0.06 * np.cos(np.pi * ((v - top) / 0.0033 % 1) * 2)), 0)
+        ev0, ev1 = top + 0.010, top + 0.040
+        w_ = np.clip((v - ev0) / (ev1 - ev0), 0, 1)
+        hw_e = hw0 * (0.90 + 0.55 * np.sqrt(w_))
+        ech = np.where((v > ev0) & (v < ev1) & (np.abs(u) < hw_e), D * (0.62 + 0.30 * np.sqrt(np.clip(1 - (u / hw_e) ** 2, 0, 1))), 0)
+        ab0, ab1 = ev1, ev1 + 0.028
+        ab = np.where((v > ab0) & (v < ab1) & (np.abs(u) < hw0 * 1.52), D * 0.66, 0)
+        capd = np.maximum(np.maximum(ringh, ech), ab)
+        capin = np.maximum(np.where(ring, hw0 * 0.9 - np.abs(u), -1), np.maximum(np.where((v > ev0) & (v < ev1), hw_e - np.abs(u), -1),
+                           np.where((v > ab0) & (v < ab1), np.minimum(hw0 * 1.52 - np.abs(u), np.minimum(v - ab0, ab1 - v)), -1)))
+        out = np.maximum(out, capd); e = np.maximum(e, capin)
+    out = np.where(e > 0, out * (0.85 + 0.15 * _ss(0, 0.003, e)), 0.0)
+    return out.astype(np.float32), e.astype(np.float32), (u, v)
+
+def bite(h, e, cx, cy, r, depth_share=1.0, seed=0):
+    """Break a chunk out: an irregular bowl with a rough face."""
+    rr = np.random.default_rng(seed)
+    qx, qy = XF - cx, YF - cy
+    ang = np.arctan2(qy, qx); d = np.hypot(qx, qy)
+    shape = np.ones_like(d)
+    for k in range(2, 7):
+        shape += rr.uniform(0.05, 0.16) / k ** 0.4 * np.cos(k * ang + rr.uniform(0, 6.3))
+    inside = d < r * shape
+    cut = np.where(inside, h * depth_share * (1 - 0.35 * (d / (r * shape)) ** 2), 0)
+    return h - cut, np.where(inside & (depth_share >= 1), -1.0, e)
+
+def tube_path(pts, r0, r1, height, base, out, rough=0.0):
+    """Stamp a root (a rounded tube) along a polyline, radius r0 -> r1, riding on `base`."""
+    pts = np.asarray(pts, np.float32)
+    seg = np.hypot(*np.diff(pts, axis=0).T); L = np.concatenate([[0], np.cumsum(seg)])
+    if L[-1] <= 0: return
+    step = max(min(r0, r1) * 0.5, PXF * 0.7)
+    for s in np.arange(0, L[-1], step):
+        k = min(np.searchsorted(L, s), len(pts) - 1)
+        f = s / L[-1]
+        r = r0 + (r1 - r0) * f
+        cx, cy = pts[k]
+        i = int((cx + 1) / PXF); j = int((0.5 - cy) / PXF); R = int(r / PXF) + 2
+        i0, i1, j0, j1 = max(0, i - R), min(W, i + R + 1), max(0, j - R), min(H, j + R + 1)
+        if i1 <= i0 or j1 <= j0: continue
+        d = np.hypot(XF[j0:j1, i0:i1] - cx, YF[j0:j1, i0:i1] - cy) / r
+        hh = height * (r / r0) ** 0.5 * np.sqrt(np.clip(1 - d * d, 0, 1)) * (1 + rough * RNG_R.uniform(-1, 1))
+        hh = np.where(d < 1, base[j0:j1, i0:i1] + hh, 0)
+        out[j0:j1, i0:i1] = np.maximum(out[j0:j1, i0:i1], hh)
+
+def wander(p0, ang, length, step, turn, pull=None, pull_k=0.0):
+    pts = [p0]; x, y = p0; a = ang; n = int(length / step)
+    for _ in range(n):
+        a += RNG_R.normal(0, turn)
+        if pull is not None:
+            ta = np.arctan2(pull[1] - y, pull[0] - x); a = a + pull_k * np.arctan2(np.sin(ta - a), np.cos(ta - a))
+        x += step * np.cos(a); y += step * np.sin(a); pts.append((x, y))
+    return pts
+
+def spline(ctrl, n=300, jitter=0.0):
+    c = np.asarray(ctrl, np.float32)
+    P = np.vstack([c[0], c, c[-1]]); out = []
+    for i in range(1, len(P) - 2):
+        p0, p1, p2, p3 = P[i - 1], P[i], P[i + 1], P[i + 2]
+        for t in np.linspace(0, 1, n // (len(c) - 1), endpoint=False):
+            t2, t3 = t * t, t * t * t
+            out.append(0.5 * ((2 * p1) + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3))
+    out.append(c[-1]); out = np.array(out)
+    if jitter:
+        nn = len(out); out[:, 0] += jitter * noise1d(nn, 8, 11)[:nn]; out[:, 1] += jitter * noise1d(nn, 8, 12)[:nn]
+    return out
+
+if env('COLUMNS', 2) == 2:
+    D = OBJ_HEIGHT
+    XC = env('COL_X', 0.83); HW = env('COL_HW', 0.040)
+    # ---------------- LEFT: broken into three drums
+    xl = -XC
+    pieces = [  # (pivot x, pivot y, tilt deg, span on own axis from pivot, cap, break amplitudes)
+        (xl,          -0.50, 0.0,  (0.0, 0.352),   False, (None, 0.010)),
+        (xl + 0.010,  -0.13, 6.5,  (0.0, 0.25),   False, (0.008, 0.009)),
+        (xl - 0.004,   0.15, -3.0, (0.0, 0.215),  True,  (0.008, None)),
+    ]
+    LH = np.zeros((H, W), np.float32); LE = np.full((H, W), -1.0, np.float32)
+    for (px_, py_, ang, (a0, a1), cap, (blo, bhi)) in pieces:
+        h, e, _ = doric_piece(px_, py_, ang, a0, a1, HW, cap=cap, break_lo=blo, break_hi=bhi)
+        LH = np.maximum(LH, h); LE = np.maximum(LE, e)
+    LH, LE = bite(LH, LE, xl + 0.045, 0.43, 0.022, 1.0, seed=3)        # the abacus corner broken off
+    LH, LE = bite(LH, LE, xl - 0.03, 0.02, 0.016, 0.55, seed=4)        # a flake off the middle drum
+    # roots and shrub: from the olive tree's foot along the floor, then up the column
+    roots = np.zeros((H, W), np.float32)
+    base = LH.copy()
+    tree_foot = (-0.52, -0.455)
+    mains = [
+        spline([tree_foot, (-0.58, -0.47), (-0.66, -0.48), (-0.75, -0.47), (xl + 0.03, -0.40), (xl - 0.025, -0.30),
+                (xl + 0.03, -0.20), (xl - 0.02, -0.12), (xl + 0.03, -0.04), (xl - 0.01, 0.06)], 600, 0.004),
+        spline([(-0.55, -0.465), (-0.63, -0.455), (-0.72, -0.44), (xl + 0.04, -0.34), (xl + 0.005, -0.24),
+                (xl - 0.04, -0.17), (xl - 0.03, -0.08), (xl + 0.01, 0.0), (xl + 0.035, 0.10), (xl + 0.0, 0.17)], 600, 0.004),
+        spline([(-0.57, -0.49), (-0.70, -0.495), (xl + 0.05, -0.49), (xl - 0.05, -0.47), (xl - 0.08, -0.45)], 300, 0.003),
+    ]
+    for k, pts in enumerate(mains):
+        tube_path(pts, 0.0050 - 0.0008 * k, 0.0018, 0.30 * D, base, roots, rough=0.08)
+    # side rootlets and twigs, a shrubby tangle at the two breaks
+    sprigs = []
+    for pts in mains[:2]:
+        for idx in RNG_R.choice(np.arange(40, len(pts) - 20), 14, replace=False):
+            p = tuple(pts[idx]); a = RNG_R.uniform(0, 2 * np.pi)
+            tw = wander(p, a, RNG_R.uniform(0.02, 0.05), 0.002, 0.35)
+            tube_path(tw, 0.0018, 0.0007, 0.24 * D, base, roots)
+            if RNG_R.random() < 0.55: sprigs.append(tw[-1])
+    for (bx, by) in ((xl + 0.005, -0.13), (xl + 0.01, 0.12)):          # bushes where the drums broke
+        for _ in range(9):
+            a = RNG_R.uniform(0, 2 * np.pi)
+            tw = wander((bx + RNG_R.normal(0, 0.01), by + RNG_R.normal(0, 0.006)), a, RNG_R.uniform(0.02, 0.045), 0.002, 0.4)
+            tube_path(tw, 0.0016, 0.0006, 0.22 * D, base, roots)
+            sprigs.append(tw[-1])
+    leaves = np.zeros((H, W), np.float32)
+    def leaf(cx, cy, ln, ang, hgt):
+        i = int((cx + 1) / PXF); j = int((0.5 - cy) / PXF); R = int(ln / PXF) + 3
+        i0, i1, j0, j1 = max(0, i - R), min(W, i + R + 1), max(0, j - R), min(H, j + R + 1)
+        if i1 <= i0 or j1 <= j0: return
+        qx, qy = XF[j0:j1, i0:i1] - cx, YF[j0:j1, i0:i1] - cy
+        a_ = (qx * np.cos(ang) + qy * np.sin(ang)) / ln; b_ = (-qx * np.sin(ang) + qy * np.cos(ang)) / (ln * 0.30)
+        wid = np.sqrt(np.clip(1 - a_ * a_, 0, 1)); ins = np.clip(1 - (b_ / np.maximum(wid, 1e-3)) ** 2, 0, 1) * (np.abs(a_) < 1)
+        hh = np.where(ins > 0, base[j0:j1, i0:i1] + roots[j0:j1, i0:i1] * 0 + hgt * ins ** 0.6 - 0.08 * hgt * np.exp(-(b_ / 0.12) ** 2), 0)
+        leaves[j0:j1, i0:i1] = np.maximum(leaves[j0:j1, i0:i1], hh)
+    for (sx, sy) in sprigs:
+        for _ in range(RNG_R.integers(2, 5)):
+            a = RNG_R.uniform(0, 2 * np.pi); ln = RNG_R.uniform(0.008, 0.013)
+            leaf(sx + np.cos(a) * ln * 0.9, sy + np.sin(a) * ln * 0.9, ln, a, 0.34 * D)
+    LEFT = np.maximum(np.maximum(LH, roots), leaves)
+    LEFT_IN = (LE > 0) | (roots > 0) | (leaves > 0)
+
+    # ---------------- RIGHT: a column rising out of rough, half-cut stone
+    xr = XC
+    RH, RE, (ru, rv) = doric_piece(xr, -0.50, 0.0, 0.0, 0.835, HW, cap=True, flute_fade=(0.22, 0.36))
+    # the boulder: an irregular mass at the column's foot that runs into the owl's rock
+    ang = np.arctan2(YF + 0.50, XF - (xr - 0.02))
+    rad = np.hypot((XF - (xr - 0.03)) / 0.16, (YF + 0.52) / 0.24)
+    edge_n = 1 + 0.10 * fbm2(30, 3, 21) + 0.05 * np.cos(5 * ang + 1.3)
+    boulder_in = rad < edge_n
+    bd = np.clip(1 - rad / edge_n, 0, 1)
+    rough = fbm2(10, 4, 22)
+    chisel = G(np.random.default_rng(23).standard_normal((H, W)).astype(np.float32), 1.0)
+    chisel = cv2.filter2D(chisel, -1, np.ones((1, 9), np.float32) / 9)            # short strokes of the point chisel
+    chisel = cv2.warpAffine(chisel, cv2.getRotationMatrix2D((W / 2, H / 2), 35, 1.0), (W, H), borderMode=cv2.BORDER_REFLECT)
+    BOULDER = np.where(boulder_in, D * (0.50 * bd ** 0.6 + 0.10 * rough + 0.05 * chisel / (chisel.std() + 1e-9)), 0).astype(np.float32)
+    # the column's lower shaft is still rough where it leaves the block
+    roughen = np.clip(1 - (rv - 0.20) / 0.14, 0, 1) * (RE > 0)
+    RH = RH + roughen * D * (0.06 * rough + 0.03 * chisel / (chisel.std() + 1e-9))
+    RH, RE = bite(RH, RE, xr - 0.035, 0.30, 0.016, 0.6, seed=7)       # a missing chunk off the shaft
+    RIGHT = np.maximum(RH, BOULDER)
+    RIGHT_IN = (RE > 0) | boulder_in
+    # a smoothed band on the shaft for the inscription
+    band_c = -0.50 + 0.43
+    capr = 10 * 1.5 / 1536; gapr = 0.35 * capr
+    bandm = (np.abs(YF - band_c) < capr + gapr) & (np.abs(XF - xr) < HW * 0.98)
+    RIGHT = np.where(bandm & (RE > 0), D * 0.70, RIGHT)          # flat, so the letters read
+    COL_CUT += carve_text(['ΑΘΗΝΑΙ', 'ΠΑΡΘΕΝΩΙ'], xr, band_c + capr + gapr / 2, capr, gapr, WORD_DEPTH)
+
+    RELIEF = np.maximum(np.maximum(RELIEF, LEFT), RIGHT)
+    newm = (LEFT_IN | RIGHT_IN).astype(np.float32)
+    MASK = np.maximum(MASK, np.clip(G(newm, 0.6), 0, 1))
 
 wd = np.asarray(Image.open('work/words.png').convert('L').resize((WC, H), Image.LANCZOS), np.float32) / 255
 wd = np.clip((wd - 0.08) / 0.84, 0, 1)
