@@ -7,3 +7,4 @@ __pycache__/
 work/*.npy
 out/quick/
 work/core/*.npy
+out/demo_frames/
