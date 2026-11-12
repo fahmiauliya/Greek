@@ -3,6 +3,7 @@
 # Run: .venv/bin/python -I make_clean.py
 # In:  ref/option-1-preview-chat.jpg (2000 x 1404, panel at 40,84 .. 1960,1364)
 #      ref/option-1-words-chat.png   (1536 x 1024 word map, white = letter)
+#      ref/option-1-no-words-chat.png (1536 x 1024, optional: the real picture without words, used instead of the fill-in)
 # Out: work/panel.png, work/words.png (1920 x 1280), work/no-words.png, work/no-words-mask.png
 import os, numpy as np, cv2
 from PIL import Image
@@ -22,6 +23,11 @@ grain = bgr.astype(np.float32) - cv2.GaussianBlur(bgr, (0, 0), 2).astype(np.floa
 grain = np.roll(grain, 24, axis=0)
 soft = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 2)[..., None]
 clean = np.clip(clean.astype(np.float32) + soft * grain * 0.8, 0, 255).astype(np.uint8)
+# the real no-words picture, when we have it, wins over the fill-in (same framing, checked by phase correlation)
+if os.path.exists('ref/option-1-no-words-chat.png'):
+    real = Image.open('ref/option-1-no-words-chat.png').convert('RGB').resize((W, H), Image.LANCZOS)
+    clean = cv2.cvtColor(np.asarray(real), cv2.COLOR_RGB2BGR)
+    print('using ref/option-1-no-words-chat.png')
 cv2.imwrite('work/no-words.png', clean)
 cv2.imwrite('work/no-words-mask.png', m * 255)
 print('clean', W, H, 'hole px', int(m.sum()))

@@ -69,17 +69,33 @@ hl, hn = ndi.label(filled & ~m)
 for (x, y) in FILL_AT:
     k = hl[y, x]
     if k: m = m | (hl == k)
+# the sketch's dark vignette fools the detail test at two corners, so these are named too
+# (1920 x 1280 panel px): CLEAR = always open wall, ADD = always object.
+CLEAR = [(0, 0, 98, 300), (0, 0, 420, 40)]                    # top-left: mottled wall beside the warrior panel
+ADD = [[(1690, 1150), (1730, 1138), (1800, 1132), (1868, 1134), (1898, 1160), (1920, 1172),
+        (1920, 1280), (1640, 1280), (1662, 1236)]]           # the owl's rock, down to the frame edge
+for (x0, y0, x1, y1) in CLEAR:
+    m[y0:y1, x0:x1] = False
+add = np.zeros(m.shape, np.uint8)
+for poly in ADD:
+    cv2.fillPoly(add, [np.array(poly, np.int32)], 1)
+m = m | (add > 0)
 mask0 = np.clip((np.clip(G(m.astype(np.float32), 3.0), 0, 1) - 0.15) / 0.7, 0, 1)
 rel = np.maximum(raw, 0) * mask0
 rel = rel / max(float(np.percentile(rel[m], 99.7)), 1e-6)    # 0..1, a few peaks above
 rel = np.minimum(rel, 1.0 + 0.2 * np.tanh(rel - 1.0))
+# the named rock: a raised base (depth there is flattened by the dark corner), the picture gives its texture
+rockd = ndi.distance_transform_edt(add > 0)
+rel = np.where(add > 0, np.maximum(rel, env('ROCK', 0.5) * np.clip(rockd / 60.0, 0, 1) ** 0.7 * mask0), rel)
 # soft top: compress the tallest parts a little, so it stays a shallow relief, not a statue
 rel = rel ** 0.85
 
 # fine carving: the picture's own shading, high-passed, inside the objects only
 hp = g0 - G(g0, 3)
 hp = np.clip(hp / max(float(hp[m].std()), 1e-6), -3, 3) / 3
+hp = np.where(add > 0, np.clip(hp * 1.8, -1, 1), hp)              # the rock sits in the dark corner: lift its contrast
 tight = np.clip(G((det > THRESH).astype(np.float32), 2.5) * 1.6, 0, 1) * mask0   # carved detail, not the wall between
+tight = np.maximum(tight, G((add > 0).astype(np.float32), 3) * mask0)          # the rock keeps all its texture
 
 # ---- 3. up to the bake size, smoothly
 up = lambda a: cv2.resize(a.astype(np.float32), (W, H), interpolation=cv2.INTER_CUBIC)
