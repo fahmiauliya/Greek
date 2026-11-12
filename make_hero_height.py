@@ -8,6 +8,7 @@
 #      work/hero_mask.npy    float32 H x W, 1 on the objects, feathered, 0 on the open wall
 #      work/hero_words.npy   float32 H x W, 0..1 letter coverage
 #      work/hero_relief.npy, work/hero_cut.npy  the two parts of the height (objects, letters)
+#      work/hero_edge.npy    signed distance to the outline, frame units (+ inside)
 #      work/hero_height_preview.jpg  quick shaded check (light from the top left)
 import sys, os, numpy as np, cv2
 from scipy import ndimage as ndi
@@ -102,6 +103,10 @@ os.makedirs('work', exist_ok=True)
 np.save('work/hero_height.npy', HEIGHT.astype(np.float32))
 np.save('work/hero_mask.npy', MASK.astype(np.float32))
 np.save('work/hero_words.npy', WORDS.astype(np.float32))
+# signed distance to the objects' outline, frame units: + inside, - on the open wall (the bake's NEAR rule)
+inside_b = MASK > 0.5
+EDGE = (ndi.distance_transform_edt(inside_b) - ndi.distance_transform_edt(~inside_b)) * (2.0 / W)
+np.save('work/hero_edge.npy', EDGE.astype(np.float32))
 np.save('work/hero_relief.npy', RELIEF.astype(np.float32))   # objects only
 np.save('work/hero_cut.npy', CUT.astype(np.float32))         # the letters only (0 or below)
 print('height', W, H, 'min %.4f max %.4f' % (HEIGHT.min(), HEIGHT.max()))

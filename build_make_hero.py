@@ -1,0 +1,173 @@
+# Builds make_hero.py from B2's make_cave_b2.py by exact replacements (each must match once),
+# so every change from B2 is listed here. Run: python3 build_make_hero.py
+#   - the pot's procedural height and outline -> the Option 1 hero height and mask (work/hero_*.npy)
+#   - 3:2 frame (x -1..1, y -2/3..2/3), sizes quick 1536x1024, preview 1920x1280, final 2880x1920
+#   - chips along the objects' outline, cracks through the objects (NEAR rule kept from B2)
+#   - B2's white settings, light and passes unchanged
+import hashlib, pathlib
+
+SRC = pathlib.Path('../make_cave_b2.py')
+s = SRC.read_text(encoding='utf-8')
+assert hashlib.sha256(s.encode()).hexdigest() == 'b8430b236d5cc0c648dfd6c22207e69bc75d3c6d7ba9a0bbf8456286ff0ac426', 'not the approved B2'
+
+def rep(old, new):
+    global s
+    k = s.count(old)
+    if k != 1: raise SystemExit('found %d times:\n%s' % (k, old[:200]))
+    s = s.replace(old, new)
+
+def cut(start, end, new):
+    """Replace everything from the line `start` up to (not including) `end`."""
+    global s
+    i = s.index(start); j = s.index(end, i)
+    s = s[:i] + new + s[j:]
+
+# ---- header
+cut('# Greek pot, Variant B2', 'import bpy', '''# Greek hero background, Option 1 (carved words), in the style of Variant B2.
+# The relief objects come from depth of the Option 1 sketch (make_hero_height.py), the words are cut
+# into the wall from the word map. The stone recipe, white finish, light and passes are B2's:
+# honed white stone, faint honed wall, cracks, chips and pits only on and near the objects.
+# Everything is one height field, so the stone render and the maps for the live torch light
+# line up pixel for pixel, and the metal shows the same damage.
+#
+# Run:  blender -b -P make_hero.py -- OUT_DIR [final|preview|quick]
+#   final = 2880 x 1920, preview = 1920 x 1280, quick = 1536 x 1024 (3:2)
+#   First: .venv/bin/python -I make_hero_height.py W H   (the same W H as the mode)
+#   STONE_FINISH=0.8, WALL_FINISH=0.87, STONE_GRIME=0.45, WHITE=1, ALBEDO=0.84 as in B2.
+#   KEY=1.32 SUN_ANGLE=30 FILL=0.59, no cast shadows, as in B2. ENGINE stays Eevee.
+#
+# Writes into OUT_DIR:
+#   plaster.jpg  the stone relief, straight on, soft light from the top left
+#   normal.png   surface direction, RGB = n * 0.5 + 0.5 (x right, y up, z out of the wall)
+#   shape.png    the same for the polished surface the metal shows
+#   height.png   height, 16-bit grey, 0 = relief.json heightMin, 1 = heightMin + heightScale
+#   fold.png     crease shade, white = open surface, darker in pits, cracks and folds
+#   mask.png     the relief objects, white (chipped-off bits are left out)
+#   relief.json  sizes the page needs
+
+''')
+
+rep("""W, H = {'final': (4096, 2048), 'preview': (2048, 1024), 'quick': (1024, 512)}[MODE]
+GW, GH = {'final': (2048, 1024), 'preview': (2048, 1024), 'quick': (1024, 512)}[MODE]  # mesh cells
+""", """W, H = {'final': (2880, 1920), 'preview': (1920, 1280), 'quick': (1536, 1024)}[MODE]
+GW, GH = {'final': (1920, 1280), 'preview': (1920, 1280), 'quick': (1536, 1024)}[MODE]  # mesh cells
+HERE = os.path.dirname(os.path.abspath(__file__)) if '__file__' in globals() else os.getcwd()
+""")
+
+# ---- frame and the pot -> the hero
+cut('# Frame: x from -1 to 1', '# ---------------------------------------------------------------- helpers', '''# Frame: x from -1 to 1, y from -HY to HY (y up, HY = 2/3 for 3:2). Heights in the same units.
+FH = 2.0 * H / W                  # frame height
+HY = FH / 2
+WEAR = env('WEAR', 1.0)           # how worn the carving is
+PITS = env('PITS', 1.0)           # how many pits
+CRACKS = env('CRACKS', 1.0)       # crack depth
+CHIPS = env('CHIPS', 1.0)         # 0 turns the chipped edges off
+SEED = int(env('SEED', 11))
+
+t_start = time.time()
+px = 2.0 / W                       # frame units per pixel
+F32 = np.float32
+
+def smoothstep(e0, e1, x):
+    t = np.clip((x - e0) / (e1 - e0), 0, 1)
+    return t * t * (3 - 2 * t)
+
+def load_hero(name):
+    a = np.load(os.path.join(HERE, 'work', 'hero_%s.npy' % name)).astype(F32)
+    if a.shape != (H, W):
+        raise SystemExit('work/hero_%s.npy is %s, run: .venv/bin/python -I make_hero_height.py %d %d' % (name, a.shape, W, H))
+    return a
+
+''')
+
+rep("def to_px(x, y):\n    return (x + 1) / px - 0.5, (0.5 - y) / px - 0.5\n",
+    "def to_px(x, y):\n    return (x + 1) / px - 0.5, (HY - y) / px - 0.5\n")
+rep("    return -1 + (i + 0.5) * px, 0.5 - (j + 0.5) * px\n", "    return -1 + (i + 0.5) * px, HY - (j + 0.5) * px\n")
+rep("ys = (0.5 - (np.arange(H) + 0.5) * px).astype(F32)\n", "ys = (HY - (np.arange(H) + 0.5) * px).astype(F32)\n")
+
+# ---- 1. the objects, worn
+cut('# ---------------------------------------------------------------- 1. the pot, worn',
+    '# ---------------------------------------------------------------- 2. chipped edges', '''# ---------------------------------------------------------------- 1. the relief, worn
+
+REL = load_hero('relief')                                           # the objects (from depth)
+CUT = load_hero('cut')                                              # the carved words (0 or below)
+EDGE = load_hero('edge')                                            # signed distance to the outline, + inside
+wear = np.clip(0.45 + 0.75 * fbm(0.16, 3), 0, 1) * WEAR             # some areas more worn than others
+HP = REL + 0.6 * wear * (blur(REL, 0.0016 / px) - REL)               # a little rounded; depth is soft already
+HP = (HP + CUT).astype(F32)                                         # the letters stay crisp
+del REL, CUT
+print('relief', W, H, round(time.time() - t_start, 1), 's')
+
+''')
+
+# ---- 2. chips: along the objects' outline instead of fixed places on the pot
+rep('''def chip(hp, xp, zp, R, f, asp, rot, tilt):
+    """Break a flake off the pot at pot coords (xp, zp): radius R (pot units) along `rot` degrees,
+    asp = width across / along, f = share of the local height removed."""
+    cx, cy = xp * POT_SCALE, POT_BASE_Y + zp * POT_SCALE
+    Rf = R * POT_SCALE
+''', '''def chip(hp, cx, cy, Rf, f, asp, rot, tilt):
+    """Break a flake off an object at frame point (cx, cy): radius Rf (frame units) along `rot`
+    degrees, asp = width across / along, f = share of the local height removed."""
+''')
+cut('HP_BEFORE_CHIPS = HP.copy()\n', 'keep = np.where(', '''HP_BEFORE_CHIPS = HP.copy()
+if CHIPS > 0:
+    # flakes broken off along the objects' outline, spread apart, on raised parts only
+    gyE, gxE = np.gradient(EDGE)
+    cand = np.argwhere((EDGE > 0) & (EDGE < 6 * px) & (HP > 0.002))   # just inside the outline
+    rng.shuffle(cand)
+    placed = []
+    for (j, i) in cand:
+        if len(placed) >= int(env('N_CHIPS', 22)): break
+        if any((i - a) ** 2 + (j - b) ** 2 < (0.10 / px) ** 2 for a, b in placed): continue
+        placed.append((i, j))
+        cx, cy = to_frame(i, j)
+        rot = math.degrees(math.atan2(-gyE[j, i], gxE[j, i])) + 90       # along the outline
+        R = math.exp(rng.uniform(math.log(0.006), math.log(0.017))) * CHIPS
+        f = 1.0 if rng.random() < 0.45 else rng.uniform(0.35, 0.6)       # some break right through
+        chip(HP, cx, cy, R, f, rng.uniform(0.4, 0.6), rot, (rng.uniform(-0.12, 0.12), rng.uniform(-0.12, 0.12)))
+    del gyE, gxE, cand
+''')
+
+# ---- 4. pits over the whole frame height (masked to the objects later, as in B2)
+rep("        x, y = rng.uniform(-1, 1), rng.uniform(-0.5, 0.5)\n", "        x, y = rng.uniform(-1, 1), rng.uniform(-HY, HY)\n")
+
+# ---- 5. cracks through the objects
+rep('''crack(0.30, 0.52, math.radians(-98), 0.78, 0.0010, D)          # from the top, down through the right of the pot
+crack(-0.52, -0.52, math.radians(68), 0.50, 0.0009, D)         # from the bottom left, up into the foot
+crack(-0.62, 0.28, math.radians(-18), 0.36, 0.0007, D * 0.8)   # wall, upper left
+crack(0.62, -0.30, math.radians(158), 0.30, 0.0007, D * 0.8)   # wall, lower right
+''', '''crack(0.625, 0.56, math.radians(-100), 0.38, 0.0009, D)       # down through the medallion
+crack(-0.70, -0.66, math.radians(72), 0.34, 0.0009, D)         # up into the olive trunk
+crack(0.93, -0.66, math.radians(115), 0.22, 0.0008, D)         # the owl's rock
+crack(0.05, 0.60, math.radians(-78), 0.12, 0.0007, D * 0.8)    # top key band
+crack(0.36, -0.62, math.radians(62), 0.12, 0.0007, D * 0.8)    # bottom key band
+crack(-0.95, 0.10, math.radians(-25), 0.16, 0.0007, D * 0.8)   # the bust
+crack(-0.82, 0.62, math.radians(-60), 0.18, 0.0007, D * 0.8)   # the warrior panel
+''')
+
+# ---- relief.json for the page
+rep("""    json.dump({'width': W, 'height': H, 'frame': [2.0, 1.0], 'heightMin': HMIN, 'heightScale': HMAX - HMIN,
+               'potHeight': float(Z_TOP * POT_SCALE), 'potCenter': [0.0, POT_BASE_Y + Z_TOP * POT_SCALE / 2]}, f, indent=2)
+""", """    json.dump({'width': W, 'height': H, 'frame': [2.0, FH], 'aspect': W / H, 'heightMin': HMIN, 'heightScale': HMAX - HMIN}, f, indent=2)
+""")
+
+# ---- Blender scene: 3:2 mesh and texture mapping
+rep("    raise SystemExit('Run headless: blender -b -P make_cave_b2.py -- OUT_DIR')\n",
+    "    raise SystemExit('Run headless: blender -b -P make_hero.py -- OUT_DIR')\n")
+rep("gys = -0.5 + np.arange(GH + 1) / GH\npi_, pj_ = (gxs + 1) / px - 0.5, (0.5 - gys) / px - 0.5\n",
+    "gys = -HY + np.arange(GH + 1) * FH / GH\npi_, pj_ = (gxs + 1) / px - 0.5, (HY - gys) / px - 0.5\n")
+rep("mp.inputs['Scale'].default_value = (0.5, 1.0, 1.0)\n", "mp.inputs['Scale'].default_value = (0.5, 1.0 / FH, 1.0)\n")
+rep("me = bpy.data.meshes.new('cave')", "me = bpy.data.meshes.new('hero')")
+rep("ob = bpy.data.objects.new('Cave', me)", "ob = bpy.data.objects.new('Hero', me)")
+rep("OUT = os.path.abspath(argv[0] if argv else 'cave')", "OUT = os.path.abspath(argv[0] if argv else 'out')")
+
+# B2's NEAR rule, stone settings and light are kept as they are
+for must in ("NEAR = smoothstep(-0.006, -0.001, EDGE)", "env('STONE_FINISH', 0.8)", "env('WALL_FINISH', 0.87)",
+             "env('STONE_GRIME', 0.45)", "env('WHITE', 1.0)", "env('ALBEDO', 0.84)", "env('KEY', 1.32)",
+             "env('SUN_ANGLE', 30)", "env('FILL', 0.59)", "env('SHADOW', 0) > 0"):
+    assert must in s, must
+for gone in ('POT_SCALE', 'Z_TOP', 'def pot(', ' pot(X', 'KEY_REPEATS'):
+    assert gone not in s, gone
+pathlib.Path('make_hero.py').write_text(s, encoding='utf-8')
+print('make_hero.py written', hashlib.sha256(s.encode()).hexdigest()[:12])
