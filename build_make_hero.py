@@ -154,13 +154,77 @@ if env('COLUMNS', 0) == 2:                                                  # on
 
 # ---- pits only on the objects themselves, so they do not trace a ring around each outline
 rep("PIT = PIT * NEAR                                                     # no pits or patches on the open wall\n",
-    "PIT = PIT * smoothstep(0.0, 0.004, EDGE)                             # pits only on the objects, no ring along the outline\n")
+    "PIT = PIT * smoothstep(6 * px, 6 * px + 0.004, EDGE)                 # v4: pits only on the objects, none within 6 px of the outline\n")
+# v4: the stone's own erosion stays off the outline too (it read as a dotted line round every object)
+rep("HF = (SHAPE + STONE['height']).astype(F32)\n",
+    "calm = 1 - 0.85 * (1 - smoothstep(0.0, 6 * px, np.abs(EDGE)))         # 6 px either side of the outline\n"
+    "for _k in ('height', 'damage', 'surface'):\n"
+    "    STONE[_k] = STONE[_k] * calm\n"
+    "HF = (SHAPE + STONE['height']).astype(F32)\n")
+# v4 (fahmi: "more cracks, so it looks real"): more hairlines on the objects, and long faint ones across the wall
+rep("CRK = CRK * smoothstep(-0.050, -0.006, EDGE)                         # cracks fade out just past the pot\n",
+    "CRK = CRK * smoothstep(-0.050, -0.006, EDGE)                         # cracks fade out just past the pot\n"
+    "CRK = CRK + more_cracks()                                           # v4: an old wall's cracks (seeded, tunable)\n")
+# the v4 crack generator goes in just before the pits/cracks are combined
+rep("# ---------------------------------------------------------------- 5. hairline cracks\n",
+    """# ---------------------------------------------------------------- 5. hairline cracks
+# v4 (fahmi: "more cracks, so it looks real"): a seeded generator, all in code.
+CRACK_SEED = int(env('CRACK_SEED', 31))     # change for a different set
+N_WALL_CRACKS = int(env('N_WALL_CRACKS', 8))  # long hairlines from the frame edges and corners
+N_OBJ_CRACKS = int(env('N_OBJ_CRACKS', 7))    # shorter ones across the carved objects
+CRACK_W = env('CRACK_W', 0.0006)            # half-width, frame units (1-2 px at 3840)
+CRACK_D = env('CRACK_D', 0.0014)            # depth, frame units (shallow, like B2's cracks)
+CHIPS_PER = int(env('CRACK_CHIPS', 3))      # tiny chipped spots along each crack
+# faces stay clean (frame units: x, y, radius): bust, warriors, medallion, Athena, victor, Nike, owl
+FACES = [(-0.633, 0.148, 0.05), (-0.570, 0.36, 0.04), (-0.492, 0.367, 0.04), (0.422, 0.32, 0.05), (0.539, 0.289, 0.05),
+         (-0.839, 0.073, 0.045), (0.755, -0.08, 0.04), (0.830, -0.005, 0.035), (0.531, -0.289, 0.04)]
+def more_cracks():
+    global CRK
+    keep = CRK; CRK = np.zeros((H, W), F32)
+    crng = np.random.default_rng(CRACK_SEED)
+    for k in range(N_WALL_CRACKS):
+        side = k % 4
+        if side == 0: x, y, a = crng.uniform(-0.95, 0.95), HY, -90
+        elif side == 1: x, y, a = crng.uniform(-0.95, 0.95), -HY, 90
+        elif side == 2: x, y, a = -1.0, crng.uniform(-0.45, 0.45), 0
+        else: x, y, a = 1.0, crng.uniform(-0.45, 0.45), 180
+        if crng.random() < 0.3:                                     # some start in a corner
+            x, y = (crng.choice([-1, 1]) * 0.99, crng.choice([-1, 1]) * HY * 0.98)
+            a = math.degrees(math.atan2(-y, -x))
+        crack(x, y, math.radians(a + crng.uniform(-35, 35)), crng.uniform(0.16, 0.42), CRACK_W, CRACK_D * 0.7, branches=2)
+    obj = np.argwhere(EDGE > 0.012)
+    for k in range(N_OBJ_CRACKS):
+        j, i = obj[crng.integers(len(obj))]
+        x, y = to_frame(i, j)
+        crack(x, y, math.radians(crng.uniform(0, 360)), crng.uniform(0.06, 0.16), CRACK_W * 1.2, CRACK_D, branches=1)
+    new = CRK; CRK = keep
+    # tiny chipped spots along the new cracks
+    along = np.argwhere(new < -0.5 * CRACK_D * 0.7)
+    for _ in range(min(len(along), CHIPS_PER * (N_WALL_CRACKS + N_OBJ_CRACKS))):
+        j, i = along[crng.integers(len(along))]
+        r = crng.uniform(1.2, 3.0); R = int(r) + 2
+        j0, j1, i0, i1 = max(0, j - R), min(H, j + R + 1), max(0, i - R), min(W, i + R + 1)
+        yy_, xx_ = np.mgrid[j0:j1, i0:i1]
+        d = np.hypot(yy_ - j, xx_ - i) / r
+        new[j0:j1, i0:i1] = np.minimum(new[j0:j1, i0:i1], -CRACK_D * 1.2 * np.clip(1 - d * d, 0, 1))
+    # off the faces and off the carved words, so everything stays readable
+    protect = np.zeros((H, W), F32)
+    for (fx, fy, fr) in FACES:
+        protect = np.maximum(protect, 1 - smoothstep(fr * 0.8, fr * 1.2, np.hypot(X - fx, Y - fy)))
+    words = load_hero('words')
+    protect = np.maximum(protect, np.clip(blur(words, 6 * W / 3840) * 4, 0, 1))
+    global CRACK_LINE                                                    # for the dirt that settles in the cracks
+    CRACK_LINE = np.clip(-blur(new * (1 - protect), 0.6) / (CRACK_D * 0.6), 0, 1).astype(F32)
+    return (new * (1 - protect)).astype(F32)
+""")
+
 
 # ---- v2: no grime line along the silhouette (it drew an outline round every object)
 rep("tone = STONE['tone'] / float(np.median(STONE['tone']))\n",
     "tone = STONE['tone'] / float(np.median(STONE['tone']))\n"
     "rim = 1 - smoothstep(0.0, 5 * px, np.abs(EDGE))                     # a few px either side of the outline\n"
-    "tone = tone + rim * np.clip(1.0 - tone, 0, None) * env('RIM_CLEAN', 0.85)   # dirt there is mostly washed off\n")
+    "tone = tone + rim * np.clip(1.0 - tone, 0, None) * env('RIM_CLEAN', 0.85)   # dirt there is mostly washed off\n"
+    "if 'CRACK_LINE' in globals(): tone = tone * (1 - env('CRACK_DIRT', 0.28) * CRACK_LINE)   # v4: a little dirt settles in the cracks\n")
 
 # ---- relief.json for the page
 rep("""    json.dump({'width': W, 'height': H, 'frame': [2.0, 1.0], 'heightMin': HMIN, 'heightScale': HMAX - HMIN,

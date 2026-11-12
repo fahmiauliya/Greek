@@ -120,18 +120,26 @@ print('silhouette cover %.1f%%' % (100 * sil.mean()))
 # ---- 4. the shape inside the silhouette
 inside = ndi.distance_transform_edt(sil)                      # px to the outline
 edge1 = np.clip(G(sil.astype(np.float32), 0.6), 0, 1)        # the 1 px bevel
-body = THIN / OBJ_HEIGHT * (0.55 + 0.45 * np.clip(inside / 6.0, 0, 1) ** 0.6)   # thin parts: rounded body, crisp edge
+# v4: every carving rises from the wall over a short rounded shoulder (v2/v3 started thin parts at
+# 0.55 of their height, a 1 px cliff that the low sun drew as an outline)
+SH = env('SHOULDER', 2.5)                                     # work px (about 3.75 px at the final size)
+def shoulder(d, w):
+    t = np.clip((d - 0.5) / w, 0, 1)
+    return 1 - (1 - t) ** 2
+ramp = shoulder(inside, SH)
+body = THIN / OBJ_HEIGHT * (0.75 * ramp + 0.25 * np.clip(inside / 6.0, 0, 1) ** 0.6)   # thin parts: rounded body
 fine = np.clip(dd / max(float(np.percentile(dd[sil], 99)), 1e-6), 0, 1) * 0.25    # the fine depth's own rounding
 # the rock: one raised mass (the whole rock silhouette below the owl's feet, not only the named corner)
 rockzone = rock
 rockd = ndi.distance_transform_edt(rockzone)
 rockb = env('ROCK', 0.5) * np.clip(rockd / 60.0, 0, 1) ** 0.7
-rel = np.maximum(big, body + fine) * edge1
+rel = np.maximum(big * shoulder(inside, env('BIG_SHOULDER', 4.0)), (body + fine) * ramp)   # the big volumes round off a little wider
 rel = np.where(rock, rockb, rel)                              # the rock rises from the wall, rough, no step (the depth there is the dark corner)
 hp = g0 - G(g0, 3)                                            # the sketch's own shading: hair, leaves, feathers
 hp = np.clip(hp / max(float(hp[sil].std()), 1e-6), -3, 3) / 3
 hp = np.where(rock, np.clip(hp * 1.8, -1, 1), hp)
-hp = hp * edge1
+hp = hp * ramp
+edge1 = ramp                                                  # the metal mask follows the softened edge
 
 # ---- 5. onto the 2:1 frame: sketch in the middle, plain wall on both sides
 def place(a, fade=True):
