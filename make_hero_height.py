@@ -154,59 +154,175 @@ REL, HP = place(rel), place(hp)
 MASK = np.clip(place(edge1), 0, 1)
 RELIEF = OBJ_HEIGHT * REL + DETAIL * HP
 
-# ---- v3 (plan A): a fluted Doric pilaster carved at each outer edge of the wall, all from code.
-# COLUMNS=0 leaves them out. Frame units: x -1..1, y -0.5..0.5 (up). Heights in the relief's units.
-def pilaster(xc):
-    px_ = 2.0 / W
-    x = (np.arange(W, dtype=np.float32) + 0.5) * px_ - 1.0
-    y = 0.5 - (np.arange(H, dtype=np.float32) + 0.5) * px_
-    X, Y = np.meshgrid(x, y)
-    dx = X - xc
-    ss = lambda e0, e1, v: np.clip((v - e0) / (e1 - e0), 0, 1) ** 2 * (3 - 2 * np.clip((v - e0) / (e1 - e0), 0, 1))
-    def box(hw, y0, y1, depth, round_=0.004):
-        """A flat block with softly rounded edges (1-2 px bevel at the outline)."""
-        ex = hw - np.abs(dx); ey = np.minimum(Y - y0, y1 - Y)
-        e = np.minimum(ex, ey)
-        return np.where(e > 0, depth * (0.75 + 0.25 * ss(0, round_, e)), 0.0), e
+# ---- v3 (plan A): a fluted Doric pilaster at each outer edge of the wall, an olive branch winding
+# up the left one, and ΑΘΗΝΑΙ ΠΑΡΘΕΝΩΙ ("to Athena the Maiden") cut into the right one's base.
+# All from code. COLUMNS=0 leaves them out. COL_X = centre (frame units from the middle),
+# COL_W = width scale (1 = the first test). Frame units: x -1..1, y -0.5..0.5 (up).
+PXF = 2.0 / W                                                 # frame units per bake px
+_xf = (np.arange(W, dtype=np.float32) + 0.5) * PXF - 1.0
+_yf = 0.5 - (np.arange(H, dtype=np.float32) + 0.5) * PXF
+XF, YF = np.meshgrid(_xf, _yf)
+COL_CUT = np.zeros((H, W), np.float32)
+
+def _ss(e0, e1, v):
+    t = np.clip((v - e0) / (e1 - e0), 0, 1)
+    return t * t * (3 - 2 * t)
+
+PLINTH = (-0.500, -0.462)                                     # tall enough for two lines of letters
+def pilaster(xc, k):
+    dx = XF - xc
     out = np.zeros((H, W), np.float32); edge = np.full((H, W), -1.0, np.float32)
     def put(h, e):
         nonlocal out, edge
         out = np.maximum(out, h); edge = np.maximum(edge, e)
-    D = OBJ_HEIGHT                                          # same depth scale as the carving
-    # base: plinth and torus
-    put(*box(0.078, -0.500, -0.468, 0.42 * D))
-    ty0, ty1 = -0.468, -0.444
-    t = np.clip((Y - ty0) / (ty1 - ty0), 0, 1)
-    hw_t = 0.068 + 0.004 * np.sin(np.pi * t)
-    ex = hw_t - np.abs(dx); ey = np.minimum(Y - ty0, ty1 - Y)
-    put(np.where((ex > 0) & (ey > 0), D * (0.38 + 0.22 * np.sin(np.pi * t)) * np.sqrt(np.clip(1 - (dx / hw_t) ** 2, 0, 1)) ** 0.5, 0), np.minimum(ex, ey))
-    # shaft: half round, slight taper, flutes with sharp ridges between them
-    sy0, sy1 = -0.444, 0.392
-    u = np.clip((Y - sy0) / (sy1 - sy0), 0, 1)
-    hw_s = 0.056 * (1 - 0.10 * u) * (1 + 0.012 * np.sin(np.pi * u))   # taper + a touch of entasis
-    q = np.clip(dx / hw_s, -1, 1)
-    th = np.arcsin(q)
-    N = 20                                                   # 10 flutes across the visible half (a Doric shaft has 20)
-    fl = (0.5 + 0.5 * np.cos(N * th)) ** 0.5                 # 1 on the ridges, 0 in the flute
-    body = 0.30 * D + 0.55 * D * np.cos(th)
-    shaft = body - 0.09 * D * (1 - fl) * np.cos(th) ** 0.3
-    ex = hw_s - np.abs(dx); ey = np.minimum(Y - sy0, sy1 - Y)
-    put(np.where((ex > 0) & (ey > 0), shaft, 0), np.minimum(ex, ey))
-    # capital: necking ring, echinus, abacus
-    put(*box(0.052, 0.392, 0.402, 0.80 * D))
-    ey0, ey1 = 0.402, 0.436
-    v = np.clip((Y - ey0) / (ey1 - ey0), 0, 1)
-    hw_e = 0.051 + 0.024 * np.sqrt(v)                        # the echinus swells out under the abacus
-    ex = hw_e - np.abs(dx); ey = np.minimum(Y - ey0, ey1 - Y)
-    put(np.where((ex > 0) & (ey > 0), D * (0.55 + 0.30 * np.sqrt(np.clip(1 - (dx / hw_e) ** 2, 0, 1))) * (0.85 + 0.15 * v), 0), np.minimum(ex, ey))
-    put(*box(0.080, 0.436, 0.468, 0.62 * D))
-    return out.astype(np.float32), edge
+    def box(hw, y0, y1, depth, round_=0.004):
+        e = np.minimum(hw - np.abs(dx), np.minimum(YF - y0, y1 - YF))
+        return np.where(e > 0, depth * (0.75 + 0.25 * _ss(0, round_, e)), 0.0), e
+    D = OBJ_HEIGHT
+    put(*box(0.078 * k, PLINTH[0], PLINTH[1], 0.42 * D))                     # plinth
+    ty0, ty1 = PLINTH[1], PLINTH[1] + 0.024                                   # torus
+    t = np.clip((YF - ty0) / (ty1 - ty0), 0, 1)
+    hw_t = (0.068 + 0.004 * np.sin(np.pi * t)) * k
+    e = np.minimum(hw_t - np.abs(dx), np.minimum(YF - ty0, ty1 - YF))
+    put(np.where(e > 0, D * (0.38 + 0.22 * np.sin(np.pi * t)) * np.sqrt(np.clip(1 - (dx / hw_t) ** 2, 0, 1)) ** 0.5, 0), e)
+    sy0, sy1 = ty1, 0.392                                                     # shaft
+    u = np.clip((YF - sy0) / (sy1 - sy0), 0, 1)
+    hw_s = 0.056 * k * (1 - 0.10 * u) * (1 + 0.012 * np.sin(np.pi * u))
+    th = np.arcsin(np.clip(dx / hw_s, -1, 1))
+    fl = (0.5 + 0.5 * np.cos(20 * th)) ** 0.5                                 # 10 flutes across the visible half
+    shaft = 0.30 * D + 0.55 * D * np.cos(th) - 0.09 * D * (1 - fl) * np.cos(th) ** 0.3
+    e = np.minimum(hw_s - np.abs(dx), np.minimum(YF - sy0, sy1 - YF))
+    put(np.where(e > 0, shaft, 0), e)
+    put(*box(0.052 * k, 0.392, 0.402, 0.80 * D))                              # necking
+    ey0, ey1 = 0.402, 0.436                                                   # echinus
+    v = np.clip((YF - ey0) / (ey1 - ey0), 0, 1)
+    hw_e = (0.051 + 0.024 * np.sqrt(v)) * k
+    e = np.minimum(hw_e - np.abs(dx), np.minimum(YF - ey0, ey1 - YF))
+    put(np.where(e > 0, D * (0.55 + 0.30 * np.sqrt(np.clip(1 - (dx / hw_e) ** 2, 0, 1))) * (0.85 + 0.15 * v), 0), e)
+    put(*box(0.080 * k, 0.436, 0.468, 0.62 * D))                              # abacus
+    shaft_info = dict(xc=xc, k=k, y0=sy0, y1=sy1)
+    return out.astype(np.float32), edge, shaft_info
+
+# ---- the olive branch on the left column: a thin stem from the tree's side, winding round the
+# shaft; in front of the flutes where it faces us, hidden where it goes behind. Leaves in pairs,
+# the size of the tree's leaves, and two olives.
+def olive_vine(col, info):
+    rng_v = np.random.default_rng(7)
+    xc, k, y0, y1 = info['xc'], info['k'], info['y0'], info['y1']
+    D = OBJ_HEIGHT
+    TURNS = env('VINE_TURNS', 2.5)
+    STEM_R = 0.0021                                          # stem half-width, frame units
+    BUMP = 0.30 * D                                          # how far the stem stands proud of the shaft
+    n = 1600
+    t = np.linspace(0, 1, n)
+    ys = y0 + 0.006 + (y1 - y0 - 0.03) * t
+    hw = 0.056 * k * (1 - 0.10 * t)
+    side = 1.0 if xc < 0 else -1.0                           # start on the side that faces the tree
+    ph = 2 * np.pi * TURNS * t
+    sx = xc + side * hw * np.cos(ph) * 0.98                  # starts at the tree-side edge, then winds round
+    front = np.sin(ph)                                       # >0: in front of the shaft, facing us
+    # the stem grows up from the ground beside the column, on the tree's side
+    lead = np.linspace(0, 1, 60)
+    lx = xc + side * (hw[0] + 0.020 * (1 - lead)); ly = PLINTH[0] + (ys[0] - PLINTH[0]) * lead
+    path_x = np.concatenate([lx, sx]); path_y = np.concatenate([ly, ys])
+    vis = np.concatenate([np.ones(60), np.clip(front * 3 + 0.2, 0, 1)])
+    out = np.zeros((H, W), np.float32)
+    def stamp(cx, cy, r_along, r_across, ang, height, profile=0.6, base=None):
+        i = int((cx + 1) / PXF); j = int((0.5 - cy) / PXF)
+        R = int(max(r_along, r_across) / PXF) + 3
+        i0, i1, j0, j1 = max(0, i - R), min(W, i + R + 1), max(0, j - R), min(H, j + R + 1)
+        if i1 <= i0 or j1 <= j0: return
+        qx, qy = XF[j0:j1, i0:i1] - cx, YF[j0:j1, i0:i1] - cy
+        ca, sa = np.cos(ang), np.sin(ang)
+        a = (qx * ca + qy * sa) / r_along; b = (-qx * sa + qy * ca) / r_across
+        # almond: narrow at both tips
+        wid = np.sqrt(np.clip(1 - a * a, 0, 1))
+        inside = np.clip(1 - (b / np.maximum(wid, 1e-3)) ** 2, 0, 1) * (np.abs(a) < 1)
+        h = height * inside ** profile * (0.85 + 0.15 * wid)
+        # a fine midrib
+        h = h - 0.08 * height * np.exp(-(b / 0.12) ** 2) * (np.abs(a) < 0.9)
+        h = h + (col[j0:j1, i0:i1] if base is None else base)
+        out[j0:j1, i0:i1] = np.maximum(out[j0:j1, i0:i1], np.where(inside > 0, h, 0))
+    # stem: a chain of small round stamps along the path, only where it faces us
+    step = STEM_R * 0.6
+    L = np.concatenate([[0], np.cumsum(np.hypot(np.diff(path_x), np.diff(path_y)))])
+    for s in np.arange(0, L[-1], step):
+        q = np.searchsorted(L, s); q = min(q, len(path_x) - 1)
+        if vis[q] < 0.5: continue
+        r = STEM_R * (1.15 - 0.45 * s / L[-1])
+        stamp(path_x[q], path_y[q], r, r, 0.0, BUMP * vis[q], profile=0.5)
+    # leaves in pairs every so often, on the front part of the winding
+    leaf_len = env('LEAF_LEN', 0.0125)                       # half length, matches the tree's leaves
+    s = 0.03
+    while s < L[-1] - 0.01:
+        q = min(np.searchsorted(L, s), len(path_x) - 2)
+        if vis[q] > 0.8:
+            dxp, dyp = path_x[q + 1] - path_x[q], path_y[q + 1] - path_y[q]
+            ang = np.arctan2(dyp, dxp)
+            for sgn in (1, -1):
+                a2 = ang + sgn * np.radians(rng_v.uniform(35, 55))
+                ll = leaf_len * rng_v.uniform(0.85, 1.1)
+                cx = path_x[q] + np.cos(a2) * ll * 0.95; cy = path_y[q] + np.sin(a2) * ll * 0.95
+                stamp(cx, cy, ll, ll * 0.30, a2, 0.36 * D)
+        s += rng_v.uniform(0.032, 0.045)
+    # two olives near the top
+    for frac in (0.62, 0.84):
+        q = int(frac * (len(path_x) - 1))
+        while q < len(path_x) - 1 and vis[q] < 0.8: q += 1
+        stamp(path_x[q] + 0.006 * side * -1, path_y[q] - 0.004, 0.0055, 0.0042, 0.3, 0.42 * D, profile=0.5)
+    return out
+
+# ---- stroke letters for the base inscription (x right, y down, cap height 1)
+def _arc(cx, cy, rx, ry, a0, a1, n=40):
+    a = np.radians(np.linspace(a0, a1, n))
+    return [(cx + rx * np.cos(x), cy + ry * np.sin(x)) for x in a]
+GLYPHS = {
+    'Α': (0.78, [[(0, 1), (0.39, 0), (0.78, 1)], [(0.14, 0.65), (0.64, 0.65)]]),
+    'Θ': (0.86, [_arc(0.43, 0.5, 0.43, 0.5, 0, 360, 72), [(0.30, 0.5), (0.56, 0.5)]]),
+    'Η': (0.64, [[(0, 0), (0, 1)], [(0.64, 0), (0.64, 1)], [(0, 0.5), (0.64, 0.5)]]),
+    'Ν': (0.64, [[(0, 1), (0, 0), (0.64, 1), (0.64, 0)]]),
+    'Ι': (0.0, [[(0, 0), (0, 1)]]),
+    'Π': (0.64, [[(0, 1), (0, 0), (0.64, 0), (0.64, 1)]]),
+    'Ρ': (0.52, [[(0, 1), (0, 0)], [(0, 0)] + _arc(0.27, 0.27, 0.25, 0.27, -90, 90) + [(0, 0.54)]]),
+    'Ε': (0.56, [[(0.56, 0), (0, 0), (0, 1), (0.56, 1)], [(0, 0.5), (0.46, 0.5)]]),
+    'Ω': (0.80, [[(0.02, 1), (0.24, 1)] + _arc(0.40, 0.46, 0.38, 0.44, 118, 422) + [(0.56, 1), (0.78, 1)]]),
+}
+def carve_text(lines, cx, cy_top, cap, line_gap, depth):
+    """V-grooves cut by distance to each stroke's centre line. cx, cy_top in frame units (y up)."""
+    sk_px = 1.5 / 1536                                       # one px of the 1536-wide sketch, in frame units
+    sw = max(1.25, 0.15 * cap / sk_px) * sk_px                # stroke width
+    SUB = 16                                                  # cv2 sub-pixel drawing
+    img = np.zeros((H, W), np.uint8)
+    for li, text in enumerate(lines):
+        adv = [GLYPHS[ch][0] + 0.42 for ch in text]
+        width = (sum(adv) - 0.42) * cap
+        x = cx - width / 2
+        ytop = cy_top - li * (cap + line_gap)
+        for ch in text:
+            wch, strokes = GLYPHS[ch]
+            for st in strokes:
+                pts = [((x + px_ * cap + 1) / PXF, (0.5 - (ytop - py * cap)) / PXF) for (px_, py) in st]
+                cv2.polylines(img, [np.round(np.array(pts) * SUB).astype(np.int32)], False, 1, 1, cv2.LINE_8, shift=4)
+            x += (wch + 0.42) * cap
+    d = ndi.distance_transform_edt(img == 0) * PXF
+    return -depth * np.clip(1 - d / (sw / 2 + 0.5 * PXF), 0, 1)
+
 if env('COLUMNS', 1) > 0:
-    XC = env('COL_X', 0.905)                                 # column centre, frame units from the middle
+    XC = env('COL_X', 0.905)
+    KW = env('COL_W', 1.0)
     for xc in (-XC, XC):
-        ph, pe = pilaster(xc)
+        ph, pe, info = pilaster(xc, KW)
+        if xc < 0 and env('VINE', 1) > 0:
+            vine = olive_vine(ph, info)
+            ph = np.maximum(ph, vine)
+            pe = np.maximum(pe, np.where(vine > 0, 1.0, -1.0))
         RELIEF = np.maximum(RELIEF, ph)
-        MASK = np.maximum(MASK, np.clip(pe / (2.0 / W) + 0.5, 0, 1))   # the metal follows the column too
+        MASK = np.maximum(MASK, np.clip(pe / PXF + 0.5, 0, 1))      # the metal follows the column too
+        if xc > 0 and env('INSCRIPTION', 1) > 0:
+            cap = 10 * 1.5 / 1536                                   # 10 px at the sketch scale
+            gap = 0.35 * cap
+            mid = 0.5 * (PLINTH[0] + PLINTH[1])
+            COL_CUT += carve_text(['ΑΘΗΝΑΙ', 'ΠΑΡΘΕΝΩΙ'], xc, mid + cap + gap / 2, cap, gap, WORD_DEPTH)
 
 wd = np.asarray(Image.open('work/words.png').convert('L').resize((WC, H), Image.LANCZOS), np.float32) / 255
 wd = np.clip((wd - 0.08) / 0.84, 0, 1)
@@ -216,6 +332,7 @@ vcut = np.clip(0.55 * wd + 0.45 * np.minimum(core / stroke, 1.0), 0, 1)
 vcut = cv2.GaussianBlur(vcut, (0, 0), 0.6 * WC / 1920)        # crisp, but no stair steps
 CUT = np.zeros((H, W), np.float32); CUT[:, PL:PL + WC] = -WORD_DEPTH * vcut
 WORDS = np.zeros((H, W), np.float32); WORDS[:, PL:PL + WC] = np.clip(cv2.GaussianBlur(wd, (0, 0), 1.0), 0, 1)
+CUT = CUT + COL_CUT                                           # the inscription on the right column's base
 HEIGHT = RELIEF + CUT
 
 inside_b = MASK > 0.5
