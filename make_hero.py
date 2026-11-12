@@ -217,8 +217,8 @@ CRACK_SEED = int(env('CRACK_SEED', 31))     # change for a different set
 N_WALL_CRACKS = int(env('N_WALL_CRACKS', 8))  # long hairlines from the frame edges and corners
 N_OBJ_CRACKS = int(env('N_OBJ_CRACKS', 7))    # shorter ones across the carved objects
 CRACK_W = env('CRACK_W', 0.0006)            # half-width, frame units (1-2 px at 3840)
-CRACK_D = env('CRACK_D', 0.0014)            # depth, frame units (shallow, like B2's cracks)
-CHIPS_PER = int(env('CRACK_CHIPS', 3))      # tiny chipped spots along each crack
+CRACK_D = env('CRACK_D', 0.00084)           # depth, frame units (v5: 0.6 x v4, clean hairlines)
+CHIPS_PER = int(env('CRACK_CHIPS', 0))      # tiny chipped spots along each crack (v5: none)
 # faces stay clean (frame units: x, y, radius): bust, warriors, medallion, Athena, victor, Nike, owl
 FACES = [(-0.633, 0.148, 0.05), (-0.570, 0.36, 0.04), (-0.492, 0.367, 0.04), (0.422, 0.32, 0.05), (0.539, 0.289, 0.05),
          (-0.839, 0.073, 0.045), (0.755, -0.08, 0.04), (0.830, -0.005, 0.035), (0.531, -0.289, 0.04)]
@@ -314,7 +314,9 @@ print('cracks', round(time.time() - t_start, 1), 's')
 # the open wall stays clean; the pot keeps all its texture and damage
 NEAR = smoothstep(-0.006, -0.001, EDGE)                              # 1 on the pot and its soft edge, 0 on the open wall
 WALL = WALL_BIG + NEAR * WALL_SMALL
-PIT = PIT * smoothstep(6 * px, 6 * px + 0.004, EDGE)                 # v4: pits only on the objects, none within 6 px of the outline
+SIDEM = np.load(os.path.join(HERE, 'work', 'hero_side.npy')).astype(F32) if os.path.exists(os.path.join(HERE, 'work', 'hero_side.npy')) else np.zeros((H, W), F32)
+SIDEM = SIDEM if SIDEM.shape == (H, W) else np.zeros((H, W), F32)    # v5: the side figures (edge clean-up applies only there)
+PIT = PIT * (smoothstep(0.0, 0.004, EDGE) * (1 - SIDEM) + smoothstep(6 * px, 6 * px + 0.004, EDGE) * SIDEM)   # v2 rule on the core, v4 edge band on the side figures
 CRK = CRK * smoothstep(-0.050, -0.006, EDGE)                         # cracks fade out just past the pot
 CRK = CRK + more_cracks()                                           # v4: an old wall's cracks (seeded, tunable)
 SHAPE = (HP + WALL + PIT + CRK).astype(F32)                          # the carved shape
@@ -324,7 +326,7 @@ FINISH = NEAR * env('STONE_FINISH', 0.8) + (1 - NEAR) * env('WALL_FINISH', 0.87)
 METAL_GRAIN = 0.25                                                   # share of B's weathered surface the metal shows (as in B)
 STONE = stone.Stone(W, H, px).make(SHAPE, breaks=CHIPMASK, inside=np.clip(EDGE / (8 * px), 0, 1), finish=FINISH)   # the stone's own surface and colour
 del FINISH, NEAR
-calm = 1 - 0.85 * (1 - smoothstep(0.0, 6 * px, np.abs(EDGE)))         # 6 px either side of the outline
+calm = 1 - 0.85 * (1 - smoothstep(0.0, 6 * px, np.abs(EDGE))) * SIDEM   # v5: edge band calmed on the side figures only (core as v2)
 for _k in ('height', 'damage', 'surface'):
     STONE[_k] = STONE[_k] * calm
 HF = (SHAPE + STONE['height']).astype(F32)
@@ -365,7 +367,7 @@ ALB = env('ALBEDO', 0.84)
 tone = STONE['tone'] / float(np.median(STONE['tone']))
 rim = 1 - smoothstep(0.0, 5 * px, np.abs(EDGE))                     # a few px either side of the outline
 tone = tone + rim * np.clip(1.0 - tone, 0, None) * env('RIM_CLEAN', 0.85)   # dirt there is mostly washed off
-if 'CRACK_LINE' in globals(): tone = tone * (1 - env('CRACK_DIRT', 0.28) * CRACK_LINE)   # v4: a little dirt settles in the cracks
+if 'CRACK_LINE' in globals(): tone = tone * (1 - env('CRACK_DIRT', 0.0) * CRACK_LINE)   # v4: a little dirt settles in the cracks
 ALBEDO_RGB = stone.colour(tone, STONE['warm'], ALB, WHITE)
 del STONE, tone
 

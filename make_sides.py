@@ -77,13 +77,14 @@ for name, (x0, x1) in STRIPS.items():
     # v4: a rounded shoulder at every edge, no 1 px cliff; the big volumes (and the rough stone
     # backing behind each figure) fade to the wall over a wider edge instead of standing as a plate
     shoulder = lambda d, w: 1 - (1 - np.clip((d - 0.5) / w, 0, 1)) ** 2
-    ramp = shoulder(inside, env('SHOULDER', 2.5))
+    ramp = shoulder(inside, env('SHOULDER', 1.0))                     # v5: about 1.5 px at 3840 (v4: 3.75)
     edge1 = ramp
     THIN_R = env('THIN_R', 0.14)                      # THIN / OBJ_HEIGHT in make_hero_height
     body = THIN_R * (0.75 * ramp + 0.25 * np.clip(inside / 6.0, 0, 1) ** 0.6)
     fine = np.clip(dd / max(float(np.percentile(dd[sil], 99)), 1e-6), 0, 1) * 0.25 if sil.any() else 0
-    rel = np.maximum(big * shoulder(inside, env('BACK_FADE', 12.0)), (body + fine) * ramp)
-    hp = g0 - G(g0, 3); hp = np.clip(hp / max(float(hp[sil].std()), 1e-6), -3, 3) / 3 * ramp
+    big = big - env('BACK_LOW', 0.5) * np.minimum(big, 0.35)       # v5: the low rough backing at about half its v4 height
+    rel = np.maximum(big * shoulder(inside, env('BACK_FADE', 12.0)), (body + fine) * ramp)   # fades to the wall over 18 px at 3840
+    hp = g0 - G(g0, 3); hp = np.clip(hp / max(float(hp[sil].std()), 1e-6), -3, 3) / 3 * ramp * np.clip((inside - 2.0) / 1.5, 0, 1)   # v5: none within 3 px of the edge
     REL[:, x0:x1] = np.maximum(REL[:, x0:x1], rel); HP[:, x0:x1] = hp; E1[:, x0:x1] = np.maximum(E1[:, x0:x1], edge1)
     print(name, 'silhouette px', int(sil.sum()))
 

@@ -6,3 +6,4 @@ __pycache__/
 .hf/
 work/*.npy
 out/quick/
+work/core/*.npy

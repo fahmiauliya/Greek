@@ -154,10 +154,12 @@ if env('COLUMNS', 0) == 2:                                                  # on
 
 # ---- pits only on the objects themselves, so they do not trace a ring around each outline
 rep("PIT = PIT * NEAR                                                     # no pits or patches on the open wall\n",
-    "PIT = PIT * smoothstep(6 * px, 6 * px + 0.004, EDGE)                 # v4: pits only on the objects, none within 6 px of the outline\n")
+    "SIDEM = np.load(os.path.join(HERE, 'work', 'hero_side.npy')).astype(F32) if os.path.exists(os.path.join(HERE, 'work', 'hero_side.npy')) else np.zeros((H, W), F32)\n"
+    "SIDEM = SIDEM if SIDEM.shape == (H, W) else np.zeros((H, W), F32)    # v5: the side figures (edge clean-up applies only there)\n"
+    "PIT = PIT * (smoothstep(0.0, 0.004, EDGE) * (1 - SIDEM) + smoothstep(6 * px, 6 * px + 0.004, EDGE) * SIDEM)   # v2 rule on the core, v4 edge band on the side figures\n")
 # v4: the stone's own erosion stays off the outline too (it read as a dotted line round every object)
 rep("HF = (SHAPE + STONE['height']).astype(F32)\n",
-    "calm = 1 - 0.85 * (1 - smoothstep(0.0, 6 * px, np.abs(EDGE)))         # 6 px either side of the outline\n"
+    "calm = 1 - 0.85 * (1 - smoothstep(0.0, 6 * px, np.abs(EDGE))) * SIDEM   # v5: edge band calmed on the side figures only (core as v2)\n"
     "for _k in ('height', 'damage', 'surface'):\n"
     "    STONE[_k] = STONE[_k] * calm\n"
     "HF = (SHAPE + STONE['height']).astype(F32)\n")
@@ -173,8 +175,8 @@ CRACK_SEED = int(env('CRACK_SEED', 31))     # change for a different set
 N_WALL_CRACKS = int(env('N_WALL_CRACKS', 8))  # long hairlines from the frame edges and corners
 N_OBJ_CRACKS = int(env('N_OBJ_CRACKS', 7))    # shorter ones across the carved objects
 CRACK_W = env('CRACK_W', 0.0006)            # half-width, frame units (1-2 px at 3840)
-CRACK_D = env('CRACK_D', 0.0014)            # depth, frame units (shallow, like B2's cracks)
-CHIPS_PER = int(env('CRACK_CHIPS', 3))      # tiny chipped spots along each crack
+CRACK_D = env('CRACK_D', 0.00084)           # depth, frame units (v5: 0.6 x v4, clean hairlines)
+CHIPS_PER = int(env('CRACK_CHIPS', 0))      # tiny chipped spots along each crack (v5: none)
 # faces stay clean (frame units: x, y, radius): bust, warriors, medallion, Athena, victor, Nike, owl
 FACES = [(-0.633, 0.148, 0.05), (-0.570, 0.36, 0.04), (-0.492, 0.367, 0.04), (0.422, 0.32, 0.05), (0.539, 0.289, 0.05),
          (-0.839, 0.073, 0.045), (0.755, -0.08, 0.04), (0.830, -0.005, 0.035), (0.531, -0.289, 0.04)]
@@ -224,7 +226,7 @@ rep("tone = STONE['tone'] / float(np.median(STONE['tone']))\n",
     "tone = STONE['tone'] / float(np.median(STONE['tone']))\n"
     "rim = 1 - smoothstep(0.0, 5 * px, np.abs(EDGE))                     # a few px either side of the outline\n"
     "tone = tone + rim * np.clip(1.0 - tone, 0, None) * env('RIM_CLEAN', 0.85)   # dirt there is mostly washed off\n"
-    "if 'CRACK_LINE' in globals(): tone = tone * (1 - env('CRACK_DIRT', 0.28) * CRACK_LINE)   # v4: a little dirt settles in the cracks\n")
+    "if 'CRACK_LINE' in globals(): tone = tone * (1 - env('CRACK_DIRT', 0.0) * CRACK_LINE)   # v4: a little dirt settles in the cracks\n")
 
 # ---- relief.json for the page
 rep("""    json.dump({'width': W, 'height': H, 'frame': [2.0, 1.0], 'heightMin': HMIN, 'heightScale': HMAX - HMIN,
