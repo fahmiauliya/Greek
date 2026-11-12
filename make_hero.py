@@ -256,8 +256,9 @@ crack(0.05 * SK, 0.60 * SK, math.radians(-78), 0.12 * SK, 0.0007, D * 0.8)   # t
 crack(0.36 * SK, -0.62 * SK, math.radians(62), 0.12 * SK, 0.0007, D * 0.8)   # bottom key band
 crack(-0.95 * SK, 0.10 * SK, math.radians(-25), 0.16 * SK, 0.0007, D * 0.8)  # the bust
 crack(-0.82 * SK, 0.62 * SK, math.radians(-60), 0.18 * SK, 0.0007, D * 0.8)  # the warrior panel
-crack(0.80, 0.30, math.radians(-75), 0.16, 0.0007, D * 0.8)                   # v3: down the right column
-crack(-0.86, -0.36, math.radians(80), 0.12, 0.0007, D * 0.8)                  # v3: up the left column's stump
+if env('COLUMNS', 0) == 2:                                                  # only with the ruined columns
+    crack(0.80, 0.30, math.radians(-75), 0.16, 0.0007, D * 0.8)               # down the right column
+    crack(-0.86, -0.36, math.radians(80), 0.12, 0.0007, D * 0.8)              # up the left column's stump
 print('cracks', round(time.time() - t_start, 1), 's')
 
 # ---------------------------------------------------------------- the whole surface
