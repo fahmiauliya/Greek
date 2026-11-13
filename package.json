@@ -7,12 +7,14 @@
     "dev": "vite",
     "dev:lan": "vite --host",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node tests/hero-check.mjs"
   },
   "dependencies": {
     "three": "0.186.1"
   },
   "devDependencies": {
+    "playwright-core": "1.48.2",
     "vite": "8.3.5"
   }
 }

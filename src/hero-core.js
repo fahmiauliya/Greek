@@ -65,6 +65,25 @@ const REV_N = 48, T_END = 2.605, HOLD = 0.3;
 const easeOutCubic = (u) => 1 - Math.pow(1 - u, 3);
 export const U = (v) => ({ value: v });
 
+// the v7 relief's files: scroll7's folder (plaster, mask, relief.json, the 48 reveal frames) and the
+// lighter maps (8-bit height, lossless WebP normal, shape and fold)
+const V7 = '/hero-v7-reveal2/', V8 = '/hero-v8/';
+export const V7_MAPS = {
+  info: V7 + 'relief.json',
+  files: { plaster: V7 + 'plaster.jpg', normal: V8 + 'normal.webp', shape: V8 + 'shape.webp',
+    height: V8 + 'height8.png', fold: V8 + 'fold.webp', mask: V7 + 'mask.png' },
+};
+export const v7Frame = (i) => V7 + 'frames/f' + String(i).padStart(2, '0') + '.jpg';
+export const STILL = V7 + 'plaster.jpg';     // the finished stone (q82 JPEG, the live layer): the still image
+export const POSTER = V7 + 'frames/f00.jpg'; // the first reveal frame, shown until the canvas draws
+
+// the page background (poster or still image), placed where the frame is drawn
+export function placePoster(fit, zoom) {
+  const pw = fit.w * zoom / CORE[2], ph = fit.h * zoom / CORE[3];
+  document.body.style.backgroundSize = pw + 'px ' + ph + 'px';
+  document.body.style.backgroundPosition = (fit.x + fit.w / 2 - pw / 2) + 'px ' + (fit.y + fit.h / 2 - ph / 2) + 'px';
+}
+
 // the fit of the 2:1 frame in the window (cover), in CSS pixels
 export function computeFit() {
   const vw = window.innerWidth, vh = window.innerHeight;
@@ -202,7 +221,12 @@ export function createHero(opts) {
     return false;
   }
   let touching = false, touchT = -1e9, lastInputT = -1e9;
-  const toImage = (e) => ({ x: ((e.clientX - fit.x) / fit.w) * 2, y: ((e.clientY - fit.y) / fit.h) * FH });
+  function toImage(e) {               // a page that scales the wall (scroll9) maps the cursor through the scale
+    const k = opts.wallScale ? opts.wallScale() : 1;
+    const cx = k === 1 ? e.clientX : fit.vw / 2 + (e.clientX - fit.vw / 2) / k;
+    const cy = k === 1 ? e.clientY : fit.vh / 2 + (e.clientY - fit.vh / 2) / k;
+    return { x: ((cx - fit.x) / fit.w) * 2, y: ((cy - fit.y) / fit.h) * FH };
+  }
   function addPoint(e) {
     if (intro && !intro.done) return;
     lastInputT = clock(); kick();
@@ -264,14 +288,14 @@ export function createHero(opts) {
     if (pointer.on ? 1 - torch.on > 0.002 : torch.on > 0.002) return true;   // torch fading in or out
     return trailTail > TRAIL_SETTLED;                                         // the trail behind a resting cursor
   }
-  let lastT = clock(), lastHoverOn = -1;
+  let lastT = clock(), lastHoverOn = -1, lastZoom = -1;
   function step() {
     const now = clock();
     const dt = Math.min(0.05, Math.max(0.001, now - lastT));
     lastT = now;
     if (page.update) page.update(dt, false);
     const s = showMat.uniforms;
-    if (s.hoverOn.value !== lastHoverOn) { heroDirty = true; lastHoverOn = s.hoverOn.value; }
+    if (s.hoverOn.value !== lastHoverOn || s.zoom.value !== lastZoom) { heroDirty = true; lastHoverOn = s.hoverOn.value; lastZoom = s.zoom.value; }
     const busy = stoneBusy(now);
     if (busy) {
       trimPath();
