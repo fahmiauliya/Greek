@@ -1,0 +1,527 @@
+// Greek hero core (v7 relief): renderer, map loading with error handling, the stone pass and its cache,
+// the cursor trail and torch, the streamed intro reveal and the idle loop.
+// A page (src/hero-v7-scroll8.js) adds its own final pass on top (the scroll burn) through the hooks below.
+// The shaders are the files in src/glsl/ (imported as text), the same code as hero-v7-scroll7.
+import * as THREE from 'three';
+import VERT from './glsl/hero.vert.glsl?raw';
+import TRAIL_FRAG from './glsl/trail.frag.glsl?raw';
+import STONE_FRAG from './glsl/stone.frag.glsl?raw';
+
+export { VERT };
+export const CORE = [128 / 4096, 128 / 2176, 3840 / 4096, 1920 / 2176];   // v7 maps: the frame inside the margin
+export const ZOOM0 = 0.94;
+export const IMG_ASPECT = 2;           // the maps are 2:1 (the wall runs on left and right)
+export const FH = 2 / IMG_ASPECT;      // frame height (the frame is 2 wide, as in B2)
+const POT = 0.42;                      // brush scale: the hero's objects are smaller than B2's pot (0.71)
+const REACH = 0.6;                     // metal reach compared with the reference brush (sized to the torch glow)
+
+export const TUNE = {
+  // trail (the reference numbers, scaled to the pot and to the torch glow)
+  brushFull: 0.31 * POT * REACH,   // full metal inside this radius (image heights)
+  brushZero: 0.52 * POT * REACH,   // no metal outside this radius
+  trailLength: 0.83 * POT * REACH, // how much of the recent path stays metal
+  spread: 0.35,            // s, the metal grows out from the touch point over this time
+  touchPad: 0.015,         // the cursor counts as touching the pot this close to its edge (image heights)
+  rise: 0.13,              // s, fade-in time constant
+  fall: 0.99,              // s, eased fall (about 1.6 s from metal to stone)
+  leaveFall: 0.99,         // s, the same eased fall after the pointer leaves
+  torchFadeOut: 1.6,       // s, the torch's light on the metal fades with the metal, not faster
+  hold: 4.0,               // s, slow decay of the trail behind the cursor
+  step: 0.008,             // new path point after this much movement
+  edge: 0.30,              // softness of the metal edge (wider: areas dissolve through pewter)
+  breakup: 0.30,           // how strongly the carving leads the metal edge
+
+  // torch
+  torchHeight: 0.15,       // how far in front of the wall the torch is held (image heights)
+  torchLag: 16.0,          // spring stiffness of the hand: lower = the torch trails further behind
+  torchSway: 0.004,        // small wander of the flame (image heights)
+  flicker: 0.10,           // flicker strength (share of brightness)
+  torchFar: 0.62 * POT,    // the torch light is gone past this distance
+  torchFade: 0.25,         // s, torch fade in / out when the pointer enters or leaves
+  warmth: 0.0,             // 0 = white light (B2), 1 = full torch orange
+  stoneGain: 0.0,          // the cursor's light leaves the stone as baked (no glow); it still lights the metal
+  metalGain: 3.3,          // how much the torch brightens the metal
+  rough: 0.42,             // metal roughness for the broad glow
+  glint: 0.16,             // metal roughness for the crisp edge glints
+  glintGain: 0.7,          // strength of the glints
+  envDark: 0.08,           // cave seen in the metal: facing down / at the viewer
+  envLight: 0.24,          // cave seen in the metal: facing up
+  envKey: 0.22,            // soft daylight from the top left, as on the stone
+  pewter: 0.78,            // the in-between tone as stone turns to metal (share of the stone brightness)
+  metalGrain: 0.0,         // B's faint grain is already in shape.png, so the metal looks like B
+};
+
+export const params = new URLSearchParams(location.search);
+export const MANUAL = params.has('manual');                       // stepped clock, no intro (tests)
+export const TEST = import.meta.env.DEV || MANUAL;                // test switches exist only in dev or ?manual
+export const REDUCED_MOTION = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+const VIEW = !TEST ? 0 : params.has('trail') ? 1 : params.has('mask') ? 2 : params.has('metal') ? 3 : params.has('normal') ? 4 : 0;
+
+const MAXP = 128;
+const BUSY_AFTER_INPUT = 3.5;   // s, the stone keeps drawing this long after the cursor moves
+const TRAIL_SETTLED = 0.004;    // the trail behind a resting cursor still fades until its strength is below this
+const INTRO_DEADLINE = 6.0;     // s, the intro hands over to the live stone if it has not started by then
+const REV_N = 48, T_END = 2.605, HOLD = 0.3;
+const easeOutCubic = (u) => 1 - Math.pow(1 - u, 3);
+export const U = (v) => ({ value: v });
+
+// the fit of the 2:1 frame in the window (cover), in CSS pixels
+export function computeFit() {
+  const vw = window.innerWidth, vh = window.innerHeight;
+  const h = Math.max(vh, vw / IMG_ASPECT), w = h * IMG_ASPECT;
+  return { vw, vh, x: (vw - w) / 2, y: (vh - h) / 2, w, h };
+}
+
+// opts:
+//   maps    { base, files: { plaster, normal, shape, height, fold, mask }, info }   (URLs; info = relief.json)
+//   frames  (i) => URL of intro frame i (0..47), or null for no intro
+//   page    hooks, all optional:
+//     update(dt, introRunning)   before each frame: set page state and hero.uniforms.hoverOn
+//     draw(drewStone)            the final pass to the screen (default: copy the cached stone)
+//     busy()                     the page still moves (keeps the loop running)
+//     firstStone()               the first live stone frame is in the cache
+//     resize(fit, introZoom)     after a resize
+//     fail(reason)               the live stone cannot run: 'webgl' | 'maps' | 'context'
+// Returns null when WebGL is missing (page.fail('webgl') was called).
+export function createHero(opts) {
+  const page = opts.page || {};
+  let renderer;
+  try {
+    renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: MANUAL });
+  } catch (e) {
+    console.warn('Greek hero: no WebGL, showing the still image.', e && e.message);
+    if (page.fail) page.fail('webgl');
+    return null;
+  }
+  renderer.setClearColor(0x000000, 0);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // the shader writes display values itself
+  const canvas = renderer.domElement;
+  canvas.setAttribute('aria-hidden', 'true');
+  document.body.appendChild(canvas);
+
+  const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2));
+  const scene = new THREE.Scene();
+  scene.add(quad);
+  function render(material, target) { quad.material = material; renderer.setRenderTarget(target); renderer.render(scene, camera); }
+
+  // ---------------------------------------------------------------- trail buffer
+  // each path point: x, y, strength, brush size (the size grows after the cursor touches the pot)
+  const rtOpts = { type: THREE.HalfFloatType, format: THREE.RGBAFormat,
+    minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false };
+  let rtA = new THREE.WebGLRenderTarget(2048, 1024, rtOpts);
+  let rtB = new THREE.WebGLRenderTarget(2048, 1024, rtOpts);
+  const ptsData = new Float32Array(MAXP * 4);
+  const trailMat = new THREE.ShaderMaterial({
+    vertexShader: VERT,
+    uniforms: {
+      prev: { value: null }, pts: { value: ptsData }, count: { value: 0 },
+      rFull: { value: TUNE.brushFull }, rZero: { value: TUNE.brushZero },
+      riseK: { value: 0 }, fallStep: { value: 0 },
+    },
+    defines: { MAXP, FH: FH.toFixed(6) },
+    fragmentShader: TRAIL_FRAG,
+  });
+
+  // ---------------------------------------------------------------- the stone: plaster, metal, torch
+  const showMat = new THREE.ShaderMaterial({
+    vertexShader: VERT,
+    uniforms: {
+      plaster: U(null), normalMap: U(null), shapeNormal: U(null), heightMap: U(null), foldMap: U(null), mask: U(null), trail: U(null),
+      view: U(new THREE.Vector2(1, 1)),
+      fit: U(new THREE.Vector4(0, 0, 1, 1)),
+      core: U(new THREE.Vector4(...CORE)), zoom: U(1),
+      introA: U(null), introB: U(null), introMix: U(0), introOn: U(0),
+      heightMin: U(0), heightScale: U(0.04),
+      torch: U(new THREE.Vector4(0, 0, TUNE.torchHeight, 0)),    // x, y (frame units), height, brightness
+      torchColor: U(new THREE.Vector3(1, 1, 1)),
+      torchFar: U(TUNE.torchFar), stoneGain: U(TUNE.stoneGain), metalGain: U(TUNE.metalGain),
+      rough: U(TUNE.rough), glint: U(TUNE.glint), glintGain: U(TUNE.glintGain),
+      envDark: U(TUNE.envDark), envLight: U(TUNE.envLight), envKey: U(TUNE.envKey), edge: U(TUNE.edge), breakup: U(TUNE.breakup),
+      pewter: U(TUNE.pewter), metalGrain: U(TUNE.metalGrain),
+      mode: U(VIEW),
+      hoverOn: U(1),
+    },
+    defines: { FH: FH.toFixed(6) },
+    fragmentShader: STONE_FRAG,
+  });
+  // the stone is drawn into this cache only when it changes; the page's pass reads it every frame
+  const heroRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat,
+    minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, generateMipmaps: false });
+  const copyMat = new THREE.ShaderMaterial({ vertexShader: VERT, uniforms: { heroTex: U(heroRT.texture) },
+    fragmentShader: 'uniform sampler2D heroTex; varying vec2 vUv; void main() { gl_FragColor = vec4(texture2D(heroTex, vUv).rgb, 1.0); }' });
+
+  const stats = { hero: 0, comp: 0, trail: 0, raf: 0 };
+  let heroDirty = true, firstStone = false, dead = false, ready = false, mapsState = 'loading';
+  let introZoom = 1;
+
+  // ---------------------------------------------------------------- size
+  let fit = computeFit();
+  function resize() {
+    fit = computeFit();
+    renderer.setSize(fit.vw, fit.vh, false);
+    showMat.uniforms.view.value.set(fit.vw, fit.vh);
+    showMat.uniforms.fit.value.set(fit.x, fit.y, fit.w, fit.h);
+    const sz = renderer.getDrawingBufferSize(new THREE.Vector2()); heroRT.setSize(sz.x, sz.y);
+    heroDirty = true; kick();
+    if (page.resize) page.resize(fit, introZoom);
+  }
+
+  // ---------------------------------------------------------------- pointer
+  const path = [];
+  let manualClock = 0;
+  const clock = () => (MANUAL ? manualClock : performance.now() / 1000);
+  let leaving = false;
+  const pointer = { x: 0, y: 0, on: false };             // frame units
+  const torch = { x: 0, y: 0, vx: 0, vy: 0, on: 0 };    // the torch follows the pointer on a spring
+
+  // the pot's outline on the CPU (from mask.png), to know when the cursor touches the pot
+  let potMask = null, maskW = 0, maskH = 0;
+  function readMask(img) {
+    maskW = 1024; maskH = 512;
+    const cv = document.createElement('canvas'); cv.width = maskW; cv.height = maskH;
+    const cx = cv.getContext('2d', { willReadFrequently: true });
+    cx.drawImage(img, CORE[0] * img.width, CORE[1] * img.height, CORE[2] * img.width, CORE[3] * img.height, 0, 0, maskW, maskH);
+    const d = cx.getImageData(0, 0, maskW, maskH).data;
+    potMask = new Uint8Array(maskW * maskH);
+    for (let i = 0; i < potMask.length; i++) potMask[i] = d[i * 4] > 127 ? 1 : 0;
+  }
+  function onPotAt(x, y) {        // frame coords: x 0..2, y 0..FH from the top
+    const i = Math.floor((x / 2) * maskW), j = Math.floor((y / FH) * maskH);
+    return i >= 0 && j >= 0 && i < maskW && j < maskH && potMask[j * maskW + i] === 1;
+  }
+  function touchesPot(p) {
+    if (!potMask) return false;
+    if (onPotAt(p.x, p.y)) return true;
+    const r = TUNE.touchPad;
+    for (let k = 0; k < 12; k++) {
+      const a = (k / 12) * Math.PI * 2;
+      if (onPotAt(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r)) return true;
+    }
+    return false;
+  }
+  let touching = false, touchT = -1e9, lastInputT = -1e9;
+  const toImage = (e) => ({ x: ((e.clientX - fit.x) / fit.w) * 2, y: ((e.clientY - fit.y) / fit.h) * FH });
+  function addPoint(e) {
+    if (intro && !intro.done) return;
+    lastInputT = clock(); kick();
+    const p = toImage(e), now = clock();
+    leaving = false;
+    pointer.x = p.x - 1; pointer.y = FH / 2 - p.y;
+    if (!pointer.on && torch.on < 0.02) { torch.x = pointer.x; torch.y = pointer.y; torch.vx = torch.vy = 0; }
+    pointer.on = true;
+    const on = touchesPot(p);
+    if (on && !touching) touchT = now;               // the metal grows out from here
+    touching = on;
+    const last = path[path.length - 1];
+    if (last && Math.hypot(p.x - last.x, p.y - last.y) < TUNE.step && path.length > 1 && last.on === on) {
+      last.x = p.x; last.y = p.y; last.t = now;
+    } else {
+      path.push({ x: p.x, y: p.y, t: now, born: now, on });
+    }
+  }
+  function clearPath() { path.length = 0; leaving = true; pointer.on = false; touching = false; lastInputT = clock(); kick(); }
+  window.addEventListener('pointermove', addPoint);
+  window.addEventListener('pointerdown', addPoint);
+  window.addEventListener('pointerout', (e) => { if (!e.relatedTarget) clearPath(); });
+  window.addEventListener('blur', clearPath);
+  window.addEventListener('pointerup', (e) => { if (e.pointerType !== 'mouse') clearPath(); });
+  window.addEventListener('pointercancel', clearPath);
+
+  function trimPath() {
+    // no hard cut: the tail's strength is tapered to 0 (pathTaper), so only points beyond it are dropped
+    let len = 0;
+    for (let i = path.length - 1; i > 0; i--) {
+      len += Math.hypot(path[i].x - path[i - 1].x, path[i].y - path[i - 1].y);
+      if (len > TUNE.trailLength * 1.02) { path.splice(0, i); break; }
+    }
+    if (path.length > MAXP) path.splice(0, path.length - MAXP);
+  }
+  const pathDist = new Float32Array(MAXP);
+  function pathTaper(i) {                                  // 1 near the head, easing to 0 at the tail
+    const L = TUNE.trailLength, a = L * (1 - 0.5);
+    const t = Math.min(Math.max((pathDist[i] - a) / (L - a), 0), 1);
+    return 1 - t * t * (3 - 2 * t);
+  }
+  // smooth 1D noise for the flame, -1..1
+  function noise1(x, seed) {
+    const h = (i) => { const s = Math.sin(i * 127.1 + seed * 311.7) * 43758.5453; return (s - Math.floor(s)) * 2 - 1; };
+    const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f);
+    return h(i) * (1 - u) + h(i + 1) * u;
+  }
+  // warm torch colour: 0 = white, 1 = deep orange; white light stays white when it dims
+  function torchColor(warm, dim) {
+    const w = warm > 0 ? Math.min(1, Math.max(0, warm + dim * 0.4)) : 0;
+    return [1.0, 1.0 - 0.32 * w, 1.0 - 0.62 * w];
+  }
+
+  // ---------------------------------------------------------------- the live stone
+  let trailTail = 0;                 // strongest point behind the cursor's own point (still fading)
+  function stoneBusy(now) {          // the stone changes only while the hover moves, grows or fades
+    if (!(showMat.uniforms.hoverOn.value > 0)) return false;
+    if (now - lastInputT < BUSY_AFTER_INPUT) return true;
+    if (pointer.on ? 1 - torch.on > 0.002 : torch.on > 0.002) return true;   // torch fading in or out
+    return trailTail > TRAIL_SETTLED;                                         // the trail behind a resting cursor
+  }
+  let lastT = clock(), lastHoverOn = -1;
+  function step() {
+    const now = clock();
+    const dt = Math.min(0.05, Math.max(0.001, now - lastT));
+    lastT = now;
+    if (page.update) page.update(dt, false);
+    const s = showMat.uniforms;
+    if (s.hoverOn.value !== lastHoverOn) { heroDirty = true; lastHoverOn = s.hoverOn.value; }
+    const busy = stoneBusy(now);
+    if (busy) {
+      trimPath();
+      const g = Math.min(1, Math.max(0, (now - touchT) / TUNE.spread));
+      const grow = 0.06 + 0.94 * (1 - Math.pow(1 - g, 3));   // ease out: quick at first, settling
+      pathDist[path.length - 1] = 0;                        // distance along the path from the head
+      for (let i = path.length - 2; i >= 0; i--) pathDist[i] = pathDist[i + 1] + Math.hypot(path[i + 1].x - path[i].x, path[i + 1].y - path[i].y);
+      let tail = 0;
+      for (let i = 0; i < path.length; i++) {
+        const p = path[i];
+        ptsData[i * 4] = p.x;
+        ptsData[i * 4 + 1] = p.y;
+        // only points on the pot count; the point under the cursor stays full, older points fade slowly
+        const str = (!p.on ? 0 : i === path.length - 1 ? 1 : Math.exp(-(now - p.t) / TUNE.hold)) * pathTaper(i);
+        ptsData[i * 4 + 2] = str;
+        ptsData[i * 4 + 3] = p.born >= touchT ? grow : 1;
+        if (i < path.length - 1 && str > tail) tail = str;
+      }
+      trailTail = tail;
+      const u = trailMat.uniforms;
+      u.count.value = path.length;
+      u.riseK.value = 1 - Math.exp(-dt / TUNE.rise);
+      u.fallStep.value = dt / (leaving ? TUNE.leaveFall : TUNE.fall);
+      u.prev.value = rtA.texture;
+      render(trailMat, rtB);
+      [rtA, rtB] = [rtB, rtA];
+
+      // torch: a critically damped spring (the hand), a small wander and a flicker (none under reduced motion)
+      const w = TUNE.torchLag;
+      for (let k = 0, n = Math.ceil(dt / 0.004), h = dt / n; k < n; k++) {
+        torch.vx += (w * w * (pointer.x - torch.x) - 2 * w * torch.vx) * h;
+        torch.vy += (w * w * (pointer.y - torch.y) - 2 * w * torch.vy) * h;
+        torch.x += torch.vx * h; torch.y += torch.vy * h;
+      }
+      torch.on += ((pointer.on ? 1 : 0) - torch.on) * (1 - Math.exp(-dt / (pointer.on ? TUNE.torchFade : TUNE.torchFadeOut)));
+      const fl = REDUCED_MOTION ? 1 : 1 + TUNE.flicker * (0.55 * noise1(now * 3.1, 1) + 0.30 * noise1(now * 7.7, 2) + 0.15 * noise1(now * 15.3, 3));
+      const sx = REDUCED_MOTION ? 0 : TUNE.torchSway * noise1(now * 1.7, 4), sy = REDUCED_MOTION ? 0 : TUNE.torchSway * noise1(now * 2.3, 5);
+
+      stats.trail++;
+      s.torch.value.set(torch.x + sx, torch.y + sy, TUNE.torchHeight, torch.on * fl * s.hoverOn.value);
+      s.torchColor.value.set(...torchColor(TUNE.warmth, 1 - fl));
+      s.trail.value = rtA.texture;
+      heroDirty = true;
+    }
+    let drew = false;
+    if (heroDirty) {
+      if (!busy) s.torch.value.w = s.torch.value.w * s.hoverOn.value;
+      render(showMat, heroRT);
+      heroDirty = false; stats.hero++; drew = true;
+      if (!firstStone) { firstStone = true; if (page.firstStone) page.firstStone(); }
+    }
+    if (page.draw) page.draw(drew);
+    else if (drew) { render(copyMat, null); stats.comp++; }
+    return busy;
+  }
+
+  // ---------------------------------------------------------------- the reveal, streamed
+  // 48 Blender frames (JPEG). They are fetched after the first frame is on screen, kept as compressed
+  // blobs, decoded a few frames ahead of the playhead and uploaded to the GPU just in time: only the
+  // 2-3 frames around the playhead live on the GPU, and all of them go after the reveal.
+  // A frame that fails counts as done (its neighbour is shown); if the reveal has not started after
+  // INTRO_DEADLINE seconds it is skipped and the live stone takes over.
+  const REDUCED = params.has('nointro') || REDUCED_MOTION;
+  const intro = REDUCED || MANUAL || !opts.frames ? null : {
+    blob: new Array(REV_N).fill(null), bmp: new Array(REV_N).fill(null), tex: new Array(REV_N).fill(null),
+    st: new Array(REV_N).fill(0),     // 0 waiting, 1 fetched, 2 decoding, 3 decoded, 4 on the GPU, 5 gone, -1 failed
+    settled: 0, t0: null, done: false, first: false, warm: false, fetching: false, shown: -1, boot: performance.now() / 1000,
+  };
+  const LOOKAHEAD = 4;                 // frames decoded ahead of the playhead (CPU)
+  function frameTexture(bmp) {
+    const t = new THREE.Texture(bmp);
+    t.flipY = false;                   // the bitmap is decoded flipped already
+    t.colorSpace = THREE.NoColorSpace;
+    t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+    t.needsUpdate = true;              // mipmapped as in scroll7 (without mipmaps the minified frames differ by up to 23 levels)
+    return t;
+  }
+  function frameFailed(i) { if (intro.st[i] !== -1) { intro.st[i] = -1; intro.blob[i] = null; intro.settled++; } }
+  function fetchFrame(i) {
+    return fetch(opts.frames(i)).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); })
+      .then((b) => { if (intro.done) return; intro.blob[i] = b; intro.st[i] = 1; intro.settled++; pump(); })
+      .catch(() => { if (!intro.done) frameFailed(i); });
+  }
+  function decodeFrame(i) {
+    intro.st[i] = 2;
+    createImageBitmap(intro.blob[i], { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+      .then((bmp) => {
+        if (intro.done) { bmp.close(); return; }
+        intro.bmp[i] = bmp; intro.blob[i] = null; intro.st[i] = 3; kick();
+      })
+      .catch(() => { intro.st[i] = -1; intro.blob[i] = null; });
+  }
+  function pump(from = Math.max(0, intro.shown)) {      // keep the next frames decoding
+    if (!intro || intro.done) return;
+    for (let i = from; i < Math.min(REV_N, from + LOOKAHEAD + 1); i++) if (intro.st[i] === 1) decodeFrame(i);
+  }
+  function upload(i) {                                  // decoded -> GPU now (the bitmap is freed)
+    if (intro.st[i] !== 3) return intro.st[i] === 4;
+    const t = frameTexture(intro.bmp[i]);
+    renderer.initTexture(t);
+    intro.bmp[i].close(); intro.bmp[i] = null;
+    intro.tex[i] = t; intro.st[i] = 4;
+    return true;
+  }
+  function dropFrame(i) {
+    if (intro.tex[i]) { intro.tex[i].dispose(); intro.tex[i] = null; }
+    if (intro.bmp[i]) { intro.bmp[i].close(); intro.bmp[i] = null; }
+    intro.blob[i] = null;
+    if (intro.st[i] !== -1) intro.st[i] = 5;
+  }
+  function finishIntro() {                              // hand over to the live stone (or the still image)
+    if (!intro || intro.done) return;
+    intro.done = true;
+    const s = showMat.uniforms;
+    s.introOn.value = 0; s.zoom.value = 1; introZoom = 1; resize();
+    s.introA.value = null; s.introB.value = null;
+    TUNE.torchFade = 0.4;                                  // the torch comes in softly once the cursor moves
+    setTimeout(() => { for (let i = 0; i < REV_N; i++) dropFrame(i); }, 1000);   // after the swap, not in it
+    if (mapsState === 'failed') fail('maps');
+    else kick();
+  }
+  function introTick() {
+    const s = showMat.uniforms;
+    const now = performance.now() / 1000;
+    if (intro.t0 === null && now - intro.boot > INTRO_DEADLINE) { finishIntro(); return; }   // too slow: skip it
+    if (intro.st[0] === -1) { finishIntro(); return; }   // no first frame: no reveal
+    if (!intro.first) { if (!upload(0)) return; intro.first = true; }   // waits for frame 0
+    s.introOn.value = 1;
+    let t = 0;
+    if (intro.settled === REV_N && mapsState !== 'loading' && intro.st[1] !== 2 && intro.st[1] !== 1) {
+      if (!intro.warm) {
+        if (ready) {   // warm up the trail pass now, not at the swap
+          trailMat.uniforms.prev.value = rtA.texture; trailMat.uniforms.count.value = 0;
+          render(trailMat, rtB); renderer.setRenderTarget(null);
+        }
+        intro.warm = true;
+      }
+      if (intro.t0 === null) intro.t0 = now + HOLD;
+      t = Math.max(0, now - intro.t0);
+      if (t >= T_END) { finishIntro(); return; }       // the last frame is v7's own plaster: hand over
+    }
+    const x = (t / T_END) * (REV_N - 1);
+    const a = Math.floor(x), b = Math.min(a + 1, REV_N - 1);
+    // the frames on screen: a and b if they are ready, else the newest frame before them
+    let A = -1;
+    for (let i = a; i >= 0 && A < 0; i--) if (upload(i)) A = i;
+    let B = b > A && upload(b) ? b : A;
+    if (A < 0) A = B = 0;
+    if (a + 2 < REV_N) upload(a + 2);                    // the next one goes up a frame early
+    for (let i = 0; i < REV_N; i++) if (intro.st[i] === 4 && (i < A || i > a + 2)) dropFrame(i);   // 2-3 frames on the GPU
+    intro.shown = A;
+    pump(a);
+    s.introA.value = intro.tex[A]; s.introB.value = intro.tex[B]; s.introMix.value = B === b ? x - a : 0;
+    s.zoom.value = ZOOM0 + (1 - ZOOM0) * easeOutCubic(Math.min(t / T_END, 1));   // lands as the last carving settles
+    render(showMat, null);
+  }
+  function startFrames() {                              // after the first frame is on screen
+    if (intro.fetching) return;
+    intro.fetching = true;
+    for (let i = 1; i < REV_N; i++) fetchFrame(i);
+  }
+
+  // ---------------------------------------------------------------- loop
+  let loopOn = false;
+  function frame() {
+    stats.raf++;
+    let more = true;
+    if (dead) more = false;
+    else if (intro && !intro.done) {
+      if (page.update) page.update(0, true);
+      introTick();
+      lastT = clock();
+      if (intro.first && !intro.fetching) requestAnimationFrame(() => setTimeout(startFrames, 0));
+    } else if (ready) {
+      const busy = step();
+      more = busy || (page.busy && page.busy()) || heroDirty;
+    } else more = false;                                // waiting for the maps: they kick the loop
+    if (more) requestAnimationFrame(frame); else loopOn = false;
+  }
+  function kick() { if (!loopOn && !MANUAL && !dead) { loopOn = true; lastT = clock(); requestAnimationFrame(frame); } }
+  window.addEventListener('scroll', kick, { passive: true });
+  window.addEventListener('pointermove', kick);
+  window.addEventListener('resize', resize);
+
+  function fail(reason) {
+    if (dead) return;
+    if (reason === 'maps' && intro && !intro.done) return;   // the reveal plays on; the still image follows it
+    dead = true;
+    canvas.style.display = 'none';
+    if (page.fail) page.fail(reason);
+  }
+  canvas.addEventListener('webglcontextlost', () => { if (intro && !intro.done) finishIntro(); });   // the frames can't come back
+
+  // ---------------------------------------------------------------- maps
+  const loader = new THREE.TextureLoader();
+  function load(url) {
+    return new Promise((resolve, reject) => loader.load(url, (t) => {
+      t.colorSpace = THREE.NoColorSpace;
+      t.anisotropy = renderer.capabilities.getMaxAnisotropy();
+      resolve(t);
+    }, undefined, () => reject(new Error('could not load ' + url))));
+  }
+  const M = opts.maps;
+  const mapsLoaded = Promise.all([
+    fetch(M.info).then((r) => { if (!r.ok) throw new Error('could not load ' + M.info); return r.json(); }),
+    ...['plaster', 'normal', 'shape', 'height', 'fold', 'mask'].map((k) => load(M.files[k])),
+  ]).then(([info, plasterT, normalT, shapeT, heightT, foldT, maskT]) => {
+    const s = showMat.uniforms;
+    s.plaster.value = plasterT; s.normalMap.value = normalT; s.shapeNormal.value = shapeT; s.heightMap.value = heightT;
+    s.foldMap.value = foldT; s.mask.value = maskT;
+    readMask(maskT.image);
+    s.heightMin.value = info.heightMin; s.heightScale.value = info.heightScale;
+    mapsState = 'ready'; ready = true; hero.ready = true;
+    if (MANUAL) step(); else if (!intro || intro.done) kick();
+    return hero;
+  }, (err) => {
+    console.warn('Greek hero: ' + err.message + ', showing the still image.');
+    mapsState = 'failed';
+    fail('maps');
+    return hero;
+  });
+
+  const hero = {
+    renderer, canvas, uniforms: showMat.uniforms, heroTex: heroRT.texture, stats, ready: false, loaded: mapsLoaded,
+    get fit() { return fit; },
+    render(material) { render(material, null); stats.comp++; },
+    readStone(fx, fy) {                 // the cached stone's colour at a point of the window (0..1 from the top left)
+      const sz = renderer.getDrawingBufferSize(new THREE.Vector2()), buf = new Uint8Array(4);
+      renderer.readRenderTargetPixels(heroRT, Math.round(fx * sz.x), Math.round((1 - fy) * sz.y), 1, 1, buf);
+      return [buf[0], buf[1], buf[2]];
+    },
+    clock, kick,
+  };
+  if (TEST) {                          // test hooks: stepped frames for measuring (dev and ?manual only)
+    Object.assign(hero, {
+      TUNE,
+      tick(dt) { manualClock += dt; step(); },
+      setTune(k, v) { TUNE[k] = v; const u = showMat.uniforms; if (u[k]) u[k].value = v; },
+      stoneBusy: () => stoneBusy(clock()),
+      intro: () => intro && { st: intro.st.slice(), t0: intro.t0, done: intro.done, shown: intro.shown },
+    });
+  }
+
+  if (intro) {
+    introZoom = ZOOM0; resize();
+    fetch(opts.frames(0)).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); })
+      .then((b) => { intro.blob[0] = b; intro.st[0] = 1; intro.settled++; decodeFrame(0); })
+      .catch(() => { frameFailed(0); finishIntro(); });
+    loopOn = true; requestAnimationFrame(frame);       // waits for frame 0 (or the deadline)
+  } else resize();
+  hero.introRunning = () => !!(intro && !intro.done);
+  return hero;
+}

@@ -13,17 +13,25 @@ hero is built on.
 
 ```bash
 npm install
-npm run dev          # Vite on http://localhost:5200
+npm run dev          # Vite on http://localhost:5200 (this Mac only; `npm run dev:lan` opens it to the network)
+npm run build        # dist/ (what Vercel deploys: vercel.json, Root Directory = the repo root)
 ```
 
 | Page | What it is |
 |---|---|
-| `hero-v7-scroll7.html` | the current version: relief, intro reveal, hover, scroll burn into the 4-card section |
+| `index.html` | the site root: runs the scroll8 hero |
+| `hero-v7-scroll8.html` | the current version: scroll7's look on the shared core, lighter maps, streamed intro, no drawing at rest, a still image when WebGL, a map or the intro fails |
+| `hero-v7-scroll7.html` | the previous version: relief, intro reveal, hover, scroll burn into the 4-card section |
 | `hero-v7-reveal4.html` | the same relief with the intro reveal and hover, no scroll section |
 
-Query flags: `?nointro` skips the reveal, `?manual` steps the clock (for tests).
+Query flags: `?nointro` skips the reveal, `?manual` steps the clock (for tests). In scroll8 the test hooks
+(`window.__hero`, `__burnTarget`, ...) exist only in dev or with `?manual`.
 
-Both pages load their maps from `public/hero-v7-reveal2/` (relief maps plus the 48 reveal frames).
+scroll7 and reveal4 load their maps from `public/hero-v7-reveal2/` (relief maps plus the 48 reveal frames).
+scroll8 uses the same plaster, mask, relief.json and frames, plus `public/hero-v8/`: the height map as 8-bit
+PNG (the browser reads the 16-bit one as 8-bit anyway) and normal, shape and fold as lossless WebP.
+scroll8's code is `src/hero-core.js` (renderer, maps, stone pass, trail and torch, intro, idle loop) and
+`src/hero-v7-scroll8.js` (the page and the burn), with the shaders in `src/glsl/` and `burn7.glsl`.
 `out/` holds the 1:1 hover demo videos (8 s loop and a 16 s version).
 
 ## B2 pot (`b2-pot/`)
@@ -52,8 +60,8 @@ bash render_reveal2.sh                                                          
 `*_2560.npy`). They are large and not in the repo, so keep them next to a checkout when rebuilding.
 `make_hero_height.py` and `work/core/h_*.py` hold the shape code those arrays came from.
 
-The page scripts in `src/` are the final versions; edit them directly. `burn7.glsl` is the burn shader that
-is inlined in `src/hero-v7-scroll7.js`.
+The page scripts in `src/` are the final versions; edit them directly. `burn7.glsl` is the burn shader:
+scroll8 imports it (with `src/glsl/burn7-noise.glsl`), scroll7 has the same code inlined.
 
 ## History
 

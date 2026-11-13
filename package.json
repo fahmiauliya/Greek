@@ -4,9 +4,10 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite --port 5200 --strictPort --host",
+    "dev": "vite",
+    "dev:lan": "vite --host",
     "build": "vite build",
-    "preview": "vite preview --port 5200 --strictPort"
+    "preview": "vite preview"
   },
   "dependencies": {
     "three": "0.186.1"
