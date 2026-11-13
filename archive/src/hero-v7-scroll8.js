@@ -3,10 +3,10 @@
 // and a still image of the finished stone when WebGL, a map or the intro fails.
 // The look is the same as hero-v7-scroll7.html.
 import * as THREE from 'three';
-import { createHero, computeFit, CORE, VERT, U, TEST, REDUCED_MOTION } from './hero-core.js';
-import COMP_FRAG from './glsl/composite.frag.glsl?raw';
-import BURN7_NOISE from './glsl/burn7-noise.glsl?raw';
-import BURN7 from '../burn7.glsl?raw';
+import { createHero, computeFit, CORE, VERT, U, TEST, REDUCED_MOTION } from '../../src/core/hero-core.js';
+import COMP_FRAG from '../../src/core/glsl/composite.frag.glsl?raw';
+import BURN7_NOISE from '../../src/core/glsl/burn7-noise.glsl?raw';
+import BURN7 from '../../src/core/glsl/burn7.glsl?raw';
 
 const V7 = '/hero-v7-reveal2/';       // shared with scroll7: plaster, mask, relief.json, the 48 reveal frames
 const V8 = '/hero-v8/';               // scroll8's lighter maps: 8-bit height, lossless WebP normal, shape and fold

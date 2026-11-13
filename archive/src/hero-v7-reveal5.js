@@ -1,7 +1,7 @@
 // Greek hero v7, reveal 5: the reveal4 page (relief, intro reveal, hover; no scroll section) on the shared
 // core (src/hero-core.js): lighter maps, a streamed intro, no drawing at rest, and a still image of the
 // finished stone when WebGL, a map or the intro fails. The look is the same as hero-v7-reveal4.html.
-import { createHero, computeFit, placePoster, V7_MAPS, v7Frame, STILL, POSTER } from './hero-core.js';
+import { createHero, computeFit, placePoster, V7_MAPS, v7Frame, STILL, POSTER } from '../../src/core/hero-core.js';
 
 const style = document.createElement('style');
 style.textContent = `

@@ -1,21 +1,54 @@
-import { resolve } from 'node:path';
+import { existsSync, readdirSync, renameSync, rmdirSync } from 'node:fs';
+import { resolve, join } from 'node:path';
 import { defineConfig } from 'vite';
 
-// Multi-page build: the site root (index.html runs the scroll9 hero) plus the named versions.
-// Everything in public/ (the maps and reveal frames) is copied to dist/ as is.
+// The site: index.html (/) plus every HTML file in pages/ (pages/about.html -> /about). New pages are found
+// automatically: add pages/NAME.html and it is in the dev server and the build.
+// archive/ (old versions, the B2 pot) runs in the dev server only (localhost:5200/archive/) and is never built.
+const ROOT = import.meta.dirname;
+const PAGES = join(ROOT, 'pages');
+const pageNames = () => readdirSync(PAGES).filter((f) => f.endsWith('.html')).map((f) => f.slice(0, -5));
+
+// clean URLs in dev and preview, as Vercel serves them (vercel.json cleanUrls): /about and /about.html
+function cleanUrls() {
+  const route = (dir) => (req, res, next) => {
+    const [path, query = ''] = req.url.split('?');
+    const m = /^\/([\w-]+)(\.html)?$/.exec(path);
+    if (m && existsSync(join(dir, m[1] + '.html'))) req.url = (dir === PAGES ? '/pages/' : '/') + m[1] + '.html' + (query && '?' + query);
+    next();
+  };
+  return {
+    name: 'clean-urls',
+    configureServer(server) {
+      server.middlewares.use(route(PAGES));
+      // the archived pages ask for scroll7's 16-bit maps at their old address; they now live in archive/maps/
+      server.middlewares.use((req, res, next) => {
+        const m = /^\/(hero-v7-reveal2\/[\w.-]+\.png)(\?.*)?$/.exec(req.url);
+        if (m && !existsSync(join(ROOT, 'public', m[1])) && existsSync(join(ROOT, 'archive/maps', m[1]))) req.url = '/archive/maps/' + m[1];
+        next();
+      });
+    },
+    configurePreviewServer(server) { server.middlewares.use(route(join(ROOT, 'dist'))); },
+    closeBundle() {                     // dist/pages/NAME.html -> dist/NAME.html (the URL /NAME)
+      const out = join(ROOT, 'dist', 'pages');
+      if (!existsSync(out)) return;
+      for (const f of readdirSync(out)) renameSync(join(out, f), join(ROOT, 'dist', f));
+      rmdirSync(out);
+    },
+  };
+}
+
 export default defineConfig({
+  appType: 'mpa',             // no single-page fallback: a missing page is a 404, as on Vercel
+  plugins: [cleanUrls()],
   server: { port: 5200, strictPort: true },
   preview: { port: 5200, strictPort: true },
   build: {
     chunkSizeWarningLimit: 600,  // three.js alone is 526 kB
     rolldownOptions: {          // Vite 8's name for build.rollupOptions (the old name still works but is deprecated)
       input: {
-        index: resolve(import.meta.dirname, 'index.html'),
-        'hero-v7-scroll9': resolve(import.meta.dirname, 'hero-v7-scroll9.html'),
-        'hero-v7-scroll8': resolve(import.meta.dirname, 'hero-v7-scroll8.html'),
-        'hero-v7-scroll7': resolve(import.meta.dirname, 'hero-v7-scroll7.html'),
-        'hero-v7-reveal5': resolve(import.meta.dirname, 'hero-v7-reveal5.html'),
-        'hero-v7-reveal4': resolve(import.meta.dirname, 'hero-v7-reveal4.html'),
+        index: resolve(ROOT, 'index.html'),
+        ...Object.fromEntries(pageNames().map((n) => [n, resolve(PAGES, n + '.html')])),
       },
     },
   },

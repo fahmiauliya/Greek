@@ -4,10 +4,10 @@
 //     (and scroll9 to scroll8 before its burn zoom, and after scrolling back):
 //     intro frames 0/12/24/47, rest with the cursor away, the cursor resting on a carving, the scroll burn
 //   - scroll8 and B2 rest mode stop drawing once the hover has settled
-//   - scroll8 survives a missing map, a missing or hanging intro frame and no WebGL
+//   - the home page survives a missing map, a missing or hanging intro frame and no WebGL
 // Uses the installed Google Chrome (CHROME=/path/to/chrome to change it) with SwiftShader, and playwright-core.
 // TEST_SIZE=2560x1306 npm test checks at another window size (default 1280x720). Takes a few minutes.
-// TEST_ONLY=shaders,intro,scroll,reveal,b2,fail runs only those groups.
+// TEST_ONLY=shaders,urls,intro,scroll,reveal,b2,fail runs only those groups.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createServer } from 'vite';
@@ -27,23 +27,23 @@ function check(name, ok, detail = '') {
 
 // ---------------------------------------------------------------- 1. shaders
 if (want('shaders')) {
-  const s7 = readFileSync(resolve(ROOT, 'src/hero-v7-scroll7.js'), 'utf8');
+  const s7 = readFileSync(resolve(ROOT, 'archive/src/hero-v7-scroll7.js'), 'utf8');
   const segs = [...s7.matchAll(/(VERT = |fragmentShader: )`([\s\S]*?)`/g)].map((m) => m[2]);
   const r = (f) => readFileSync(resolve(ROOT, f), 'utf8');
-  const comp = r('src/glsl/composite.frag.glsl').replace('// @burn7\n', r('src/glsl/burn7-noise.glsl') + r('burn7.glsl'));
-  check('vertex shader = scroll7', segs[0] === r('src/glsl/hero.vert.glsl'));
-  check('trail shader = scroll7', segs[1] === r('src/glsl/trail.frag.glsl'));
+  const comp = r('src/core/glsl/composite.frag.glsl').replace('// @burn7\n', r('src/core/glsl/burn7-noise.glsl') + r('src/core/glsl/burn7.glsl'));
+  check('vertex shader = scroll7', segs[0] === r('src/core/glsl/hero.vert.glsl'));
+  check('trail shader = scroll7', segs[1] === r('src/core/glsl/trail.frag.glsl'));
   check('burn composite shader = scroll7', segs[3] === comp);
   const strip = (x) => x.replace(/\/\/[^\n]*/g, '').replace(/\s+/g, ' ');
   const stone = strip(segs[2]).replace(/ uniform float burnP, hoverOn, burnTime, carveLight;/, ' uniform float hoverOn;')
     .replace(/ float sstep\(.*?(?= varying vec2 vUv;)/, '');
-  check('stone shader = scroll7 (minus the unused leftovers)', stone === strip(r('src/glsl/stone.frag.glsl')));
+  check('stone shader = scroll7 (minus the unused leftovers)', stone === strip(r('src/core/glsl/stone.frag.glsl')));
 }
 
 // ---------------------------------------------------------------- servers and browser
 const hero = await createServer({ root: ROOT, logLevel: 'silent', server: { port: 5210, strictPort: true } });
 await hero.listen();
-const b2 = await createServer({ root: resolve(ROOT, 'b2-pot'), configFile: resolve(ROOT, 'b2-pot/vite.config.js'),
+const b2 = await createServer({ root: resolve(ROOT, 'archive/b2-pot'), configFile: resolve(ROOT, 'archive/b2-pot/vite.config.js'),
   cacheDir: resolve(ROOT, 'node_modules/.vite-b2'), logLevel: 'silent', server: { port: 5211, strictPort: true } });
 await b2.listen();
 const HERO = 'http://localhost:5210/', B2 = 'http://localhost:5211/';
@@ -100,6 +100,12 @@ async function hoverStates(url, hook, at) {
   return out;
 }
 
+// ---------------------------------------------------------------- clean URLs (as on Vercel)
+if (want('urls')) for (const u of ['', 'hero-v7-scroll9', 'hero-v7-scroll9.html', 'archive/hero-v7-scroll7.html', 'hero-v7-reveal2/normal.png']) {
+  const r = await fetch(HERO + u); const t = r.headers.get('content-type') || '';
+  check('dev server serves /' + u, r.ok && (u.endsWith('.png') ? t.includes('image') : (await r.text()).includes('<script')), r.status + ' ' + t);
+}
+
 // ---------------------------------------------------------------- 2. intro frames (stopped clock)
 async function introShots(url) {
   const p = await ctx.newPage();
@@ -114,7 +120,7 @@ async function introShots(url) {
   await p.close();
   return shots;
 }
-if (want('intro')) for (const [a, b] of [['hero-v7-scroll7.html', 'hero-v7-scroll8.html'], ['hero-v7-reveal4.html', 'hero-v7-reveal5.html']]) {
+if (want('intro')) for (const [a, b] of [['archive/hero-v7-scroll7.html', 'archive/hero-v7-scroll8.html'], ['archive/hero-v7-reveal4.html', 'archive/hero-v7-reveal5.html']]) {
   const A = await introShots(HERO + a), B = await introShots(HERO + b);
   for (const x of [0, 12, 24, 47]) same(`${b} intro frame ${x} = ${a}`, await diff(A[x], B[x]));
 }
@@ -122,8 +128,8 @@ if (want('intro')) for (const [a, b] of [['hero-v7-scroll7.html', 'hero-v7-scrol
 // ---------------------------------------------------------------- 3. hover, rest, burn (stepped clock)
 const BUST = [389 / 2560, 457 / 1306];       // the Muse bust (left)
 if (want('scroll')) {
-  const A = await hoverStates(HERO + 'hero-v7-scroll7.html?manual', '__hero', BUST);
-  const B = await hoverStates(HERO + 'hero-v7-scroll8.html?manual', '__hero', BUST);
+  const A = await hoverStates(HERO + 'archive/hero-v7-scroll7.html?manual', '__hero', BUST);
+  const B = await hoverStates(HERO + 'archive/hero-v7-scroll8.html?manual', '__hero', BUST);
   same('scroll8 rest = scroll7', await diff(A.rest, B.rest));
   same('scroll8 cursor on the bust (2 s) = scroll7', await diff(A.hover, B.hover));
   check('the hover shows metal', (await diff(B.rest, B.hover)).max > 20);
@@ -142,20 +148,20 @@ if (want('scroll')) {
     }
     out.wall = await p.evaluate(() => window.__wallRGB); await p.close(); return out;
   };
-  const C = await burnShots(HERO + 'hero-v7-scroll7.html?manual'), D = await burnShots(HERO + 'hero-v7-scroll8.html?manual');
+  const C = await burnShots(HERO + 'archive/hero-v7-scroll7.html?manual'), D = await burnShots(HERO + 'archive/hero-v7-scroll8.html?manual');
   for (const k of ['0.3', '0.6', '1.0', 'back to 0']) same(`scroll8 burn p=${k} = scroll7`, await diff(C[k], D[k]));
   check('scroll8 section colour = scroll7', JSON.stringify(C.wall) === JSON.stringify(D.wall), JSON.stringify(D.wall));
   // scroll9 (the wall shrinks with the burn): the same as scroll8 before the burn, and back again after it
-  const E9 = await openManual(HERO + 'hero-v7-scroll9.html?manual', '__hero');
+  const E9 = await openManual(HERO + '?manual', '__hero');
   await tick(E9, '__hero', 0.016, 5); const start9 = await E9.screenshot();
   for (const v of [0.3, 0.6, 1.0, 0]) { await E9.evaluate((v) => { window.__burnTarget = v; }, v); await tick(E9, '__hero', 0.05, 40); }
   const back9 = await E9.screenshot(); await E9.close();
-  same('scroll9 before the burn = scroll8', await diff(D['back to 0'], start9));
-  same('scroll9 after scrolling down and back = its start', await diff(start9, back9));
+  same('home (scroll9) before the burn = scroll8', await diff(D['back to 0'], start9));
+  same('home (scroll9) after scrolling down and back = its start', await diff(start9, back9));
 }
 if (want('reveal')) {
-  const A = await hoverStates(HERO + 'hero-v7-reveal4.html?manual', '__hero', BUST);
-  const B = await hoverStates(HERO + 'hero-v7-reveal5.html?manual', '__hero', BUST);
+  const A = await hoverStates(HERO + 'archive/hero-v7-reveal4.html?manual', '__hero', BUST);
+  const B = await hoverStates(HERO + 'archive/hero-v7-reveal5.html?manual', '__hero', BUST);
   same('reveal5 rest = reveal4', await diff(A.rest, B.rest));
   same('reveal5 cursor on the bust (2 s) = reveal4', await diff(A.hover, B.hover));
   await A.page.close(); await B.page.close();
@@ -180,7 +186,7 @@ async function failCase(name, route, args, expect) {
   const br = await launch(args);
   const p = await br.newPage({ viewport: { width: 1280, height: 720 } });
   if (route) await p.route(route.url, route.handler);
-  await p.goto(HERO + 'hero-v7-scroll8.html'); await sleep(12000);
+  await p.goto(HERO); await sleep(12000);
   const state = () => p.evaluate(() => {
     const c = document.querySelector('canvas');
     return { canvas: c ? getComputedStyle(c).display : 'none', bg: getComputedStyle(document.body).backgroundImage,
@@ -190,7 +196,7 @@ async function failCase(name, route, args, expect) {
   await p.evaluate(() => window.scrollTo(0, 2 * innerHeight)); await sleep(3000); const s1 = await state();
   await br.close();
   const ok = expect(s0) && s1.next === 'flex';
-  check('scroll8 ' + name, ok, JSON.stringify({ atRest: s0, scrolled: s1.next }));
+  check('home ' + name, ok, JSON.stringify({ atRest: s0, scrolled: s1.next }));
 }
 const still = (s) => s.canvas === 'none' && s.bg.includes('plaster.jpg') && s.next === 'none';
 const live = (s) => s.canvas === 'block' && s.live;

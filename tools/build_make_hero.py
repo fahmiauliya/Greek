@@ -8,7 +8,7 @@
 #   - B2's white settings, light and passes unchanged
 import hashlib, pathlib
 
-SRC = next(p for p in (pathlib.Path('b2-pot/make_cave_b2.py'), pathlib.Path('../make_cave_b2.py')) if p.exists())
+SRC = next(p for p in (pathlib.Path('../archive/b2-pot/make_cave_b2.py'), pathlib.Path('b2-pot/make_cave_b2.py'), pathlib.Path('../make_cave_b2.py')) if p.exists())
 s = SRC.read_text(encoding='utf-8')
 assert hashlib.sha256(s.encode()).hexdigest() == 'b8430b236d5cc0c648dfd6c22207e69bc75d3c6d7ba9a0bbf8456286ff0ac426', 'not the approved B2'
 
