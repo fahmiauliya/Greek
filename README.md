@@ -23,7 +23,8 @@ index.html            the home page (/)
 pages/                one HTML file per page: pages/NAME.html is the URL /NAME (the build finds it by itself)
 src/
   pages/              one small script per page: picks the sections and sets them up
-  sections/           page parts: greek-hero.js (the hero, intro, hover, scroll burn), cards.js (the 4 cards)
+  sections/           page parts: greek-hero.js (the hero, intro, hover, scroll burn), cards.js (the 4 cards),
+                      intro-text.js (the name, role and links on the wall; INTRO_CONTACT at its top)
   core/               the shared hero engine: hero-core.js (renderer, maps, stone, torch and metal, intro,
                       idle loop) and glsl/ (the shaders)
 public/               images and maps, served as is (public/hero-v8/x.webp is the URL /hero-v8/x.webp)
@@ -34,7 +35,7 @@ tools/                the Python and Blender pipeline that makes the maps and th
 
 | URL | Page | What it is |
 |---|---|---|
-| `/` | `index.html` | the home page: the Greek hero (scroll 9) burning open onto the cards |
+| `/` | `index.html` | the home page: the Greek hero (scroll 9) with the intro text, burning open onto the cards |
 | `/hero-v7-scroll9` | `pages/hero-v7-scroll9.html` | the same hero under its version name |
 | `/archive/` | `archive/index.html` | the old versions (dev server only) |
 
@@ -62,6 +63,23 @@ Query flags: `?nointro` skips the reveal, `?manual` steps the clock (for tests).
 
 To try a new hero version, make it a page (`pages/hero-v8-something.html`); once it is approved, point
 `index.html` at it and move the old one to `archive/`.
+
+## The intro text (`src/sections/intro-text.js`)
+
+The Figma block (Portfolio v1.0, frame 86:5) in Geist Regular 12px (Figma: 14px; the gaps, widths and icons are
+Figma's; self-hosted font: `public/intro/fonts/`, OFL),
+centred on the window's centre, the point the burn hole and the 93% zoom share. It is drawn into a canvas at
+the device pixel ratio, which the composite pass (`composite9.frag.glsl`) lays on the stone before the burn,
+so it zooms and burns with the wall and is 1:1 at rest (npm test checks it pixel for pixel). Real HTML sits in
+the same place, invisible but selectable, clickable and read by screen readers, scaled with the wall and inert
+once the hole has passed each piece. Without WebGL the HTML is shown instead. Right after the intro's last
+object it is revealed the intro's way: a wavy liquid front blooms from the block's centre (0.5 s across), and
+behind it each pixel rises over 0.25 s (its shadows grow from flat, its ink comes in), about 1.4 s in all;
+never a fade of the whole block. With `?nointro`, reduced motion or `?manual` it is simply there.
+
+Fill in the email, LinkedIn and X addresses in `INTRO_CONTACT` at the top of the file; an empty one does
+nothing. The icons are Figma's exports (`tools/ref/intro-icons/`) with their effects mirrored to the wall's
+top-left light by `node tools/mirror_intro_icons.mjs` (writes `public/intro/icons/`).
 
 ## Archive (`archive/`)
 

@@ -4,13 +4,19 @@
 // from 100% at p = 0 to `wallEnd` at p = 1 around the hole's centre, eased like the burn; the scale is a pure
 // function of the followed scroll value p, so scrolling back reverses it exactly. Falls back to a still image
 // of the finished stone when WebGL, a map or the intro fails.
+// `intro` (src/sections/intro-text.js, optional) is text on the wall: the composite pass lays its canvas on the
+// stone before the burn, so it zooms and burns with the wall; its HTML (invisible, for selecting, clicking and
+// screen readers) is scaled the same way and goes inert where the hole has opened. Right after the intro's
+// last object it is revealed the same way (a liquid front from its centre, each pixel rising over 0.25 s);
+// without the intro (?nointro, reduced motion, ?manual) it is simply there. With the still image the HTML is
+// shown instead.
 import * as THREE from 'three';
 import { createHero, computeFit, placePoster, CORE, VERT, U, TEST, REDUCED_MOTION, V7_MAPS, v7Frame, STILL, POSTER } from '../core/hero-core.js';
 import COMP_FRAG from '../core/glsl/composite9.frag.glsl?raw';
 import BURN7_NOISE from '../core/glsl/burn7-noise.glsl?raw';
 import BURN7 from '../core/glsl/burn7.glsl?raw';
 
-export function mountGreekHero({ section, wallEnd = 0.93, feather = 24 }) {
+export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = null }) {
   // ---------------------------------------------------------------- page styles
   const style = document.createElement('style');
   style.textContent = `
@@ -36,18 +42,28 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24 }) {
   const ease = (x) => x * x * (3 - 2 * x);                                         // smoothstep, as the burn
   const wallScale = (p) => 1 - (1 - WALL_END) * ease(Math.min(Math.max(p, 0), 1));
   let compMat = null, lastCompP = -1, hero = null;
+  // the hole's mean radius (window heights), as bholeR7 in burn7.glsl (the edge's lobes wander around it);
+  // a piece of the intro text whose farthest corner is inside it counts as burned
+  const bss = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+  const holeR = (p) => 0.27 * bss(0, 0.2, p) + 0.06 * bss(0.2, 0.4, p) + 0.2 * bss(0.4, 0.52, p) + 0.08 * bss(0.52, 0.7, p)
+    + 1.25 * Math.pow(bss(0.7, 0.9, p), 1.4) + 0.3 * bss(0.9, 0.97, p);
+  // the text's reveal (composite9.frag.glsl): every pixel has risen by this time (front 0.5 s x at most
+  // (1.35 + 0.22 x 3 + 0.10 x 1.6), plus the 0.25 s rise)
+  const TEXT_REVEAL_END = 1.4;
+  const text = { reveal: false, t0: null, done: false, tex: null, ink: null, lastBurn: -1 };
 
   // ---------------------------------------------------------------- the still image (no WebGL, a failed map)
   // The finished stone as the page background, and the cards without the burn once the page is scrolled
   // half way (as under reduced motion).
   let still = false;
-  function stillScroll() { section.show(scrollTarget() >= 0.5); }
+  function stillScroll() { const on = scrollTarget() >= 0.5; section.show(on); if (intro) intro.setMode(on ? 'hidden' : 'visible'); }
   function showStill() {
     if (still) return;
     still = true;
+    if (intro) { intro.setScale(1); intro.burn(0); intro.layout(window.innerWidth, window.innerHeight, 1); }
     document.body.style.backgroundImage = 'url(' + STILL + ')';
     placePoster(computeFit(), 1);
-    window.addEventListener('resize', () => placePoster(computeFit(), 1));
+    window.addEventListener('resize', () => { placePoster(computeFit(), 1); if (intro) intro.layout(window.innerWidth, window.innerHeight, 1); });
     window.addEventListener('scroll', stillScroll, { passive: true });
     stillScroll();
     const img = new Image();
@@ -90,15 +106,30 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24 }) {
         section.show(true);                                                        // the burn's hole opens onto it
         hero.canvas.style.pointerEvents = p > 0.5 ? 'none' : 'auto';
         hero.canvas.style.visibility = p >= 0.999 ? 'hidden' : 'visible';
+        if (intro) {
+          const on = intro.ready && !introRunning;
+          if (on && !text.done) {                                                  // revealed right after the intro
+            if (!text.reveal || REDUCED_MOTION) text.done = true;
+            else { if (text.t0 === null) text.t0 = hero.clock(); if (hero.clock() - text.t0 >= TEXT_REVEAL_END) text.done = true; }
+          }
+          let rv = !on || text.done ? -1 : hero.clock() - text.t0;
+          if (TEST && window.__textReveal !== undefined) rv = window.__textReveal;   // (test hook: a moment of the reveal)
+          cu.textReveal.value = rv;
+          cu.textOn.value = on && !(TEST && window.__noText) ? 1 : 0;              // (test hook: the wall alone)
+          intro.setScale(introRunning ? 1 : wallScale(p));
+          if (p !== text.lastBurn) { intro.burn(p > 0 ? holeR(p) : 0); intro.setMode(p >= 0.999 ? 'hidden' : 'ghost'); text.lastBurn = p; }
+        }
       },
       draw(drew) {
         const p = compMat.uniforms.burnP.value;
-        if (drew || p !== lastCompP || (p > 0 && p < 0.995)) { hero.render(compMat); lastCompP = p; }
+        const u = compMat.uniforms, t = u.textOn.value + ':' + u.textReveal.value;
+        if (drew || p !== lastCompP || t !== text.drawnOn || (p > 0 && p < 0.995)) { hero.render(compMat); lastCompP = p; text.drawnOn = t; }
       },
-      busy() { const p = burn.p; return p !== burnTarget() || (p > 0 && p < 0.995); },
+      busy() { const p = burn.p; return p !== burnTarget() || (p > 0 && p < 0.995) || (!!intro && intro.ready && text.reveal && !text.done); },
       firstStone() { setSection(median3(WALL_SPOTS.map(([fx, fy]) => hero.readStone(fx, fy)))); },
       resize(fit, zoom) {
         if (compMat) { compMat.uniforms.view.value.set(fit.vw, fit.vh); compMat.uniforms.fit.value.set(fit.x, fit.y, fit.w, fit.h); }
+        if (intro && hero && !still) placeText(fit);
         placePoster(fit, still ? 1 : zoom);
       },
       fail: showStill,
@@ -112,12 +143,39 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24 }) {
         heroTex: U(hero.heroTex), normalMap: U(null),
         view: U(new THREE.Vector2(1, 1)), fit: U(new THREE.Vector4(0, 0, 1, 1)), core: U(new THREE.Vector4(...CORE)), zoom: U(1),
         burnP: U(0), burnTime: U(0), reliefK: U(0.6), wallScale: U(1), feather: U(WALL_FEATHER),
+        textTex: U(null), textBox: U(new THREE.Vector4(0, 0, 1, 1)), textOn: U(0),
+        textInk: U(null), textReveal: U(-1), textFront: U(new THREE.Vector4(0, 0, 1, 1)),
       },
       fragmentShader: COMP_FRAG.replace('// @burn7\n', BURN7_NOISE + BURN7),
     });
     { const f = hero.fit; compMat.uniforms.view.value.set(f.vw, f.vh); compMat.uniforms.fit.value.set(f.x, f.y, f.w, f.h); }
     if (!hero.introRunning()) document.body.style.backgroundImage = 'none';
-    if (TEST) { hero.burn = burn; window.__hero = hero; }
+    if (intro) {
+      text.reveal = hero.introRunning();               // revealed after the intro; otherwise it is there
+      // a redraw (the font in, Copy Email's label) uploads the canvases once (new textures if the block's height
+      // changed with the font) and draws one frame
+      intro.onRedraw(() => { if (!still) placeText(hero.fit); lastCompP = -1; hero.kick(); });
+      placeText(hero.fit);
+    }
+    if (TEST) { hero.burn = burn; hero.introText = intro; window.__hero = hero; }
+  }
+  function placeText(fit) {
+    intro.layout(fit.vw, fit.vh, hero.renderer.getPixelRatio());
+    const b = intro.box, c = intro.canvas; compMat.uniforms.textBox.value.set(b.x, b.y, b.w, b.h);
+    if (!text.tex || c.width !== text.w || c.height !== text.h) {        // a new size: new textures
+      const make = (cv) => Object.assign(new THREE.CanvasTexture(cv), { colorSpace: THREE.NoColorSpace, premultiplyAlpha: true,
+        generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+      if (text.tex) { text.tex.dispose(); text.ink.dispose(); }
+      text.tex = make(c); text.ink = make(intro.inkCanvas);
+      text.w = c.width; text.h = c.height;
+      compMat.uniforms.textTex.value = text.tex; compMat.uniforms.textInk.value = text.ink;
+    }
+    text.tex.needsUpdate = true; text.ink.needsUpdate = true;
+    setFront();
+  }
+  function setFront() {                  // the reveal's centre (the block's), its reach, the frame's px scale
+    const b = intro.box;
+    compMat.uniforms.textFront.value.set(b.x + b.w / 2, b.y + b.h / 2, intro.front.R, hero.fit.w / 3840);
   }
   return hero;
 }
