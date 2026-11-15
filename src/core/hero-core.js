@@ -6,6 +6,7 @@ import * as THREE from 'three';
 import VERT from './glsl/hero.vert.glsl?raw';
 import TRAIL_FRAG from './glsl/trail.frag.glsl?raw';
 import STONE_FRAG from './glsl/stone.frag.glsl?raw';
+import STONE_PLAIN_FRAG from './glsl/stone-plain.frag.glsl?raw';
 
 export { VERT };
 export const CORE = [128 / 4096, 128 / 2176, 3840 / 4096, 1920 / 2176];   // v7 maps: the frame inside the margin
@@ -166,6 +167,10 @@ export function createHero(opts) {
     defines: { FH: FH.toFixed(6) },
     fragmentShader: STONE_FRAG,
   });
+  // with the hover off (the burn) the stone pass is stone.frag.glsl's plaster alone: the same pixels without the
+  // torch, metal and trail work (same uniforms; the reveal and the ?trail/?mask/... views keep the full pass)
+  const plainMat = new THREE.ShaderMaterial({ vertexShader: VERT, uniforms: showMat.uniforms, fragmentShader: STONE_PLAIN_FRAG });
+  const stoneMat = () => (VIEW === 0 && !(showMat.uniforms.hoverOn.value > 0) && !(showMat.uniforms.introOn.value > 0.5) ? plainMat : showMat);
   // the stone is drawn into this cache only when it changes; the page's pass reads it every frame
   const heroRT = new THREE.WebGLRenderTarget(4, 4, { type: THREE.UnsignedByteType, format: THREE.RGBAFormat,
     minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, depthBuffer: false, generateMipmaps: false });
@@ -344,7 +349,7 @@ export function createHero(opts) {
     let drew = false;
     if (heroDirty) {
       if (!busy) s.torch.value.w = s.torch.value.w * s.hoverOn.value;
-      render(showMat, heroRT);
+      render(stoneMat(), heroRT);
       heroDirty = false; stats.hero++; drew = true;
       if (!firstStone) { firstStone = true; if (page.firstStone) page.firstStone(); }
     }
@@ -522,6 +527,8 @@ export function createHero(opts) {
     readMask(maskT.image);
     s.heightMin.value = info.heightMin; s.heightScale.value = info.heightScale;
     mapsState = 'ready'; ready = true; hero.ready = true;
+    { const sc = new THREE.Scene(); sc.add(new THREE.Mesh(quad.geometry, plainMat));   // compiled now, not at the burn's first frame
+      if (renderer.compileAsync) renderer.compileAsync(sc, camera).catch(() => {}); else renderer.compile(sc, camera); }
     if (MANUAL) step(); else if (!intro || intro.done) kick();
     return hero;
   }, (err) => {
