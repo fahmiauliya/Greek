@@ -16,15 +16,47 @@ import COMP_FRAG from '../core/glsl/composite9.frag.glsl?raw';
 import BURN7_NOISE from '../core/glsl/burn7-noise.glsl?raw';
 import BURN7 from '../core/glsl/burn7.glsl?raw';
 
+// The poster (intro frame 0) is the body's fixed background, as before. index.html also shows the same image as an
+// <img> (#hero-poster) inside a wrapper 1 px smaller than the window on every side, at the same size and place
+// (the same pixels: checked against the background alone), so Chrome can take it as the page's LCP element: it
+// takes neither a background nor an image whose visible part fills the whole window. Before the script runs,
+// POSTER_CSS places both as placePoster() will (the 2:1 frame covering the window at the intro's first zoom,
+// ZOOM0 = 0.94; the frame is 3840 x 1920 of the 4096 x 2176 image). index.html inlines the same rules.
+const PW = 'max(200vh, 100vw) * 0.94 * 4096 / 3840', PH = 'max(100vh, 50vw) * 0.94 * 2176 / 1920';
+export const POSTER_CSS = `html, body { margin: 0; background: #ecebe9 url(${POSTER}) no-repeat fixed 50% 50% / calc(${PW}) calc(${PH}); }
+#hero-poster { position: absolute; inset: 1px; overflow: hidden; z-index: 0; pointer-events: none; }
+#hero-poster img { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: calc(${PW}); height: calc(${PH}); max-width: none; }`;
+
 export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = null }) {
   // ---------------------------------------------------------------- page styles
   const style = document.createElement('style');
   style.textContent = `
-    html, body { margin: 0; background: #ecebe9 url(${POSTER}) no-repeat fixed; overflow-x: hidden; }
+    html, body { overflow-x: hidden; }
     canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; z-index: 2; }
     html { scrollbar-width: none; overflow-anchor: none; scroll-snap-type: none; } html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
   `;
   document.head.appendChild(style);
+
+  // the poster: the body's background, and its <img> copy for the LCP (see POSTER_CSS). The copy is not fixed
+  // (a fixed layer is rasterised slightly differently), so it goes on the first scroll, for the still image and
+  // when there is no intro; the body's background then shows alone, as before.
+  if (!document.getElementById('hero-poster')) {   // a page without it in its markup
+    const w = document.createElement('div'); w.id = 'hero-poster'; w.setAttribute('aria-hidden', 'true');
+    w.innerHTML = `<img src="${POSTER}" alt="" />`;
+    document.body.prepend(w);
+  }
+  const posterEl = document.getElementById('hero-poster'), posterImg = posterEl.querySelector('img');
+  const posterStyle = document.createElement('style');
+  posterStyle.textContent = POSTER_CSS;
+  document.head.prepend(posterStyle);              // before the page's own rules, as in index.html
+  const dropPosterCopy = () => { posterEl.style.display = 'none'; };
+  window.addEventListener('scroll', dropPosterCopy, { once: true, passive: true });
+  function placeThePoster(fit, zoom) {
+    placePoster(fit, zoom);
+    const pw = fit.w * zoom / CORE[2], ph = fit.h * zoom / CORE[3];   // the copy: the same box, in its wrapper (1 px in)
+    Object.assign(posterImg.style, { left: (fit.x + fit.w / 2 - pw / 2 - 1) + 'px', top: (fit.y + fit.h / 2 - ph / 2 - 1) + 'px',
+      width: pw + 'px', height: ph + 'px', transform: 'none' });
+  }
 
   const setSection = (rgb) => section.setColour(rgb);
   const WALL_SPOTS = [[0.50, 0.50], [0.50, 0.62], [0.47, 0.42]];   // 3 flat spots of the wall (window fractions)
@@ -61,9 +93,10 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
     if (still) return;
     still = true;
     if (intro) { intro.setScale(1); intro.burn(0); intro.layout(window.innerWidth, window.innerHeight, 1); }
+    dropPosterCopy();
     document.body.style.backgroundImage = 'url(' + STILL + ')';
-    placePoster(computeFit(), 1);
-    window.addEventListener('resize', () => { placePoster(computeFit(), 1); if (intro) intro.layout(window.innerWidth, window.innerHeight, 1); });
+    placeThePoster(computeFit(), 1);
+    window.addEventListener('resize', () => { placeThePoster(computeFit(), 1); if (intro) intro.layout(window.innerWidth, window.innerHeight, 1); });
     window.addEventListener('scroll', stillScroll, { passive: true });
     stillScroll();
     const img = new Image();
@@ -103,7 +136,7 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
           const k = wallScale(p);
           hero.uniforms.zoom.value = k; cu.zoom.value = k; cu.wallScale.value = k;
         }
-        section.show(true);                                                        // the burn's hole opens onto it
+        section.show(p > 0);        // only once the burn opens: before it (the intro's empty canvas included) the poster shows, not the cards
         hero.canvas.style.pointerEvents = p > 0.5 ? 'none' : 'auto';
         hero.canvas.style.visibility = p >= 0.999 ? 'hidden' : 'visible';
         if (intro) {
@@ -130,7 +163,7 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
       resize(fit, zoom) {
         if (compMat) { compMat.uniforms.view.value.set(fit.vw, fit.vh); compMat.uniforms.fit.value.set(fit.x, fit.y, fit.w, fit.h); }
         if (intro && hero && !still) placeText(fit);
-        placePoster(fit, still ? 1 : zoom);
+        placeThePoster(fit, still ? 1 : zoom);
       },
       fail: showStill,
     },
@@ -149,7 +182,7 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
       fragmentShader: COMP_FRAG.replace('// @burn7\n', BURN7_NOISE + BURN7),
     });
     { const f = hero.fit; compMat.uniforms.view.value.set(f.vw, f.vh); compMat.uniforms.fit.value.set(f.x, f.y, f.w, f.h); }
-    if (!hero.introRunning()) document.body.style.backgroundImage = 'none';
+    if (!hero.introRunning()) { dropPosterCopy(); document.body.style.backgroundImage = 'none'; }
     if (intro) {
       text.reveal = hero.introRunning();               // revealed after the intro; otherwise it is there
       // a redraw (the font in, Copy Email's label) uploads the canvases once (new textures if the block's height

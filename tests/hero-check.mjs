@@ -4,10 +4,12 @@
 //     (and scroll9 to scroll8 before its burn zoom, and after scrolling back):
 //     intro frames 0/12/24/47, rest with the cursor away, the cursor resting on a carving, the scroll burn
 //   - scroll8 and B2 rest mode stop drawing once the hover has settled
-//   - the home page survives a missing map, a missing or hanging intro frame and no WebGL
+//   - the home page's intro text: drawn 1:1 on the wall at rest, its HTML in the same place (ghost), links,
+//     Copy Email, inert once burned, no drawing at rest
+//   - the home page survives a missing map, a missing or hanging intro frame and no WebGL (the text shown as HTML)
 // Uses the installed Google Chrome (CHROME=/path/to/chrome to change it) with SwiftShader, and playwright-core.
 // TEST_SIZE=2560x1306 npm test checks at another window size (default 1280x720). Takes a few minutes.
-// TEST_ONLY=shaders,urls,intro,scroll,reveal,b2,fail runs only those groups.
+// TEST_ONLY=shaders,urls,intro,scroll,text,reveal,b2,fail runs only those groups.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createServer } from 'vite';
@@ -79,8 +81,9 @@ async function tick(p, hook, dt, n) {
       const c = document.querySelector('canvas'); (c.getContext('webgl2') || c.getContext('webgl')).finish(); }, [hook, dt, Math.min(10, n - j)]);
   }
 }
-async function openManual(url, hook) {
+async function openManual(url, hook, noText = true) {
   const p = await ctx.newPage();
+  if (noText) await p.addInitScript(() => { window.__noText = true; });   // the wall alone (the archived pages have no text)
   const log = []; p.on('pageerror', (e) => log.push(String(e))); p.on('requestfailed', (r) => log.push('failed ' + r.url()));
   await p.goto(url);
   await p.waitForFunction((h) => window[h] && window[h].ready, hook, { polling: 500, timeout: 120000 })
@@ -159,6 +162,104 @@ if (want('scroll')) {
   same('home (scroll9) before the burn = scroll8', await diff(D['back to 0'], start9));
   same('home (scroll9) after scrolling down and back = its start', await diff(start9, back9));
 }
+// ---------------------------------------------------------------- 3b. the intro text on the home page
+if (want('text')) {
+  const p = await openManual(HERO + '?manual', '__hero', false);
+  await p.waitForFunction(() => window.__hero.introText.ready, null, { polling: 200, timeout: 60000 });
+  await tick(p, '__hero', 0.016, 5);
+  const withText = await p.screenshot();
+  await p.evaluate(() => { window.__noText = true; }); await tick(p, '__hero', 0.016, 1);
+  const wall = await p.screenshot();
+  await p.evaluate(() => { window.__noText = false; }); await tick(p, '__hero', 0.016, 1);
+  check('the text is on the wall', (await diff(wall, withText)).max > 60);
+  // 1:1 at rest: the screen = the stone with the text canvas laid on it, pixel for pixel
+  const info = await p.evaluate(() => { const t = window.__hero.introText; return { box: { ...t.box }, url: t.canvas.toDataURL(), w: t.canvas.width }; });
+  const err = await cmpPage.evaluate(async ([a, b, info]) => {
+    const load = (s) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = s; });
+    const [ia, ib, it] = await Promise.all([load('data:image/png;base64,' + a), load('data:image/png;base64,' + b), load(info.url)]);
+    const k = it.width / info.box.w, x0 = Math.round(info.box.x * k), y0 = Math.round(info.box.y * k);
+    const px = (img, x, y) => { const c = document.createElement('canvas'); c.width = it.width; c.height = it.height; const g = c.getContext('2d'); g.drawImage(img, -x, -y); return g.getImageData(0, 0, c.width, c.height).data; };
+    const S = px(ia, x0, y0), T = px(ib, x0, y0), C = px(it, 0, 0);
+    let max = 0;
+    for (let i = 0; i < C.length; i += 4) for (let c = 0; c < 3; c++) {
+      const a = C[i + 3] / 255, want = S[i + c] * (1 - a) + C[i + c] * a;
+      max = Math.max(max, Math.abs(want - T[i + c]));
+    }
+    return max;
+  }, [wall.toString('base64'), withText.toString('base64'), info]);
+  check('the text is drawn 1:1 at rest (screen = stone + text canvas)', err <= 2, 'max ' + err.toFixed(2));
+  // the reveal after the intro (test hook: a moment of it): nothing at its start, part of it mid-way, all of it
+  // as drawn at its end; never a fade of the whole block (mid-way some text is already exactly as drawn)
+  const rv = async (t) => { await p.evaluate((t) => { window.__textReveal = t; }, t); await tick(p, '__hero', 0.016, 1); return p.screenshot(); };
+  const r0 = await rv(0), rMid = await rv(0.45), rEnd = await rv(1.4);
+  await p.evaluate(() => { delete window.__textReveal; }); await tick(p, '__hero', 0.016, 1);
+  const centre = { x: Math.round(W / 2 - 30), y: Math.round(H / 2 - 15), width: 60, height: 30 };
+  const [mc, wc] = [await p.screenshot({ clip: centre }), await p.screenshot({ clip: centre })];
+  await p.evaluate(() => { window.__textReveal = 0.45; }); await tick(p, '__hero', 0.016, 1);
+  const midCentre = await p.screenshot({ clip: centre });
+  await p.evaluate(() => { delete window.__textReveal; }); await tick(p, '__hero', 0.016, 1);
+  void wc;
+  same('text reveal: nothing at its start (= the wall)', await diff(wall, r0));
+  same('text reveal: at its end = the text as drawn', await diff(withText, rEnd));
+  same('text reveal: the centre is already fully up mid-way (no whole-block fade)', await diff(mc, midCentre));
+  check('text reveal: mid-way the outer text is still coming', (await diff(withText, rMid)).max > 60);
+  // the HTML: invisible, in the same place, the links and the button
+  const dom = await p.evaluate(() => {
+    const L = document.getElementById('intro-layer'), b = window.__hero.introText.box, r = document.getElementById('intro').getBoundingClientRect();
+    const a = [...L.querySelectorAll('.i-links > *')].map((e) => [e.tagName, e.getAttribute('aria-label'), e.getAttribute('href'), e.getAttribute('target')]);
+    return { ghost: L.classList.contains('ghost'), colour: getComputedStyle(L.querySelector('.i-p2')).color, dx: r.left - (b.x + 16), dy: r.top - (b.y + 16),
+      name: L.querySelector('h1').textContent, button: L.querySelector('button').textContent.trim(), a };
+  });
+  check('the HTML is a ghost over the drawn text', dom.ghost && dom.colour === 'rgba(0, 0, 0, 0)' && dom.dx === 0 && dom.dy === 0, JSON.stringify([dom.colour, dom.dx, dom.dy]));
+  check('links: GitHub and Dribbble open in a new tab, the empty ones are not links',
+    JSON.stringify(dom.a) === JSON.stringify([['A', 'GitHub', 'https://github.com/fahmiauliya', '_blank'], ['SPAN', 'LinkedIn', null, null], ['SPAN', 'X', null, null], ['A', 'Dribbble', 'https://dribbble.com/FahmiAuliya', '_blank']]), JSON.stringify(dom.a));
+  // no drawing at rest once the text is in
+  const c0 = await p.evaluate(() => window.__hero.stats.comp); await tick(p, '__hero', 0.05, 40);
+  const c1 = await p.evaluate(() => window.__hero.stats.comp);
+  check('no drawing at rest with the text', c1 === c0, `${c1 - c0} draws`);
+  // Copy Email: nothing while the address is empty; with one, "Copied" for about 1.5 s and one redraw
+  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: HERO.slice(0, -1) });
+  const lab = () => p.evaluate(() => document.querySelector('#intro .i-label').textContent);
+  await p.click('#intro .i-copy'); await sleep(200); const empty = await lab();
+  await p.evaluate(() => { window.__hero.introText.contact.email = 'test@example.com'; });
+  await p.click('#intro .i-copy'); await sleep(200);
+  const copied = await lab(), clip = await p.evaluate(() => navigator.clipboard.readText());
+  await tick(p, '__hero', 0.016, 1); const shotCopied = await p.screenshot();
+  await sleep(1600); const after = await lab();
+  check('Copy Email copies, says Copied, then Copy Email again', empty === 'Copy Email' && copied === 'Copied' && clip === 'test@example.com' && after === 'Copy Email', [empty, copied, clip, after].join(' / '));
+  check('the drawn label changes with it', (await diff(withText, shotCopied)).max > 60);
+  // the burn: every piece inert once the hole has passed it, all back on scrolling back
+  const inert = () => p.evaluate(() => [...document.querySelectorAll('#intro [inert]')].length);
+  const cards = () => p.evaluate(() => getComputedStyle(document.getElementById('next')).display);
+  const cRest = await cards();
+  await p.evaluate(() => { window.__burnTarget = 0.6; }); await tick(p, '__hero', 0.05, 40); const n6 = await inert(), k6 = await cards();
+  await p.evaluate(() => { window.__burnTarget = 0; }); await tick(p, '__hero', 0.05, 40); const n0 = await inert(), k0 = await cards();
+  check('the cards show only behind the burn', cRest === 'none' && k6 === 'flex' && k0 === 'none', [cRest, k6, k0].join(' / '));
+  const back = await p.screenshot();
+  check('the text goes inert as it burns, and comes back', n6 === 9 && n0 === 0, `${n6} inert at p=0.6, ${n0} back at 0`);
+  same('the text after scrolling down and back = its start', await diff(withText, back));
+  await p.close();
+  // a real load (live clock, intro): the cards never show before the burn, the maps wait for intro frame 0
+  const q = await ctx.newPage();
+  await q.addInitScript(() => {
+    window.__cardsSeen = false; window.__order = []; window.__lcp = [];
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__lcp.push(e.element ? (e.element.parentElement || {}).id + '>' + e.element.tagName : '?'); }).observe({ type: 'largest-contentful-paint', buffered: true });
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__order.push([e.name.split('/').pop(), e.startTime]); }).observe({ type: 'resource', buffered: true });
+    const poll = () => { const n = document.getElementById('next'); if (n && getComputedStyle(n).display !== 'none') window.__cardsSeen = true;
+      if (!(window.__hero && window.__hero.ready && !window.__hero.introRunning())) requestAnimationFrame(poll); else window.__introOver = true; };
+    requestAnimationFrame(poll);
+  });
+  await q.goto(HERO);
+  await q.waitForFunction(() => window.__introOver, null, { polling: 500, timeout: 120000 });
+  const load = await q.evaluate(() => ({ seen: window.__cardsSeen, order: window.__order, lcp: window.__lcp }));
+  await q.close();
+  check('a real load: no cards before the burn (intro and handover)', !load.seen);
+  check('a real load: the LCP element is the poster image', load.lcp.length > 0 && load.lcp.at(-1) === 'hero-poster>IMG', JSON.stringify(load.lcp));
+  const at = (n) => (load.order.find((r) => r[0] === n) || [n, -1])[1];
+  const f00 = at('f00.jpg'), maps = ['normal.webp', 'shape.webp', 'plaster.jpg'].map(at), f01 = at('f01.jpg');
+  check('a real load: maps and frames are asked for after intro frame 0', f00 >= 0 && maps.every((t) => t > f00) && f01 > f00 && Math.min(...maps) <= f01 + 50,
+    JSON.stringify({ f00, maps, f01 }));
+}
 if (want('reveal')) {
   const A = await hoverStates(HERO + 'archive/hero-v7-reveal4.html?manual', '__hero', BUST);
   const B = await hoverStates(HERO + 'archive/hero-v7-reveal5.html?manual', '__hero', BUST);
@@ -189,7 +290,8 @@ async function failCase(name, route, args, expect) {
   await p.goto(HERO); await sleep(12000);
   const state = () => p.evaluate(() => {
     const c = document.querySelector('canvas');
-    return { canvas: c ? getComputedStyle(c).display : 'none', bg: getComputedStyle(document.body).backgroundImage,
+    const L = document.getElementById('intro-layer');
+    return { canvas: c ? getComputedStyle(c).display : 'none', bg: getComputedStyle(document.body).backgroundImage, intro: L.className,
       next: getComputedStyle(document.getElementById('next')).display, live: !!(window.__hero && window.__hero.stats.hero > 0) };
   });
   const s0 = await state();
@@ -198,7 +300,7 @@ async function failCase(name, route, args, expect) {
   const ok = expect(s0) && s1.next === 'flex';
   check('home ' + name, ok, JSON.stringify({ atRest: s0, scrolled: s1.next }));
 }
-const still = (s) => s.canvas === 'none' && s.bg.includes('plaster.jpg') && s.next === 'none';
+const still = (s) => s.canvas === 'none' && s.bg.includes('plaster.jpg') && s.next === 'none' && s.intro === '';   // the text as HTML
 const live = (s) => s.canvas === 'block' && s.live;
 if (want('fail')) {
 await failCase('missing map: still image, cards reachable', { url: '**/hero-v8/normal.webp', handler: (r) => r.abort() }, [], still);

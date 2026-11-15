@@ -21,9 +21,10 @@ function cleanUrls() {
     name: 'clean-urls',
     configureServer(server) {
       server.middlewares.use(route(PAGES));
-      // the archived pages ask for scroll7's 16-bit maps at their old address; they now live in archive/maps/
+      // the archived pages ask for their PNG maps (scroll7's 16-bit maps, scroll8's height8 and mask) at their old
+      // address; they now live in archive/maps/
       server.middlewares.use((req, res, next) => {
-        const m = /^\/(hero-v7-reveal2\/[\w.-]+\.png)(\?.*)?$/.exec(req.url);
+        const m = /^\/((?:hero-v7-reveal2|hero-v8)\/[\w.-]+\.png)(\?.*)?$/.exec(req.url);
         if (m && !existsSync(join(ROOT, 'public', m[1])) && existsSync(join(ROOT, 'archive/maps', m[1]))) req.url = '/archive/maps/' + m[1];
         next();
       });

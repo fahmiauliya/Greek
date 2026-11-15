@@ -16,6 +16,23 @@ npm run preview      # serves dist/ on http://localhost:5200
 npm test             # headless browser checks of the pages (a few minutes; TEST_ONLY=... to narrow it)
 ```
 
+## Caching (vercel.json)
+
+`/assets/*` (hashed by the build), `/hero-v8/*` and `/hero-v7-reveal2/*` are cached for a year as immutable:
+the image folders are versioned by name, so **never change a file in them in place**; put a new bake in a new
+folder (`hero-v9/`) and point `src/core/hero-core.js` at it. `/intro/*` (font, icons) is not versioned: one hour,
+then revalidated in the background. The HTML keeps Vercel's default (always revalidated).
+
+## Load order
+
+Intro frame 0 comes first: it is the body's fixed background (the poster) and, for Chrome's LCP, also an `<img>`
+copy in `index.html` (`#hero-poster`), inside a wrapper 1 px smaller than the window at the same size and place,
+the same pixels (Chrome takes neither a background nor an image filling the whole window as the LCP). The copy
+goes on the first scroll, for the still image and without the intro; `POSTER_CSS` in `greek-hero.js` places both
+before the script runs. The wall's maps (about 20 MB) are asked for
+once frame 0 is on screen, then the other 47 frames; the reveal starts when all of them are in, as before.
+The cards section shows only once the scroll burn starts.
+
 ## Folders
 
 ```
@@ -119,7 +136,9 @@ bash render_reveal2.sh                                                          
 ```
 
 The bake writes to `tools/out/`; the site's copies are in `public/hero-v7-reveal2/` (plaster, mask, the 48
-frames) and `public/hero-v8/` (the maps: height as 8-bit PNG, normal, shape and fold as lossless WebP).
+frames) and `public/hero-v8/` (the maps: 8-bit height, normal, shape and fold). All maps are lossless WebP; the
+mask and the 8-bit height were PNGs, re-encoded losslessly (identical pixels) and kept in `archive/maps/`
+(the archived scroll7 and reveal4 still read `mask.png` from there through the dev server).
 
 `make_hero_v5_height.py` (run by the v7 step) reads the core arrays in `work/core/` (`*_3840.npy`,
 `*_2560.npy`, about 240 MB, not in the repo). `make_core.py` writes them from `work/core/h_v2.py` and

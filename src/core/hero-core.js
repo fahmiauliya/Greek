@@ -66,12 +66,13 @@ const easeOutCubic = (u) => 1 - Math.pow(1 - u, 3);
 export const U = (v) => ({ value: v });
 
 // the v7 relief's files: scroll7's folder (plaster, mask, relief.json, the 48 reveal frames) and the
-// lighter maps (8-bit height, lossless WebP normal, shape and fold)
+// lighter maps (8-bit height, normal, shape and fold), all lossless WebP except the JPEGs; the mask and height
+// were PNGs (identical pixels, now in archive/maps/)
 const V7 = '/hero-v7-reveal2/', V8 = '/hero-v8/';
 export const V7_MAPS = {
   info: V7 + 'relief.json',
   files: { plaster: V7 + 'plaster.jpg', normal: V8 + 'normal.webp', shape: V8 + 'shape.webp',
-    height: V8 + 'height8.png', fold: V8 + 'fold.webp', mask: V7 + 'mask.png' },
+    height: V8 + 'height8.webp', fold: V8 + 'fold.webp', mask: V7 + 'mask.webp' },
 };
 export const v7Frame = (i) => V7 + 'frames/f' + String(i).padStart(2, '0') + '.jpg';
 export const STILL = V7 + 'plaster.jpg';     // the finished stone (q82 JPEG, the live layer): the still image
@@ -409,6 +410,7 @@ export function createHero(opts) {
   function finishIntro() {                              // hand over to the live stone (or the still image)
     if (!intro || intro.done) return;
     intro.done = true;
+    loadMaps();                                            // (already asked for, unless frame 0 never came)
     const s = showMat.uniforms;
     s.introOn.value = 0; s.zoom.value = 1; introZoom = 1; resize();
     s.introA.value = null; s.introB.value = null;
@@ -455,7 +457,11 @@ export function createHero(opts) {
   function startFrames() {                              // after the first frame is on screen
     if (intro.fetching) return;
     intro.fetching = true;
-    for (let i = 1; i < REV_N; i++) fetchFrame(i);
+    // the wall's maps first, then the frames in playing order: fetched alongside, the frames (fetch, high
+    // priority) would take the line from the maps and a slow link would see the live stone later than before.
+    // A frame that is not needed any more (the reveal was skipped) is not fetched.
+    const frames = () => { for (let i = 1; i < REV_N; i++) if (!intro.done) fetchFrame(i); };
+    loadMaps().then(frames, frames);
   }
 
   // ---------------------------------------------------------------- loop
@@ -498,8 +504,15 @@ export function createHero(opts) {
       resolve(t);
     }, undefined, () => reject(new Error('could not load ' + url))));
   }
+  // With an intro the maps are asked for only once its first frame is on screen (startFrames), so the first
+  // frame does not share the line with 20 MB of maps; the reveal waits for them as before. Without one, now.
   const M = opts.maps;
-  const mapsLoaded = Promise.all([
+  let mapsLoaded = null;
+  function loadMaps() {
+    if (!mapsLoaded) mapsLoaded = fetchMaps();
+    return mapsLoaded;
+  }
+  const fetchMaps = () => Promise.all([
     fetch(M.info).then((r) => { if (!r.ok) throw new Error('could not load ' + M.info); return r.json(); }),
     ...['plaster', 'normal', 'shape', 'height', 'fold', 'mask'].map((k) => load(M.files[k])),
   ]).then(([info, plasterT, normalT, shapeT, heightT, foldT, maskT]) => {
@@ -517,9 +530,10 @@ export function createHero(opts) {
     fail('maps');
     return hero;
   });
+  if (!intro) loadMaps();
 
   const hero = {
-    renderer, canvas, uniforms: showMat.uniforms, heroTex: heroRT.texture, stats, ready: false, loaded: mapsLoaded,
+    renderer, canvas, uniforms: showMat.uniforms, heroTex: heroRT.texture, stats, ready: false, get loaded() { return loadMaps(); },
     get fit() { return fit; },
     render(material) { render(material, null); stats.comp++; },
     readStone(fx, fy) {                 // the cached stone's colour at a point of the window (0..1 from the top left)
