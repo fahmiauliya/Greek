@@ -30,8 +30,8 @@ OUT = os.path.abspath(argv[0] if argv else 'out')
 MODE = argv[1] if len(argv) > 1 else 'final'
 os.makedirs(OUT, exist_ok=True)
 
-W, H = {'final': (3840, 1920), 'preview': (2560, 1280), 'quick': (2048, 1024), 'final_bleed': (4096, 2176), 'preview_bleed': (2730, 1450)}[MODE]
-GW, GH = {'final': (2560, 1280), 'preview': (2560, 1280), 'quick': (2048, 1024), 'final_bleed': (2560, 1360), 'preview_bleed': (2048, 1088)}[MODE]  # mesh cells
+W, H = {'final': (3840, 1920), 'preview': (2560, 1280), 'quick': (2048, 1024), 'final_bleed': (4096, 2176), 'preview_bleed': (2730, 1450), 'room': (2880, 1620)}[MODE]
+GW, GH = {'final': (2560, 1280), 'preview': (2560, 1280), 'quick': (2048, 1024), 'final_bleed': (2560, 1360), 'preview_bleed': (2048, 1088), 'room': (1440, 810)}[MODE]  # mesh cells
 HERE = os.path.dirname(os.path.abspath(__file__)) if '__file__' in globals() else os.getcwd()
 ENGINE = os.environ.get('ENGINE', 'EEVEE').upper()
 env = lambda k, d: float(os.environ.get(k, d))
@@ -55,6 +55,8 @@ def smoothstep(e0, e1, x):
     return t * t * (3 - 2 * t)
 
 def load_hero(name):
+    if MODE == 'room':                # a plain wall: nothing carved, every pixel outside the (absent) outline
+        return np.full((H, W), -1.0 if name == 'edge' else 0.0, F32)
     a = np.load(os.path.join(HERE, 'work', 'hero_%s.npy' % name)).astype(F32)
     if a.shape != (H, W):
         raise SystemExit('work/hero_%s.npy is %s, run: .venv/bin/python -I make_hero_height.py %d %d' % (name, a.shape, W, H))
@@ -235,18 +237,18 @@ def more_cracks():
     keep = CRK; CRK = np.zeros((H, W), F32)
     crng = np.random.default_rng(CRACK_SEED)
     for k in range(N_WALL_CRACKS):
-        side = k % 4
+        side = k % 4 if MODE != 'room' else 2 + k % 2
         if side == 0: x, y, a = crng.uniform(-0.95, 0.95), HY, -90
         elif side == 1: x, y, a = crng.uniform(-0.95, 0.95), -HY, 90
-        elif side == 2: x, y, a = -1.0, crng.uniform(-0.45, 0.45), 0
-        else: x, y, a = 1.0, crng.uniform(-0.45, 0.45), 180
-        if crng.random() < 0.3:                                     # some start in a corner
+        elif side == 2: x, y, a = -1.0, crng.uniform(*((-0.45, 0.45) if MODE != 'room' else (-0.40, 0.25))), 0
+        else: x, y, a = 1.0, crng.uniform(*((-0.45, 0.45) if MODE != 'room' else (-0.40, 0.25))), 180
+        if MODE != 'room' and crng.random() < 0.3:                  # some start in a corner
             x, y = (crng.choice([-1, 1]) * 0.99, crng.choice([-1, 1]) * HY * 0.98)
             a = math.degrees(math.atan2(-y, -x))
         crack(x, y, math.radians(a + crng.uniform(-35, 35)), crng.uniform(0.16, 0.42), CRACK_W, CRACK_D * 0.7, branches=2)
     wall_part = CRK.copy()                                         # the wall's own cracks (stay on the plain wall)
     obj = np.argwhere(EDGE > 0.012)
-    for k in range(N_OBJ_CRACKS):
+    for k in range(N_OBJ_CRACKS if len(obj) else 0):   # (room: no objects to crack)
         j, i = obj[crng.integers(len(obj))]
         x, y = to_frame(i, j)
         crack(x, y, math.radians(crng.uniform(0, 360)), crng.uniform(0.06, 0.16), CRACK_W * 1.2, CRACK_D, branches=1)
@@ -263,7 +265,7 @@ def more_cracks():
         new[j0:j1, i0:i1] = np.minimum(new[j0:j1, i0:i1], -CRACK_D * 1.2 * np.clip(1 - d * d, 0, 1))
     # off the faces and off the carved words, so everything stays readable
     protect = np.zeros((H, W), F32)
-    for (fx, fy, fr) in FACES_:
+    for (fx, fy, fr) in (FACES_ if MODE != 'room' else []):   # (room: no faces to keep clear)
         protect = np.maximum(protect, 1 - smoothstep(fr * 0.8, fr * 1.2, np.hypot(X - fx, Y - fy)))
     words = load_hero('words')
     protect = np.maximum(protect, np.clip(blur(words, 6 * W / 3840) * 4, 0, 1))
@@ -378,10 +380,16 @@ mask = outline * smoothstep(0.15, 0.4, keep)
 WHITE = env('WHITE', 1.0)
 ALB = env('ALBEDO', 0.84)
 tone = STONE['tone'] / float(np.median(STONE['tone']))
+if MODE == 'room':                    # the grain at the dark level, per band: fine speckle, mid grain, broad mottle
+    _d = tone - 1; _m = blur(_d, 4); _b = blur(_d, 24)
+    tone = np.clip(1 + env('ROOM_GRAIN', 1.0) * (env('ROOM_FINE', 1.0) * (_d - _m) + env('ROOM_MID', 1.0) * (_m - _b)
+                                               + env('ROOM_BROAD', 1.0) * _b), 0.2, None)
 rim = 1 - smoothstep(0.0, 5 * px, np.abs(EDGE))                     # a few px either side of the outline
 tone = tone + rim * np.clip(1.0 - tone, 0, None) * env('RIM_CLEAN', 0.85)   # dirt there is mostly washed off
 if 'CRACK_LINE' in globals(): tone = tone * (1 - env('CRACK_DIRT', 0.0) * CRACK_LINE)   # v4: a little dirt settles in the cracks
 ALBEDO_RGB = stone.colour(tone, STONE['warm'], ALB, WHITE)
+if MODE == 'room':                    # the soft top light: a smooth falloff from the top of the wall to the bottom
+    ALBEDO_RGB = ALBEDO_RGB * (1 + env('ROOM_FALLOFF', 0.0) * (1 - 2 * smoothstep(-HY, HY, -Y)))[..., None]
 del STONE, tone
 
 def write_png(path, arr, bits=8):

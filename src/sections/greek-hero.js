@@ -29,7 +29,13 @@ export const POSTER_CSS = `html, body { margin: 0; background: #ecebe9 url(${POS
 
 // Sound hooks (src/core/sound.js, optional; neither changes a pixel): `onIntroStart(t0)` gets the reveal's start,
 // `onTextReveal()` fires as the text starts to bloom in.
-export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = null, onIntroStart = null, onTextReveal = null }) {
+// `cornerSparkles: false` drops burn7's lingering sparkle clusters in the window's corners (p 0.86-0.995), so the burn
+// ends clean once its edge has passed the corners. `holeLight` is how strongly the open hole lights the carvings
+// around it (0.6 as before; 0 when the hole opens onto a dark room, so the wall outside the hole stays as it is).
+// `wallEdge`: 'cut' (as before) cuts the shrinking wall at its own edge, so the section shows around it;
+// 'stone' never cuts it: the zoomed-out stone is drawn from the bake's rendered margin (128 px a side, so
+// wallEnd can go down to 3840 / 4096 = 0.9375), the window stays full of wall and only the hole opens.
+export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = null, onIntroStart = null, onTextReveal = null, cornerSparkles = true, holeLight = 0.6, wallEdge = 'cut' }) {
   // ---------------------------------------------------------------- page styles
   const style = document.createElement('style');
   style.textContent = `
@@ -72,7 +78,7 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
   }
   const burn = { p: 0, target: 0 };
   const WALL_END = wallEnd;              // the wall's scale at p = 1
-  const WALL_FEATHER = feather;          // px, soft edge where the shrunk wall meets the section (a hard line without it)
+  const WALL_FEATHER = wallEdge === 'stone' ? 0 : feather;   // px, soft edge where the shrunk wall meets the section (a hard line without it); none when it is never cut
   const ease = (x) => x * x * (3 - 2 * x);                                         // smoothstep, as the burn
   const wallScale = (p) => 1 - (1 - WALL_END) * ease(Math.min(Math.max(p, 0), 1));
   let compMat = null, lastCompP = -1, hero = null;
@@ -132,14 +138,15 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
         const p = Math.min(Math.max(burn.p, 0), 1), cu = compMat.uniforms;
         cu.burnP.value = p;
         cu.burnTime.value = TEST && window.__burnTimeOverride !== undefined ? window.__burnTimeOverride : hero.clock();   // (test hook: freeze the shimmer)
-        cu.reliefK.value = TEST && window.__reliefK !== undefined ? window.__reliefK : 0.6;
+        cu.reliefK.value = TEST && window.__reliefK !== undefined ? window.__reliefK : holeLight;
         cu.normalMap.value = hero.uniforms.normalMap.value;                        // the hole lights the relief
         hero.uniforms.hoverOn.value = 1 - Math.min(Math.max(p / 0.02, 0), 1);     // the hover only before the burn
         if (!introRunning) {                                                       // the wall shrinks with the burn
           const k = wallScale(p);
-          hero.uniforms.zoom.value = k; cu.zoom.value = k; cu.wallScale.value = k;
+          hero.uniforms.zoom.value = k; cu.zoom.value = k; cu.wallScale.value = k; cu.edgeScale.value = wallEdge === 'stone' ? 1 : k;
         }
         section.show(p > 0);        // only once the burn opens: before it (the intro's empty canvas included) the poster shows, not the cards
+        if (section.progress) section.progress(p);   // optional: the section can follow the burn (e.g. its nav drops in at p = 1)
         hero.canvas.style.pointerEvents = p > 0.5 ? 'none' : 'auto';
         hero.canvas.style.visibility = p >= 0.999 ? 'hidden' : 'visible';
         if (intro) {
@@ -178,11 +185,11 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
       uniforms: {
         heroTex: U(hero.heroTex), normalMap: U(null),
         view: U(new THREE.Vector2(1, 1)), fit: U(new THREE.Vector4(0, 0, 1, 1)), core: U(new THREE.Vector4(...CORE)), zoom: U(1),
-        burnP: U(0), burnTime: U(0), reliefK: U(0.6), wallScale: U(1), feather: U(WALL_FEATHER),
+        burnP: U(0), burnTime: U(0), reliefK: U(0.6), wallScale: U(1), edgeScale: U(1), feather: U(WALL_FEATHER),
         textTex: U(null), textBox: U(new THREE.Vector4(0, 0, 1, 1)), textOn: U(0),
         textInk: U(null), textReveal: U(-1), textFront: U(new THREE.Vector4(0, 0, 1, 1)),
       },
-      fragmentShader: COMP_FRAG.replace('// @burn7\n', BURN7_NOISE + BURN7),
+      fragmentShader: COMP_FRAG.replace('// @burn7\n', BURN7_NOISE + (cornerSparkles ? BURN7 : noCornerSparkles(BURN7))),
     });
     { const f = hero.fit; compMat.uniforms.view.value.set(f.vw, f.vh); compMat.uniforms.fit.value.set(f.x, f.y, f.w, f.h); }
     if (!hero.introRunning()) { dropPosterCopy(); document.body.style.backgroundImage = 'none'; }
@@ -194,6 +201,11 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
       placeText(hero.fit);
     }
     if (TEST) { hero.burn = burn; hero.introText = intro; window.__hero = hero; }
+  }
+  function noCornerSparkles(src) {
+    const LINGER = 'float linger = bss(.86,.91,p)*(1.-bss(.95,.995,p));';
+    if (src.split(LINGER).length !== 2) throw new Error('burn7: the corner linger line has changed');
+    return src.replace(LINGER, 'float linger = 0.;');
   }
   function placeText(fit) {
     intro.layout(fit.vw, fit.vh, hero.renderer.getPixelRatio());

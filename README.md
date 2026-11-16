@@ -54,6 +54,8 @@ tools/                the Python and Blender pipeline that makes the maps and th
 |---|---|---|
 | `/` | `index.html` | the home page: the Greek hero (scroll 9) with the intro text, burning open onto the cards |
 | `/hero-v7-scroll9` | `pages/hero-v7-scroll9.html` | the same hero under its version name |
+| `/hero-v7-scroll10` | `pages/hero-v7-scroll10.html` | the hero burning open onto 6 + 6 project cards with a light stone plaque nav (`src/sections/projects.js`, `project-nav.js`) |
+| `/hero-v7-scroll11` | `pages/hero-v7-scroll11.html` | the hero burning open into a dark stone room (`public/hero-v8/room-stone.jpg`) with one set of 6 cards that two tabs swap in place; the v3 plaque nav (Figma), revealed as a stain on the wall (`src/sections/project-swap.js`, `game-nav.js`) |
 | `/archive/` | `archive/index.html` | the old versions (dev server only) |
 
 Query flags: `?nointro` skips the reveal, `?manual` steps the clock (for tests). The test hooks

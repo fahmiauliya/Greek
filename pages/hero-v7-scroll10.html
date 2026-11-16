@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>Greek hero v7 scroll 10</title>
+    <meta name="description" content="Fahmi Auliya, product designer in Bali, Indonesia. Turning complex product problems into simpler flows and interfaces." />
+    <link rel="preload" href="/intro/fonts/Geist-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <!-- the poster: intro frame 0, as the body's background and as an <img> copy for the LCP (POSTER_CSS in
+         src/sections/greek-hero.js), placed before the script runs -->
+    <style>
+      html, body { margin: 0; background: #ecebe9 url(/hero-v7-reveal2/frames/f00.jpg) no-repeat fixed 50% 50% /
+        calc(max(200vh, 100vw) * 0.94 * 4096 / 3840) calc(max(100vh, 50vw) * 0.94 * 2176 / 1920); }
+      #hero-poster { position: absolute; inset: 1px; overflow: hidden; z-index: 0; pointer-events: none; }
+      #hero-poster img { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+        width: calc(max(200vh, 100vw) * 0.94 * 4096 / 3840); height: calc(max(100vh, 50vw) * 0.94 * 2176 / 1920); max-width: none; }
+    </style>
+  </head>
+  <body>
+    <div id="hero-poster" aria-hidden="true"><img src="/hero-v7-reveal2/frames/f00.jpg" alt="" fetchpriority="high" /></div>
+    <script type="module" src="/src/pages/scroll10.js"></script>
+  </body>
+</html>

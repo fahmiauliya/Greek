@@ -2,7 +2,7 @@
     uniform vec2 view;
     uniform vec4 fit, core;
     uniform float zoom, burnP, burnTime, reliefK;
-    uniform float wallScale, feather;   // scroll9: the wall (stone + burn edge) shrinks around the hole's centre
+    uniform float wallScale, feather, edgeScale;   // scroll9: the wall (stone + burn edge) shrinks around the hole's centre
     uniform sampler2D textTex;          // the intro text (src/sections/intro-text.js), premultiplied, device px
     uniform vec4 textBox;               // where it sits on the unscaled wall: x, y (CSS px from the top left), w, h
     uniform float textOn;
@@ -66,7 +66,8 @@
         bo.rgb += vec3(1.) * reliefK * holeLight.z * (dot(n, Lb) - Lb.z);   // neutral: the hole lights the relief only
       }
       vec4 o = vec4(clamp(bo.rgb, 0.0, 1.0), bo.a);
-      vec2 e = 0.5 * view * wallScale - abs(frag - 0.5 * view);   // px inside the shrunk wall's edge
+      vec2 e = 0.5 * view * edgeScale - abs(frag - 0.5 * view);   // px inside the cut edge (edgeScale = wallScale: the shrunk
+                                                                 // wall's own edge; 1: no cut, the zoomed stone fills the window)
       float k = clamp(min(e.x, e.y) / max(feather, 1e-3), 0.0, 1.0);
       gl_FragColor = o * k;                                       // premultiplied: outside the wall the section shows
     }

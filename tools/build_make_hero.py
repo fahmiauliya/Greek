@@ -277,6 +277,45 @@ rep("me = bpy.data.meshes.new('cave')", "me = bpy.data.meshes.new('hero')")
 rep("ob = bpy.data.objects.new('Cave', me)", "ob = bpy.data.objects.new('Hero', me)")
 rep("OUT = os.path.abspath(argv[0] if argv else 'cave')", "OUT = os.path.abspath(argv[0] if argv else 'out')")
 
+# ---- room mode (scroll 11's dark room): the same stone recipe on a plain wall, nothing carved, 2880 x 1620 (16:9).
+#      public/hero-v8/room-stone.jpg was made with (v7_env.sh sourced, then saved as JPEG q82):
+#        WHITE=0.7 ALBEDO=0.0093 ROOM_FALLOFF=0.10 ROOM_GRAIN=8.5 ROOM_FINE=1.5 ROOM_MID=0.65 ROOM_BROAD=2.9 \
+#        CRACK_DIRT=0.5 N_WALL_CRACKS=4 blender -b -P make_hero.py -- OUT room
+#      ROOM_FALLOFF: the soft top light, the top that much brighter and the bottom that much darker (0 = even).
+rep("'final_bleed': (4096, 2176), 'preview_bleed': (2730, 1450)}[MODE]\nGW, GH",
+    "'final_bleed': (4096, 2176), 'preview_bleed': (2730, 1450), 'room': (2880, 1620)}[MODE]\nGW, GH")
+rep("'final_bleed': (2560, 1360), 'preview_bleed': (2048, 1088)}[MODE]",
+    "'final_bleed': (2560, 1360), 'preview_bleed': (2048, 1088), 'room': (1440, 810)}[MODE]")
+rep("def load_hero(name):\n",
+    "def load_hero(name):\n"
+    "    if MODE == 'room':                # a plain wall: nothing carved, every pixel outside the (absent) outline\n"
+    "        return np.full((H, W), -1.0 if name == 'edge' else 0.0, F32)\n")
+rep("ALBEDO_RGB = stone.colour(tone, STONE['warm'], ALB, WHITE)\n",
+    "ALBEDO_RGB = stone.colour(tone, STONE['warm'], ALB, WHITE)\n"
+    "if MODE == 'room':                    # the soft top light: a smooth falloff from the top of the wall to the bottom\n"
+    "    ALBEDO_RGB = ALBEDO_RGB * (1 + env('ROOM_FALLOFF', 0.0) * (1 - 2 * smoothstep(-HY, HY, -Y)))[..., None]\n")
+
+rep("    for k in range(N_OBJ_CRACKS):\n", "    for k in range(N_OBJ_CRACKS if len(obj) else 0):   # (room: no objects to crack)\n")
+rep("    for (fx, fy, fr) in FACES_:\n", "    for (fx, fy, fr) in (FACES_ if MODE != 'room' else []):   # (room: no faces to keep clear)\n")
+
+#      ROOM_GRAIN: on the dark wall the stone's tone variation (a few % of the white wall) would vanish; this scales
+#      its deviation from the median so the grain reads at the dark level (1 = as on the white wall).
+rep("tone = STONE['tone'] / float(np.median(STONE['tone']))\n",
+    "tone = STONE['tone'] / float(np.median(STONE['tone']))\n"
+    "if MODE == 'room':                    # the grain at the dark level, per band: fine speckle, mid grain, broad mottle\n"
+    "    _d = tone - 1; _m = blur(_d, 4); _b = blur(_d, 24)\n"
+    "    tone = np.clip(1 + env('ROOM_GRAIN', 1.0) * (env('ROOM_FINE', 1.0) * (_d - _m) + env('ROOM_MID', 1.0) * (_m - _b)\n"
+    "                                               + env('ROOM_BROAD', 1.0) * _b), 0.2, None)\n")
+
+#      room cracks: only from the left and right edges, starting low enough to stay clear of the nav band, and short
+#      enough to stay out of the centre third where the cards sit (with N_WALL_CRACKS=4)
+rep("        side = k % 4\n", "        side = k % 4 if MODE != 'room' else 2 + k % 2\n")
+rep("        elif side == 2: x, y, a = -1.0, crng.uniform(-0.45, 0.45), 0\n        else: x, y, a = 1.0, crng.uniform(-0.45, 0.45), 180\n",
+    "        elif side == 2: x, y, a = -1.0, crng.uniform(*((-0.45, 0.45) if MODE != 'room' else (-0.40, 0.25))), 0\n"
+    "        else: x, y, a = 1.0, crng.uniform(*((-0.45, 0.45) if MODE != 'room' else (-0.40, 0.25))), 180\n")
+rep("        if crng.random() < 0.3:                                     # some start in a corner\n",
+    "        if MODE != 'room' and crng.random() < 0.3:                  # some start in a corner\n")
+
 # B2's NEAR rule, stone settings and light are kept as they are
 for must in ("NEAR = smoothstep(-0.006, -0.001, EDGE)", "env('STONE_FINISH', 0.8)", "env('WALL_FINISH', 0.87)",
              "env('STONE_GRIME', 0.45)", "env('WHITE', 1.0)", "env('ALBEDO', 0.84)", "env('KEY', 1.32)",
