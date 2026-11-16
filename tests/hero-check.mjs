@@ -7,9 +7,11 @@
 //   - the home page's intro text: drawn 1:1 on the wall at rest, its HTML in the same place (ghost), links,
 //     Copy Email, inert once burned, no drawing at rest
 //   - the home page survives a missing map, a missing or hanging intro frame and no WebGL (the text shown as HTML)
+//   - the appear sound: scheduled with the intro when audio may start (11 objects, then the text's shimmer, then
+//     the context closed), silent and harmless when the browser blocks it, none with ?nointro
 // Uses the installed Google Chrome (CHROME=/path/to/chrome to change it) with SwiftShader, and playwright-core.
 // TEST_SIZE=2560x1306 npm test checks at another window size (default 1280x720). Takes a few minutes.
-// TEST_ONLY=shaders,urls,intro,scroll,text,reveal,b2,fail runs only those groups.
+// TEST_ONLY=shaders,urls,intro,scroll,text,reveal,b2,sound,fail runs only those groups.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createServer } from 'vite';
@@ -94,11 +96,11 @@ async function openManual(url, hook, noText = true) {
 // a stepped visit: rest with the cursor away, then the cursor resting on a carving for 2 s
 async function hoverStates(url, hook, at) {
   const p = await openManual(url, hook), out = {};
-  await tick(p, hook, 0.016, 10); out.rest = await p.screenshot();
+  await tick(p, hook, 0.016, 10); out.rest = await p.screenshot({ timeout: 120000 });   // (a timeout: a stalled GPU never hangs the run)
   const [x, y] = [at[0] * W, at[1] * H];
   await p.mouse.move(x - 0.035 * W, y);
   for (let i = 1; i <= 10; i++) { await p.mouse.move(x - 0.035 * W + i * 0.0035 * W, y); await tick(p, hook, 0.016, 2); }
-  await tick(p, hook, 0.016, 125); out.hover = await p.screenshot();
+  await tick(p, hook, 0.016, 125); out.hover = await p.screenshot({ timeout: 120000 });
   out.page = p;
   return out;
 }
@@ -279,6 +281,48 @@ if (want('b2')) {
   const s2 = await B.page.evaluate(() => window.__greek.stats.draws);
   check('B2 rest mode stops drawing once the hover has settled', s2 === s1, `draws ${s1 - s0} while fading, ${s2 - s1} after`);
   await A.page.close(); await B.page.close();
+}
+// ---------------------------------------------------------------- 3c. the appear sound (real clock)
+// Headless Chrome lets an AudioContext run without a click; "blocked" is a context that never leaves 'suspended',
+// as desktop Chrome makes one before the visitor's first click.
+if (want('sound')) {
+  const visit = async (blocked, query = '') => {
+    const c = await browser.newContext({ viewport: { width: W, height: H } });
+    await c.addInitScript((blocked) => {
+      window.__acCount = 0;
+      const AC = window.AudioContext;
+      window.AudioContext = blocked
+        ? class extends AC { constructor(...a) { super(...a); window.__acCount++; this.suspend(); } get state() { return 'suspended'; } }
+        : class extends AC { constructor(...a) { super(...a); window.__acCount++; } };
+    }, blocked);
+    const p = await c.newPage(), errs = [];
+    p.on('pageerror', (e) => errs.push(String(e)));
+    await p.goto(HERO + query);
+    await p.waitForFunction(() => window.__sound && window.__hero, null, { polling: 100 });
+    return { c, p, errs, st: () => p.evaluate(() => ({ ...window.__sound.state(), ac: window.__acCount })) };
+  };
+  let v = await visit(false);
+  const before = await v.st();
+  await v.p.waitForFunction(() => window.__hero.intro() && window.__hero.intro().t0 !== null, null, { polling: 50, timeout: 120000 });
+  await sleep(500); const started = await v.st();
+  await v.p.waitForFunction(() => !window.__hero.introRunning(), null, { polling: 200, timeout: 60000 }); await sleep(800);
+  const text = await v.st(); await sleep(4000); const end = await v.st();
+  check('appear sound: no AudioContext before the reveal starts', before.ac === 0 && before.state === 'idle', JSON.stringify(before));
+  check('appear sound: allowed, the 11 objects are scheduled at the reveal', started.state === 'playing' && started.voices === 11 && started.ac === 1, JSON.stringify(started));
+  check('appear sound: the shimmer as the text blooms in', text.shimmer === 1, JSON.stringify(text));
+  check('appear sound: the context is closed afterwards (nothing at rest)', end.state === 'done' && end.ctx === 'none' && !v.errs.length, JSON.stringify(end) + ' ' + v.errs.join(' | '));
+  await v.c.close();
+  v = await visit(true);
+  await v.p.waitForFunction(() => !window.__hero.introRunning(), null, { polling: 200, timeout: 120000 }); await sleep(2500);
+  const blocked = await v.st();
+  const after = await v.p.evaluate(() => ({ live: window.__hero.ready, text: getComputedStyle(document.getElementById('intro-layer')).visibility }));
+  check('appear sound: blocked, the intro plays silently (no voices, closed, no errors)', blocked.state === 'blocked' && blocked.voices === 0 && blocked.ctx === 'none' && !v.errs.length && after.live,
+    JSON.stringify(blocked) + ' ' + v.errs.join(' | '));
+  await v.c.close();
+  v = await visit(false, '?nointro'); await sleep(4000);
+  const none = await v.st();
+  check('appear sound: none with ?nointro (no AudioContext)', none.ac === 0 && none.state === 'idle', JSON.stringify(none));
+  await v.c.close();
 }
 await browser.close();
 

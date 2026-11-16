@@ -103,6 +103,7 @@ export function computeFit() {
 //     firstStone()               the first live stone frame is in the cache
 //     resize(fit, introZoom)     after a resize
 //     fail(reason)               the live stone cannot run: 'webgl' | 'maps' | 'context'
+//   onIntroStart(t0)   the reveal's start time is set (s, performance.now() / 1000): object k rises at t0 + its start
 // Returns null when WebGL is missing (page.fail('webgl') was called).
 export function createHero(opts) {
   const page = opts.page || {};
@@ -440,7 +441,7 @@ export function createHero(opts) {
         }
         intro.warm = true;
       }
-      if (intro.t0 === null) intro.t0 = now + HOLD;
+      if (intro.t0 === null) { intro.t0 = now + HOLD; if (opts.onIntroStart) opts.onIntroStart(intro.t0); }
       t = Math.max(0, now - intro.t0);
       if (t >= T_END) { finishIntro(); return; }       // the last frame is v7's own plaster: hand over
     }

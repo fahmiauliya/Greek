@@ -27,7 +27,9 @@ export const POSTER_CSS = `html, body { margin: 0; background: #ecebe9 url(${POS
 #hero-poster { position: absolute; inset: 1px; overflow: hidden; z-index: 0; pointer-events: none; }
 #hero-poster img { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: calc(${PW}); height: calc(${PH}); max-width: none; }`;
 
-export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = null }) {
+// Sound hooks (src/core/sound.js, optional; neither changes a pixel): `onIntroStart(t0)` gets the reveal's start,
+// `onTextReveal()` fires as the text starts to bloom in.
+export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = null, onIntroStart = null, onTextReveal = null }) {
   // ---------------------------------------------------------------- page styles
   const style = document.createElement('style');
   style.textContent = `
@@ -116,6 +118,7 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
   hero = createHero({
     maps: V7_MAPS,
     frames: v7Frame,
+    onIntroStart,
     wallScale: () => wallScale(burn.p),
     page: {
       update(dt, introRunning) {
@@ -143,7 +146,7 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
           const on = intro.ready && !introRunning;
           if (on && !text.done) {                                                  // revealed right after the intro
             if (!text.reveal || REDUCED_MOTION) text.done = true;
-            else { if (text.t0 === null) text.t0 = hero.clock(); if (hero.clock() - text.t0 >= TEXT_REVEAL_END) text.done = true; }
+            else { if (text.t0 === null) { text.t0 = hero.clock(); if (onTextReveal) onTextReveal(); } if (hero.clock() - text.t0 >= TEXT_REVEAL_END) text.done = true; }
           }
           let rv = !on || text.done ? -1 : hero.clock() - text.t0;
           if (TEST && window.__textReveal !== undefined) rv = window.__textReveal;   // (test hook: a moment of the reveal)

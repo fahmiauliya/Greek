@@ -98,6 +98,21 @@ Fill in the email, LinkedIn and X addresses in `INTRO_CONTACT` at the top of the
 nothing. The icons are Figma's exports (`tools/ref/intro-icons/`) with their effects mirrored to the wall's
 top-left light by `node tools/mirror_intro_icons.mjs` (writes `public/intro/icons/`).
 
+## The appear sound (`src/core/sound.js`)
+
+A quiet sound with the intro, made in code with Web Audio (no audio files, nothing fetched, no UI). Each of the
+11 figures gets a low stone rise at its own reveal time (`t0` + 0 … 1.553 s, the starts of
+`tools/make_reveal_times2.py`, seed 4): grainy noise through a low-pass that opens as it swells (0.32–0.42 s)
+and closes as it settles, then a 35 ms settle tick (band-passed noise, 2.6–4 kHz); pitch, filter, level and
+stereo place differ a little per figure. As the text blooms in, a short shimmer of air (two narrow band-passes,
+5.6 and 7.9 kHz, gliding up 18%). One master gain (0.55) into a gentle limiter.
+
+Browsers let audio start only after a click, so the context is tried once at the reveal's start: if it does not
+run within 0.25 s it is closed and the intro plays silently (no `resume()`, so a later click never starts it
+late). It is closed again once the shimmer is over, or when the tab is hidden. None with `?nointro`, `?manual` or
+reduced motion. The hero reports two moments (`onIntroStart(t0)`, `onTextReveal()`) and draws nothing for it:
+every frame is pixel-identical to the page without sound.
+
 ## Archive (`archive/`)
 
 Kept for comparison, served by `npm run dev` at `localhost:5200/archive/`, never built or deployed:
