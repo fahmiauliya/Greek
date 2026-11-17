@@ -6,16 +6,19 @@
 //   - scroll8 and B2 rest mode stop drawing once the hover has settled
 //   - the home page's intro text: drawn 1:1 on the wall at rest, its HTML in the same place (ghost), links,
 //     Copy Email, inert once burned, no drawing at rest
+//   - the cursor current on the intro text (seen through water): a sweep bends and blurs it, it is off again within 2.5 s with the screen back
+//     to the rest pixels exactly, and it never starts under reduced motion or without a hovering mouse
 //   - the home page survives a missing map, a missing or hanging intro frame and no WebGL (the text shown as HTML)
 //   - the appear sound: scheduled with the intro when audio may start (11 objects, then the text's shimmer, then
 //     the context closed), silent and harmless when the browser blocks it, none with ?nointro
 // Uses the installed Google Chrome (CHROME=/path/to/chrome to change it) with SwiftShader, and playwright-core.
 // TEST_SIZE=2560x1306 npm test checks at another window size (default 1280x720). Takes a few minutes.
-// TEST_ONLY=shaders,urls,intro,scroll,text,reveal,b2,sound,fail runs only those groups.
+// TEST_ONLY=shaders,urls,intro,scroll,text,current,reveal,b2,sound,fail runs only those groups.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createServer } from 'vite';
 import { chromium } from 'playwright-core';
+import { LINE } from '../src/sections/intro-text.js';   // the intro text's line pitch (CSS px)
 
 const ROOT = resolve(import.meta.dirname, '..');
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
@@ -193,11 +196,11 @@ if (want('text')) {
   // the reveal after the intro (test hook: a moment of it): nothing at its start, part of it mid-way, all of it
   // as drawn at its end; never a fade of the whole block (mid-way some text is already exactly as drawn)
   const rv = async (t) => { await p.evaluate((t) => { window.__textReveal = t; }, t); await tick(p, '__hero', 0.016, 1); return p.screenshot(); };
-  const r0 = await rv(0), rMid = await rv(0.45), rEnd = await rv(1.4);
+  const r0 = await rv(0), rMid = await rv(0.8), rEnd = await rv(1.64);
   await p.evaluate(() => { delete window.__textReveal; }); await tick(p, '__hero', 0.016, 1);
   const centre = { x: Math.round(W / 2 - 30), y: Math.round(H / 2 - 15), width: 60, height: 30 };
   const [mc, wc] = [await p.screenshot({ clip: centre }), await p.screenshot({ clip: centre })];
-  await p.evaluate(() => { window.__textReveal = 0.45; }); await tick(p, '__hero', 0.016, 1);
+  await p.evaluate(() => { window.__textReveal = 0.8; }); await tick(p, '__hero', 0.016, 1);
   const midCentre = await p.screenshot({ clip: centre });
   await p.evaluate(() => { delete window.__textReveal; }); await tick(p, '__hero', 0.016, 1);
   void wc;
@@ -261,6 +264,50 @@ if (want('text')) {
   const f00 = at('f00.jpg'), maps = ['normal.webp', 'shape.webp', 'plaster.jpg'].map(at), f01 = at('f01.jpg');
   check('a real load: maps and frames are asked for after intro frame 0', f00 >= 0 && maps.every((t) => t > f00) && f01 > f00 && Math.min(...maps) <= f01 + 50,
     JSON.stringify({ f00, maps, f01 }));
+}
+// ---------------------------------------------------------------- 3c. the cursor current on the intro text
+if (want('current')) {
+  // a fast sweep (about 200 lines/s) right to left through the second paragraph, one mouse move per 1/60 s frame
+  const sweep = async (p) => {
+    const box = await p.evaluate(() => ({ ...window.__hero.introText.box }));
+    const y = box.y + box.h * 0.47, x0 = box.x + box.w + 40, x1 = box.x - 40, n = Math.ceil(((x0 - x1) / (200 * LINE)) * 60);
+    await p.mouse.move(x0, y); await tick(p, '__hero', 1 / 60, 1);
+    for (let f = 1; f <= n; f++) { await p.mouse.move(x0 + ((x1 - x0) * f) / n, y, { steps: 2 }); await tick(p, '__hero', 1 / 60, 1); }
+  };
+  const cur = (p) => p.evaluate(() => { const c = window.__hero.textCurrent; return { on: c.uniforms.curOn.value, alive: c.alive, steps: c.stats.steps }; });
+  const p = await openManual(HERO + '?manual', '__hero', false);
+  await p.waitForFunction(() => window.__hero.introText.ready, null, { polling: 200, timeout: 60000 });
+  await p.mouse.move(W - 2, H - 2); await tick(p, '__hero', 0.05, 100);   // the stone's own hover settled
+  // the current's field: the only place it draws (the torch around the resting cursor, in a corner, is the stone's)
+  const fb = await p.evaluate(() => { const v = window.__hero.textCurrent.uniforms.curBox.value; return { x: v.x, y: v.y, w: v.z, h: v.w }; });
+  const clip = { x: Math.max(0, Math.floor(fb.x)), y: Math.max(0, Math.floor(fb.y)), width: Math.ceil(fb.w), height: Math.ceil(fb.h) };
+  const rest = await p.screenshot({ clip });
+  await sweep(p);
+  const during = await p.screenshot({ clip }), c0 = await cur(p);
+  check('current: a fast sweep bends and blurs the text', c0.on === 1 && (await diff(rest, during)).max > 60, JSON.stringify(c0));
+  let t = 0;
+  while ((await cur(p)).on && t < 4) { await tick(p, '__hero', 1 / 60, 1); t += 1 / 60; }
+  check('current: the water calms and the text is straight again within 2.5 s', t <= 2.5 && !(await cur(p)).alive, t.toFixed(3) + ' s');
+  await p.mouse.move(W - 2, H - 2); await tick(p, '__hero', 0.05, 400);   // the stone's own torch and metal fade too
+  same('current: back at rest = the rest pixels exactly (the text and the field around it)', await diff(rest, await p.screenshot({ clip })));
+  // no splats once the burn has started; the current only dies out
+  await p.evaluate(() => { window.__burnTarget = 0.3; }); await tick(p, '__hero', 0.05, 20);
+  const s0 = (await cur(p)).steps; await sweep(p); const s1 = (await cur(p)).steps;
+  await p.evaluate(() => { window.__burnTarget = 0; }); await tick(p, '__hero', 0.05, 40);
+  check('current: none while the page is scrolled', s1 === s0, `${s1 - s0} steps`);
+  await p.close();
+  // reduced motion, and a phone (no hover): never on
+  for (const [name, opts] of [['reduced motion', { reducedMotion: 'reduce' }], ['no hover (touch)', { hasTouch: true, isMobile: true }]]) {
+    const c = await browser.newContext({ viewport: { width: W, height: H }, ...opts });
+    const q = await c.newPage();
+    await q.goto(HERO + '?manual');
+    await q.waitForFunction(() => window.__hero && window.__hero.ready && window.__hero.introText.ready, null, { polling: 200, timeout: 120000 });
+    const env = await q.evaluate(() => ({ rm: matchMedia('(prefers-reduced-motion: reduce)').matches, noHover: matchMedia('(hover: none)').matches }));
+    await tick(q, '__hero', 1 / 60, 5); await sweep(q);
+    const r = await cur(q);
+    check('current: off with ' + name, r.on === 0 && !r.alive && r.steps === 0 && (name === 'reduced motion' ? env.rm : env.noHover), JSON.stringify({ ...r, ...env }));
+    await c.close();
+  }
 }
 if (want('reveal')) {
   const A = await hoverStates(HERO + 'archive/hero-v7-reveal4.html?manual', '__hero', BUST);

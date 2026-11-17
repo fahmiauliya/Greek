@@ -31,7 +31,7 @@ MODE = argv[1] if len(argv) > 1 else 'final'
 os.makedirs(OUT, exist_ok=True)
 
 W, H = {'final': (3840, 1920), 'preview': (2560, 1280), 'quick': (2048, 1024), 'final_bleed': (4096, 2176), 'preview_bleed': (2730, 1450), 'room': (2880, 1620), 'column': (int(os.environ.get('COL_FRAME_W', 4608)), int(os.environ.get('COL_H', 2400)))}[MODE]
-GW, GH = {'final': (2560, 1280), 'preview': (2560, 1280), 'quick': (2048, 1024), 'final_bleed': (2560, 1360), 'preview_bleed': (2048, 1088), 'room': (1440, 810), 'column': (2304, 1200)}[MODE]  # mesh cells
+GW, GH = {'final': (2560, 1280), 'preview': (2560, 1280), 'quick': (2048, 1024), 'final_bleed': (2560, 1360), 'preview_bleed': (2048, 1088), 'room': (1440, 810), 'column': (int(os.environ.get('COL_GRID_W', 2304)), int(os.environ.get('COL_GRID_H', 1200)))}[MODE]  # mesh cells
 HERE = os.path.dirname(os.path.abspath(__file__)) if '__file__' in globals() else os.getcwd()
 ENGINE = os.environ.get('ENGINE', 'EEVEE').upper()
 env = lambda k, d: float(os.environ.get(k, d))
@@ -343,7 +343,7 @@ SHAPE = (HP + WALL + PIT + CRK).astype(F32)                          # the carve
 stone.LOOK['grime'] = env('STONE_GRIME', 0.45)                       # light dirt in the hollows, so the pot reads smooth
 stone.LOOK['tool'] = env('STONE_TOOL', 0.0)                          # no chisel lines on the honed wall
 FINISH = NEAR * env('STONE_FINISH', 0.8) + (1 - NEAR) * ((1 - (1 - env('WALL_FINISH', 0.87)) * RISE) if MAPPED else env('WALL_FINISH', 0.87))   # honed pot, faint honed wall
-METAL_GRAIN = 0.25                                                   # share of B's weathered surface the metal shows (as in B)
+METAL_GRAIN = env('METAL_GRAIN', 0.25)                                                   # share of B's weathered surface the metal shows (as in B)
 STONE = stone.Stone(W, H, px).make(SHAPE, breaks=CHIPMASK, inside=np.clip(EDGE / (8 * px), 0, 1), finish=FINISH)   # the stone's own surface and colour
 del FINISH, NEAR
 calm = 1 - 0.85 * (1 - smoothstep(0.0, EB * px, np.abs(EDGE))) * SIDEM   # v5: edge band calmed on the side figures only (core as v2)
@@ -388,24 +388,32 @@ tone = STONE['tone'] / float(np.median(STONE['tone']))
 if MODE in ('room', 'column'):        # the grain at the dark level, per band: fine speckle, mid grain, broad mottle
     _r = W / 2880 if MODE == 'column' else 1                         # (column: the same bands on screen as the room)
     _d = tone - 1; _m = blur(_d, 4 * _r); _b = blur(_d, 24 * _r)
-    if MODE == 'column':              # the room's strong gain is for the plain wall; on the column (and 16 px round it)
+    if MODE == 'column' and env('COL_OBJ_BAND', 1) > 0:   # the room's strong gain is for the plain wall; on the column (and 16 px round it)
         _w = smoothstep(-16 * px, 0.0, EDGE)   # the stone keeps its own variation, only COL_OBJ_GRAIN times stronger
         _d = _d * (1 - _w) + _w * (env('COL_OBJ_GRAIN', 2.0) / env('ROOM_GRAIN', 1.0)) * _d / env('ROOM_FINE', 1.0); _m = _m * (1 - _w); _b = _b * (1 - _w)
     tone = np.clip(1 + env('ROOM_GRAIN', 1.0) * (env('ROOM_FINE', 1.0) * (_d - _m) + env('ROOM_MID', 1.0) * (_m - _b)
                                                + env('ROOM_BROAD', 1.0) * _b), 0.2, None)
-rim = 1 - smoothstep(0.0, 5 * px, np.abs(EDGE))                     # a few px either side of the outline
-tone = tone + rim * np.clip(1.0 - tone, 0, None) * env('RIM_CLEAN', 0.85)   # dirt there is mostly washed off
+rim = 1 - smoothstep(env('RIM_W0', 0) * px, env('RIM_W', 5) * px, np.abs(EDGE))   # a few px either side of the outline (full to RIM_W0, gone at RIM_W px)
+if env('RIM_LF', 0) > 0:              # (room columns) wash only the broad dirt at the foot, keep the grain: the clean
+    rim = rim * smoothstep(0.0, 2 * px, -EDGE) + (1 - smoothstep(0.0, 5 * px, np.abs(EDGE)))   # band outside the outline, plus the hero's 5 px
+    _lf = blur(tone, env('RIM_LF', 20) * W / 4096)
+    tone = tone + np.clip(rim, 0, 1) * np.clip(np.median(tone) - _lf, 0, None) * env('RIM_CLEAN', 0.85)
+else:
+    tone = tone + rim * np.clip(1.0 - tone, 0, None) * env('RIM_CLEAN', 0.85)   # dirt there is mostly washed off
 if 'CRACK_LINE' in globals(): tone = tone * (1 - env('CRACK_DIRT', 0.0) * CRACK_LINE)   # v4: a little dirt settles in the cracks
 ALBEDO_RGB = stone.colour(tone, STONE['warm'], ALB, WHITE)
 if MODE in ('room', 'column'):        # the soft top light: a smooth falloff from the top of the wall to the bottom
-    ALBEDO_RGB = ALBEDO_RGB * (1 + env('ROOM_FALLOFF', 0.0) * (1 - 2 * smoothstep(-HY, HY, -Y)))[..., None]
+    ALBEDO_RGB = ALBEDO_RGB * (1 + env('ROOM_FALLOFF', 0.0) * (1 - 2 * smoothstep(-HY, HY, -Y)) - env('ROOM_FALLOFF_X', 0.0) * X)[..., None]   # (and left to right)
+if MODE == 'column':                  # the carving a little lighter than the wall (COL_LIFT), so it reads at the dark level
+    ALBEDO_RGB = ALBEDO_RGB * (1 + (env('COL_LIFT', 1.0) - 1) * smoothstep(-2 * px, 6 * px, EDGE))[..., None]
 del STONE, tone
 
 COLBOX = None
 if MODE == 'column':                  # the column's box: its outline plus 64 px of wall, full height, even width
     _c = np.nonzero((EDGE > -64 * px).any(0))[0]
+    _c = _c if len(_c) else np.array([0, W - 2])           # (nothing carved: the whole frame)
     _x0 = int(_c[0]) // 2 * 2; _x1 = min(W, (int(_c[-1]) + 2) // 2 * 2)
-    COLBOX = (_x0, 0, _x1, H)
+    COLBOX = (_x0, 0, _x1, H) if os.environ.get('COLUMN') != 'room' else (0, 0, W, H)   # (the room: the whole frame)
 def write_png(path, arr, bits=8):
     """arr: H x W (grey) or H x W x 3, values 0..1."""
     if COLBOX: arr = arr[COLBOX[1]:COLBOX[3], COLBOX[0]:COLBOX[2]]

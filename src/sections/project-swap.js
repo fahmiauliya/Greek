@@ -11,14 +11,29 @@
 //
 // The contract with the hero (src/sections/greek-hero.js): show(on), setColour(rgb) and progress(p).
 import { createGameNav } from './game-nav.js';
+import { createRoomColumns } from './room-columns.js';
 import { TEST, REDUCED_MOTION } from '../core/hero-core.js';
 
 const SETS = [['selected', 'Selected Project', 'selected-project'], ['recent', 'Recent Work', 'recent-work']];
 const N = 6;
 const ROOM = '#1d1b18';
-// the room's wall: the home wall's stone recipe baked plain and dark (tools/make_hero.py room mode, 2880 x 1620 JPEG
-// q82); loaded once the hero has its maps, until then (and if it fails) the plain colour shows
-const ROOM_STONE = '/hero-v8/room-stone.jpg';
+// the room's wall behind everything: the same bake as the column halves' wall (tools/make_hero.py COLUMN=room with
+// nothing carved, the room-v5 recipe), made to tile in x (its wrap cross-faded over 600 px), shown at the halves' scale
+// (100vh tall, repeated across) so the grain matches at any window size. It shows under the halves while they load,
+// in the gap between them on wide windows, and on phones. Until it loads (and if it fails) the plain colour shows.
+const ROOM_STONE = '/room-v5/wall.jpg';
+// the cards fill the space between the two columns where they sit pinned to the window's edges, 32 px clear of each
+// column's outermost leaf: from the room-v5 bake's mask (public/room-v5/col-*.json: lo / hi as shares of a half),
+// each half 100vh tall and 3452 / 2400 as wide; 14 px between the cards. Never narrower than the earlier rule
+// (min(36vw, (100vh - 220) / 0.75, 560)); where that is wider, the columns slide out instead (room-columns.js);
+// at most 900. On phones the one card column is the width less 24 px a side.
+const HALF_ASPECT = 3452 / 2400, LEFT_HI = 0.199, RIGHT_LO = 0.719, CARD_GAP = 14, COL_CLEAR = 32, CARD_MAX = 900;
+export function cardWidth(vw, vh) {
+  if (vw < 700) return vw - 48;
+  const w = vh * HALF_ASPECT, free = (vw - w + RIGHT_LO * w) - LEFT_HI * w;
+  const before = Math.min(0.36 * vw, (vh - 220) / 0.75, 560);
+  return Math.max(before, Math.min(CARD_MAX, (free - 2 * COL_CLEAR - CARD_GAP) / 2));
+}
 const SLIDE_MS = 250, STAGGER_MS = 40;            // per card, and between cards: 0.25 + 5 x 0.04 = 0.45 s in all
 
 // The burn's p at which its edge has left the window entirely, by the window's shape (it depends on how far the
@@ -50,16 +65,16 @@ export function createProjectSwap() {
   :root, html body { overflow-x: clip; }
   #room-track { position: relative; z-index: 1; visibility: hidden; }
   #room-track.rm-on { visibility: visible; }
-  #room { position: sticky; top: 0; background: ${ROOM} no-repeat fixed center top / cover; overflow: hidden;   /* fixed: the wall at its baked scale, still behind the cards */
-    --cw: min(36vw, calc((100vh - 220px) / 0.75), 560px); --gap: min(3vw, 40px); }
+  #room { position: sticky; top: 0; background: ${ROOM} repeat-x fixed center top / auto 100vh; overflow: hidden;   /* fixed: the wall at its baked scale, still behind the cards */
+    --cw: 560px; --gap: ${CARD_GAP}px; }
   #room-spacer { height: 300vh; }
-  #room-panel { display: grid; padding-top: calc((100vh - var(--cw) * 0.75) / 2); padding-bottom: calc((100vh - var(--cw) * 0.75) / 2); }
+  #room-panel { display: grid; padding-top: max(24px, calc((100vh - var(--cw) * 0.75) / 2)); padding-bottom: max(24px, calc((100vh - var(--cw) * 0.75) / 2)); }
   #room .set { grid-area: 1 / 1; display: grid; grid-template-columns: repeat(2, var(--cw)); justify-content: center; gap: var(--gap); }
   #room .set[hidden] { display: grid; visibility: hidden; }
   #room .card { position: relative; width: var(--cw); aspect-ratio: 4 / 3; box-sizing: border-box; border: 1.5px solid rgba(255, 255, 255, 0.14); }
   #room .card span { position: absolute; left: 14px; bottom: 12px; font: 400 11px/1 'Geist', system-ui, sans-serif; letter-spacing: 0.06em; color: rgba(255, 255, 255, 0.28); }
   @media (max-width: 699px) {
-    #room { --cw: 84vw; --gap: 6vw; }
+    #room { --gap: 24px; }
     #room .set { grid-template-columns: var(--cw); }
   }
 `;
@@ -77,7 +92,12 @@ export function createProjectSwap() {
   const burnEnd = () => 3 * window.innerHeight;
 
   let active = SETS[0][0], anims = [];
+  const sizeCards = () => track.querySelector('#room').style.setProperty('--cw', cardWidth(window.innerWidth, window.innerHeight).toFixed(1) + 'px');
+  sizeCards();
+  window.addEventListener('resize', sizeCards);                 // (before the columns' own resize: they read the cards)
   const nav = createGameNav({ tabs: SETS, panelId: 'room-panel', onSelect: (key) => select(key) });
+  // the two ruined columns at the window's edges (src/sections/room-columns.js): they rise with the nav
+  const columns = createRoomColumns({ room: track.querySelector('#room'), cards: panel });
 
   function select(key, { scroll = true, animate = !REDUCED_MOTION } = {}) {
     if (key === active) return;
@@ -113,7 +133,8 @@ export function createProjectSwap() {
     const p = heroP !== null ? heroP : Math.min(window.scrollY / burnEnd(), 1);
     const aspect = window.innerWidth / window.innerHeight;
     nav.show(p >= clearP(aspect));                    // the nav lives under the burn: active once the hole has cleared the window
-    if (p < touchP(aspect)) nav.reset();              // the wall covers it again: put away silently, the next reveal plays fresh
+    columns.show(p >= clearP(aspect));                // the columns rise out of the wall with it
+    if (p < touchP(aspect)) { nav.reset(); columns.reset(); }   // the wall covers it again: put away silently, the next reveal plays fresh
   }
   window.addEventListener('scroll', update, { passive: true });
   window.addEventListener('resize', update);
@@ -127,11 +148,12 @@ export function createProjectSwap() {
       if (TEST) window.__wallRGB = rgb;                       // so the stone loads now, not against the hero's maps
       if (stoneAsked) return;
       stoneAsked = true;
+      columns.load();                                         // the columns' maps, now that the hero has its own
       const img = new Image();
       img.onload = () => { track.querySelector('#room').style.backgroundImage = `url(${ROOM_STONE})`; };
       img.src = ROOM_STONE;
     },
-    nav, select, clearP,
+    nav, columns, select, clearP,
   };
   if (TEST) window.__room = api;
   return api;

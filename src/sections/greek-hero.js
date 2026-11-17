@@ -15,6 +15,7 @@ import { createHero, computeFit, placePoster, CORE, VERT, U, TEST, REDUCED_MOTIO
 import COMP_FRAG from '../core/glsl/composite9.frag.glsl?raw';
 import BURN7_NOISE from '../core/glsl/burn7-noise.glsl?raw';
 import BURN7 from '../core/glsl/burn7.glsl?raw';
+import { createTextCurrent, CURRENT_TAPS } from '../core/text-current.js';
 
 // The poster (intro frame 0) is the body's fixed background, as before. index.html also shows the same image as an
 // <img> (#hero-poster) inside a wrapper 1 px smaller than the window on every side, at the same size and place
@@ -81,7 +82,7 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
   const WALL_FEATHER = wallEdge === 'stone' ? 0 : feather;   // px, soft edge where the shrunk wall meets the section (a hard line without it); none when it is never cut
   const ease = (x) => x * x * (3 - 2 * x);                                         // smoothstep, as the burn
   const wallScale = (p) => 1 - (1 - WALL_END) * ease(Math.min(Math.max(p, 0), 1));
-  let compMat = null, lastCompP = -1, hero = null;
+  let compMat = null, lastCompP = -1, hero = null, current = null;
   // the hole's mean radius (window heights), as bholeR7 in burn7.glsl (the edge's lobes wander around it);
   // a piece of the intro text whose farthest corner is inside it counts as burned
   const bss = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
@@ -89,8 +90,8 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
     + 1.25 * Math.pow(bss(0.7, 0.9, p), 1.4) + 0.3 * bss(0.9, 0.97, p);
   // the text's reveal (composite9.frag.glsl): every pixel has risen by this time (front 0.5 s x at most
   // (1.35 + 0.22 x 3 + 0.10 x 1.6), plus the 0.25 s rise)
-  const TEXT_REVEAL_END = 1.4;
-  const text = { reveal: false, t0: null, done: false, tex: null, ink: null, lastBurn: -1 };
+  const TEXT_REVEAL_END = 1.65;   // the cut, the dust and the ink (composite9: RV_*) are all done by ~1.6 s
+  const text = { reveal: false, t0: null, rt: 0, done: false, signalled: false, tex: null, ink: null, lastBurn: -1 };
 
   // ---------------------------------------------------------------- the still image (no WebGL, a failed map)
   // The finished stone as the page background, and the cards without the burn once the page is scrolled
@@ -153,22 +154,38 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
           const on = intro.ready && !introRunning;
           if (on && !text.done) {                                                  // revealed right after the intro
             if (!text.reveal || REDUCED_MOTION) text.done = true;
-            else { if (text.t0 === null) { text.t0 = hero.clock(); if (onTextReveal) onTextReveal(); } if (hero.clock() - text.t0 >= TEXT_REVEAL_END) text.done = true; }
+            else {
+              // the reveal's own clock: a long frame (e.g. a big texture upload elsewhere) delays it, never skips it
+              if (text.t0 === null) { text.t0 = hero.clock(); text.rt = 0; if (onTextReveal) onTextReveal(); }
+              else text.rt += Math.min(Math.max(dt, 0), 1 / 30);
+              if (text.rt >= TEXT_REVEAL_END) text.done = true;
+            }
           }
-          let rv = !on || text.done ? -1 : hero.clock() - text.t0;
+          let rv = !on || text.done ? -1 : text.rt;
+          // the text is in (or will not be revealed): heavy work elsewhere (e.g. the room's textures) may start now.
+          // Once: at the reveal's end, at once with reduced motion or without the intro, or if the visitor scrolls first.
+          if (!text.signalled && (text.done || p > 0)) {
+            text.signalled = true; window.__heroTextRevealed = true; window.dispatchEvent(new Event('hero:text-revealed'));
+          }
           if (TEST && window.__textReveal !== undefined) rv = window.__textReveal;   // (test hook: a moment of the reveal)
           cu.textReveal.value = rv;
           cu.textOn.value = on && !(TEST && window.__noText) ? 1 : 0;              // (test hook: the wall alone)
           intro.setScale(introRunning ? 1 : wallScale(p));
           if (p !== text.lastBurn) { intro.burn(p > 0 ? holeR(p) : 0); intro.setMode(p >= 0.999 ? 'hidden' : 'ghost'); text.lastBurn = p; }
+          // the cursor current on the text: new splats only once the text is fully in and the page is at the top;
+          // past that it only dies out
+          if (current) current.update(dt, { allowed: on && text.done && cu.textOn.value > 0 && p === 0, textBox: intro.box,
+            pr: hero.renderer.getPixelRatio(), k: introRunning ? 1 : wallScale(p), vw: hero.fit.vw, vh: hero.fit.vh });
+        } else if (!text.signalled) {                                              // no text on this page: signal at once
+          text.signalled = true; window.__heroTextRevealed = true; window.dispatchEvent(new Event('hero:text-revealed'));
         }
       },
       draw(drew) {
         const p = compMat.uniforms.burnP.value;
         const u = compMat.uniforms, t = u.textOn.value + ':' + u.textReveal.value;
-        if (drew || p !== lastCompP || t !== text.drawnOn || (p > 0 && p < 0.995)) { hero.render(compMat); lastCompP = p; text.drawnOn = t; }
+        if (drew || p !== lastCompP || t !== text.drawnOn || (p > 0 && p < 0.995) || (current && current.dirty)) { hero.render(compMat); lastCompP = p; text.drawnOn = t; }
       },
-      busy() { const p = burn.p; return p !== burnTarget() || (p > 0 && p < 0.995) || (!!intro && intro.ready && text.reveal && !text.done); },
+      busy() { const p = burn.p; return p !== burnTarget() || (p > 0 && p < 0.995) || (!!intro && intro.ready && text.reveal && !text.done) || (!!current && current.alive); },
       firstStone() { setSection(median3(WALL_SPOTS.map(([fx, fy]) => hero.readStone(fx, fy)))); },
       resize(fit, zoom) {
         if (compMat) { compMat.uniforms.view.value.set(fit.vw, fit.vh); compMat.uniforms.fit.value.set(fit.x, fit.y, fit.w, fit.h); }
@@ -180,6 +197,9 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
   });
 
   if (hero) {
+    // the cursor current (src/core/text-current.js): off under reduced motion and without a hovering mouse
+    const hovers = !(window.matchMedia && window.matchMedia('(hover: none)').matches);
+    if (intro) current = createTextCurrent({ renderer: hero.renderer, VERT, clock: hero.clock, enabled: !REDUCED_MOTION && hovers });
     compMat = new THREE.ShaderMaterial({
       vertexShader: VERT,
       uniforms: {
@@ -188,7 +208,9 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
         burnP: U(0), burnTime: U(0), reliefK: U(0.6), wallScale: U(1), edgeScale: U(1), feather: U(WALL_FEATHER),
         textTex: U(null), textBox: U(new THREE.Vector4(0, 0, 1, 1)), textOn: U(0),
         textInk: U(null), textReveal: U(-1), textFront: U(new THREE.Vector4(0, 0, 1, 1)),
+        ...(current ? current.uniforms : { curTex: U(null), curBox: U(new THREE.Vector4(0, 0, 1, 1)), curOn: U(0), curInk: U(0) }), textSize: U(new THREE.Vector2(1, 1)),
       },
+      defines: { CUR_TAPS: CURRENT_TAPS },
       fragmentShader: COMP_FRAG.replace('// @burn7\n', BURN7_NOISE + (cornerSparkles ? BURN7 : noCornerSparkles(BURN7))),
     });
     { const f = hero.fit; compMat.uniforms.view.value.set(f.vw, f.vh); compMat.uniforms.fit.value.set(f.x, f.y, f.w, f.h); }
@@ -200,7 +222,7 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
       intro.onRedraw(() => { if (!still) placeText(hero.fit); lastCompP = -1; hero.kick(); });
       placeText(hero.fit);
     }
-    if (TEST) { hero.burn = burn; hero.introText = intro; window.__hero = hero; }
+    if (TEST) { hero.burn = burn; hero.introText = intro; hero.textCurrent = current; window.__hero = hero; }
   }
   function noCornerSparkles(src) {
     const LINGER = 'float linger = bss(.86,.91,p)*(1.-bss(.95,.995,p));';
@@ -215,7 +237,7 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
         generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
       if (text.tex) { text.tex.dispose(); text.ink.dispose(); }
       text.tex = make(c); text.ink = make(intro.inkCanvas);
-      text.w = c.width; text.h = c.height;
+      text.w = c.width; text.h = c.height; compMat.uniforms.textSize.value.set(c.width, c.height);
       compMat.uniforms.textTex.value = text.tex; compMat.uniforms.textInk.value = text.ink;
     }
     text.tex.needsUpdate = true; text.ink.needsUpdate = true;

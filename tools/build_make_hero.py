@@ -234,8 +234,13 @@ def more_cracks():
 # ---- v2: no grime line along the silhouette (it drew an outline round every object)
 rep("tone = STONE['tone'] / float(np.median(STONE['tone']))\n",
     "tone = STONE['tone'] / float(np.median(STONE['tone']))\n"
-    "rim = 1 - smoothstep(0.0, 5 * px, np.abs(EDGE))                     # a few px either side of the outline\n"
-    "tone = tone + rim * np.clip(1.0 - tone, 0, None) * env('RIM_CLEAN', 0.85)   # dirt there is mostly washed off\n"
+    "rim = 1 - smoothstep(env('RIM_W0', 0) * px, env('RIM_W', 5) * px, np.abs(EDGE))   # a few px either side of the outline (full to RIM_W0, gone at RIM_W px)\n"
+    "if env('RIM_LF', 0) > 0:              # (room columns) wash only the broad dirt at the foot, keep the grain: the clean\n"
+    "    rim = rim * smoothstep(0.0, 2 * px, -EDGE) + (1 - smoothstep(0.0, 5 * px, np.abs(EDGE)))   # band outside the outline, plus the hero's 5 px\n"
+    "    _lf = blur(tone, env('RIM_LF', 20) * W / 4096)\n"
+    "    tone = tone + np.clip(rim, 0, 1) * np.clip(np.median(tone) - _lf, 0, None) * env('RIM_CLEAN', 0.85)\n"
+    "else:\n"
+    "    tone = tone + rim * np.clip(1.0 - tone, 0, None) * env('RIM_CLEAN', 0.85)   # dirt there is mostly washed off\n"
     "if 'CRACK_LINE' in globals(): tone = tone * (1 - env('CRACK_DIRT', 0.0) * CRACK_LINE)   # v4: a little dirt settles in the cracks\n")
 
 # ---- v5-rise: everything that belongs to the objects rises with them (RISE=1 leaves v5 exactly as it was)
@@ -293,7 +298,7 @@ rep("def load_hero(name):\n",
 rep("ALBEDO_RGB = stone.colour(tone, STONE['warm'], ALB, WHITE)\n",
     "ALBEDO_RGB = stone.colour(tone, STONE['warm'], ALB, WHITE)\n"
     "if MODE == 'room':                    # the soft top light: a smooth falloff from the top of the wall to the bottom\n"
-    "    ALBEDO_RGB = ALBEDO_RGB * (1 + env('ROOM_FALLOFF', 0.0) * (1 - 2 * smoothstep(-HY, HY, -Y)))[..., None]\n")
+    "    ALBEDO_RGB = ALBEDO_RGB * (1 + env('ROOM_FALLOFF', 0.0) * (1 - 2 * smoothstep(-HY, HY, -Y)) - env('ROOM_FALLOFF_X', 0.0) * X)[..., None]   # (and left to right)\n")
 
 rep("    for k in range(N_OBJ_CRACKS):\n", "    for k in range(N_OBJ_CRACKS if len(obj) else 0):   # (room: no objects to crack)\n")
 rep("    for (fx, fy, fr) in FACES_:\n", "    for (fx, fy, fr) in (FACES_ if MODE != 'room' else []):   # (room: no faces to keep clear)\n")
@@ -323,7 +328,7 @@ rep("        if crng.random() < 0.3:                                     # some 
 #        blender -b -P make_hero.py -- OUT column
 rep("'room': (2880, 1620)}[MODE]\nGW, GH",
     "'room': (2880, 1620), 'column': (int(os.environ.get('COL_FRAME_W', 4608)), int(os.environ.get('COL_H', 2400)))}[MODE]\nGW, GH")
-rep("'room': (1440, 810)}[MODE]", "'room': (1440, 810), 'column': (2304, 1200)}[MODE]")
+rep("'room': (1440, 810)}[MODE]", "'room': (1440, 810), 'column': (int(os.environ.get('COL_GRID_W', 2304)), int(os.environ.get('COL_GRID_H', 1200)))}[MODE]")
 rep("def load_hero(name):\n",
     "def load_hero(name):\n"
     "    if MODE == 'column':\n"
@@ -338,18 +343,23 @@ rep("if MODE == 'room':                    # the grain at the dark level, per ba
     "if MODE in ('room', 'column'):        # the grain at the dark level, per band: fine speckle, mid grain, broad mottle\n"
     "    _r = W / 2880 if MODE == 'column' else 1                         # (column: the same bands on screen as the room)\n"
     "    _d = tone - 1; _m = blur(_d, 4 * _r); _b = blur(_d, 24 * _r)\n"
-    "    if MODE == 'column':              # the room's strong gain is for the plain wall; on the column (and 16 px round it)\n"
+    "    if MODE == 'column' and env('COL_OBJ_BAND', 1) > 0:   # the room's strong gain is for the plain wall; on the column (and 16 px round it)\n"
     "        _w = smoothstep(-16 * px, 0.0, EDGE)   # the stone keeps its own variation, only COL_OBJ_GRAIN times stronger\n"
     "        _d = _d * (1 - _w) + _w * (env('COL_OBJ_GRAIN', 2.0) / env('ROOM_GRAIN', 1.0)) * _d / env('ROOM_FINE', 1.0); _m = _m * (1 - _w); _b = _b * (1 - _w)\n")
 rep("if MODE == 'room':                    # the soft top light",
     "if MODE in ('room', 'column'):        # the soft top light")
 rep("(FACES_ if MODE != 'room' else [])", "(FACES_ if MODE not in ('room', 'column') else [])")
+rep("del STONE, tone\n",
+    "if MODE == 'column':                  # the carving a little lighter than the wall (COL_LIFT), so it reads at the dark level\n"
+    "    ALBEDO_RGB = ALBEDO_RGB * (1 + (env('COL_LIFT', 1.0) - 1) * smoothstep(-2 * px, 6 * px, EDGE))[..., None]\n"
+    "del STONE, tone\n")
 rep("def write_png(path, arr, bits=8):\n    \"\"\"arr: H x W (grey) or H x W x 3, values 0..1.\"\"\"\n",
     "COLBOX = None\n"
     "if MODE == 'column':                  # the column's box: its outline plus 64 px of wall, full height, even width\n"
     "    _c = np.nonzero((EDGE > -64 * px).any(0))[0]\n"
+    "    _c = _c if len(_c) else np.array([0, W - 2])           # (nothing carved: the whole frame)\n"
     "    _x0 = int(_c[0]) // 2 * 2; _x1 = min(W, (int(_c[-1]) + 2) // 2 * 2)\n"
-    "    COLBOX = (_x0, 0, _x1, H)\n"
+    "    COLBOX = (_x0, 0, _x1, H) if os.environ.get('COLUMN') != 'room' else (0, 0, W, H)   # (the room: the whole frame)\n"
     "def write_png(path, arr, bits=8):\n    \"\"\"arr: H x W (grey) or H x W x 3, values 0..1.\"\"\"\n"
     "    if COLBOX: arr = arr[COLBOX[1]:COLBOX[3], COLBOX[0]:COLBOX[2]]\n")
 rep("'aspect': W / H, 'heightMin': HMIN, 'heightScale': HMAX - HMIN}, f, indent=2)",
@@ -361,6 +371,7 @@ rep("r.image_settings.file_format = 'JPEG'; r.image_settings.quality = 94\n",
     "    r.border_min_y, r.border_max_y = 1 - COLBOX[3] / H, 1 - COLBOX[1] / H\n"
     "r.image_settings.file_format = 'JPEG'; r.image_settings.quality = 94\n")
 
+rep("METAL_GRAIN = 0.25 ", "METAL_GRAIN = env('METAL_GRAIN', 0.25) ")   # (the room columns raise it: more stone grain in the metal)
 # B2's NEAR rule, stone settings and light are kept as they are
 for must in ("NEAR = smoothstep(-0.006, -0.001, EDGE)", "env('STONE_FINISH', 0.8)", "env('WALL_FINISH', 0.87)",
              "env('STONE_GRIME', 0.45)", "env('WHITE', 1.0)", "env('ALBEDO', 0.84)", "env('KEY', 1.32)",

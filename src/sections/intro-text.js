@@ -1,5 +1,5 @@
 // Section: the intro text on the Greek hero's wall (Figma Portfolio v1.0, frame 86:5, Content 86:7).
-// Name, role, a divider, two paragraphs, a Copy Email tablet and four icon links, in Geist 12px, centred on
+// Name, role, a divider, two paragraphs, a Copy Email tablet and four icon links, in GFS Neohellenic 16px capitals, centred on
 // the window's centre (the point the burn hole and the wall's zoom are centred on).
 //
 // It is drawn twice, in the same place:
@@ -32,7 +32,8 @@ const COPY = 'Copy Email', COPIED = 'Copied', COPIED_MS = 1500;
 
 export const INK = '#1d1b18';        // #1b1b1b in Figma; the hue of the wall's darkest crevice (167,166,164), as dark
 const ROLE_INK = '#6b6862';
-const FONT = '/intro/fonts/Geist-Regular.woff2';
+const FONT = '/intro/fonts/GFSNeohellenic-Regular.woff2';   // the same file and family as the scroll11 nav (game-nav.js)
+const FAMILY = "'GFS Neohellenic'";
 const ICONS = '/intro/icons/';
 
 // ---------------------------------------------------------------- layout (CSS px, Figma 1440 x 900)
@@ -40,11 +41,14 @@ const ICONS = '/intro/icons/';
 // (Figma's, measured between line boxes), the 440 px paragraph width, the 242 px tablet with its padding, the
 // 14 px icons and the divider are Figma's. The tops follow from the gaps and the paragraphs' measured heights
 // (flow() below), so the block is shorter than Figma's and stays centred on the same point.
-export const SIZE = 12;              // the text size (px); 14 in Figma
-const LINE = SIZE * 1.4;             // line height 1.4
+// GFS Neohellenic's x-height is 0.387 em (Geist's 0.530): 16 px gives the x-height Geist had at 12 px (6.19 vs 6.36 px)
+export const SIZE = 16;              // the text size (px); Geist 12 px before, 14 in Figma
+export const LINE = SIZE * 1.4;      // line height 1.4 (the line pitch; text-current.js reads it)
+// all of it in capitals, tracked 0.04 em: the copy below stays in normal case (it is drawn and laid out in capitals)
+const TRACK = 0.04 * SIZE;          // letter spacing (px), the HTML's and the canvas's
 const W = 440;
 const GAP = { role: 2.4, divider: 23.4, p1: 23.4, p2: 12.8, column: 31.1, row: 8 };   // gap above each item
-const PILL = { w: 242, h: 6 + LINE + 6 };
+const PILL = { w: 242, h: 6 + 12 * 1.4 + 6 };   // the tablet keeps its size (it was sized for the 12 px line)
 const ROW = { h: 33, cell: 29, gap: 2 };
 const PAD = 16;                      // canvas margin around the block, for the shadows
 
@@ -87,12 +91,12 @@ export function createIntroText() {
   const style = document.createElement('style');
   const gemSh = [unrotate(SH.ruleDrop)].map(css)[0];
   style.textContent = `
-  @font-face { font-family: 'Geist'; src: url(${FONT}) format('woff2'); font-weight: 400; font-style: normal; font-display: block; }
+  @font-face { font-family: ${FAMILY}; src: url(${FONT}) format('woff2'); font-weight: 400; font-style: normal; font-display: block; }
   #intro-layer { position: fixed; inset: 0; z-index: 3; pointer-events: none; transform-origin: 50% 50%; }
-  #intro { position: absolute; width: ${W}px; font: 400 ${SIZE}px/1.4 Geist, sans-serif; color: ${INK};
+  #intro { position: absolute; width: ${W}px; font: 400 ${SIZE}px/1.4 ${FAMILY}, serif; color: ${INK}; text-transform: uppercase; letter-spacing: ${TRACK}px;
     -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; }
   #intro h1, #intro p { position: absolute; left: 0; width: ${W}px; margin: 0; font: inherit; text-align: center; pointer-events: auto; }
-  #intro .i-name { letter-spacing: ${-0.02 * SIZE}px; text-shadow: ${css(SH.name)}; }
+  #intro .i-name { text-shadow: ${css(SH.name)}; }
   #intro .i-role { color: ${ROLE_INK}; text-shadow: ${css(SH.name)}; }
   #intro .i-p1 { text-shadow: ${css(SH.para)}; }
   #intro .i-p2 { text-shadow: ${css(SH.para)}; }
@@ -103,7 +107,7 @@ export function createIntroText() {
     box-shadow: ${gemSh}, ${inset(SH.ruleIn.map(unrotate))}; }
   #intro .i-copy { position: absolute; left: ${(W - PILL.w) / 2}px; width: ${PILL.w}px; height: ${PILL.h}px; box-sizing: border-box;
     padding: 6px 14px; border: 0; border-radius: 999px; background: ${PILL_FILL}; box-shadow: ${css(SH.pillDrop)}, ${inset(SH.pillIn)};
-    display: flex; align-items: center; justify-content: center; gap: 4px; font: inherit; color: inherit; cursor: pointer; pointer-events: auto; }
+    display: flex; align-items: center; justify-content: center; gap: 4px; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; pointer-events: auto; }
   #intro .i-label { text-shadow: ${css(SH.name)}; white-space: nowrap; }
   #intro .i-ico { position: relative; display: block; width: ${IC}px; height: ${IC}px; flex: none; }
   #intro .i-ico img, #intro .i-ico .i-mask { position: absolute; display: block; }
@@ -221,9 +225,10 @@ export function createIntroText() {
     const asc = g.measureText(NAME).fontBoundingBoxAscent;
     g.fillStyle = colour; shadow(g, sh);
     for (const l of lines(el)) {
-      if (ls || !spacing) { g.fillText(l.text, l.x, l.y + asc); continue; }
+      const t = l.text.toUpperCase();                      // laid out in capitals by the HTML (text-transform), drawn so
+      if (ls || !spacing) { g.fillText(t, l.x, l.y + asc); continue; }
       let x = l.x;                                         // no canvas letterSpacing: one character at a time
-      for (const c of l.text) { g.fillText(c, x, l.y + asc); x += g.measureText(c).width + spacing; }
+      for (const c of t) { g.fillText(c, x, l.y + asc); x += g.measureText(c).width + spacing; }
     }
     if (ls) g.letterSpacing = '0px';
     noShadow(g);
@@ -277,11 +282,11 @@ export function createIntroText() {
     const g = cv.getContext('2d');
     g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height);
     g.setTransform(pr, 0, 0, pr, PAD * pr, PAD * pr);
-    g.font = '400 ' + SIZE + 'px Geist'; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+    g.font = '400 ' + SIZE + 'px ' + FAMILY; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
     const b = block.getBoundingClientRect();
 
-    text(g, $('.i-name'), SH.name, INK, -0.02 * SIZE);
-    text(g, $('.i-role'), SH.name, ROLE_INK);
+    text(g, $('.i-name'), SH.name, INK, TRACK);
+    text(g, $('.i-role'), SH.name, ROLE_INK, TRACK);
 
     // divider: two rules and the gem between them
     const [rw, rh] = DIV.rule, ry = TOP.divider;
@@ -290,13 +295,13 @@ export function createIntroText() {
     plate(g, (c, dx) => { const x = cx + dx; c.moveTo(x, cy - gr); c.lineTo(x + gr, cy); c.lineTo(x, cy + gr); c.lineTo(x - gr, cy); c.closePath(); },
       RULE_FILL, SH.ruleDrop, SH.ruleIn);
 
-    text(g, $('.i-p1'), SH.para, INK);
-    text(g, $('.i-p2'), SH.para, INK);
+    text(g, $('.i-p1'), SH.para, INK, TRACK);
+    text(g, $('.i-p2'), SH.para, INK, TRACK);
 
     // Copy Email: the raised tablet, its label and the paperclip
     const pill = rel($('.i-copy').getBoundingClientRect(), b);
     plate(g, rrect(pill.x, pill.y, pill.w, pill.h, pill.h / 2), PILL_FILL, SH.pillDrop, SH.pillIn);
-    text(g, label, SH.name, INK);
+    text(g, label, SH.name, INK, TRACK);
     for (const img of block.querySelectorAll('.i-ico img')) {
       const file = img.src.split('/').pop().slice(0, -4), r = rel(img.getBoundingClientRect(), b), im = imgs[file];
       if (!im) continue;
@@ -324,9 +329,9 @@ export function createIntroText() {
     if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(email).then(done, () => {});
   });
 
-  // ready once Geist and the icons are in (nothing is drawn with a fallback font)
+  // ready once the font and the icons are in (nothing is drawn with a fallback font)
   const loaded = Promise.all([
-    document.fonts.load('400 ' + SIZE + 'px Geist').then(() => document.fonts.ready),
+    document.fonts.load('400 ' + SIZE + 'px ' + FAMILY).then(() => document.fonts.ready),
     ...['paperclip', 'github-fill', 'github-mask', 'linkedin', 'x', 'dribbble'].map(loadImg),
   ]).then(() => { ready = true; if (vw) layout(vw, vh, pr); draw(); return api; });
 

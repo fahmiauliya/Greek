@@ -43,7 +43,8 @@ src/
   sections/           page parts: greek-hero.js (the hero, intro, hover, scroll burn), cards.js (the 4 cards),
                       intro-text.js (the name, role and links on the wall; INTRO_CONTACT at its top)
   core/               the shared hero engine: hero-core.js (renderer, maps, stone, torch and metal, intro,
-                      idle loop) and glsl/ (the shaders)
+                      idle loop), text-current.js (the cursor current: the intro text seen through stirred water; its tuning
+                      at the top) and glsl/ (the shaders)
 public/               images and maps, served as is (public/hero-v8/x.webp is the URL /hero-v8/x.webp)
 tests/                npm test
 archive/              old versions, on this Mac only (not built, not deployed): localhost:5200/archive/
@@ -55,7 +56,7 @@ tools/                the Python and Blender pipeline that makes the maps and th
 | `/` | `index.html` | the home page: the Greek hero (scroll 9) with the intro text, burning open onto the cards |
 | `/hero-v7-scroll9` | `pages/hero-v7-scroll9.html` | the same hero under its version name |
 | `/hero-v7-scroll10` | `pages/hero-v7-scroll10.html` | the hero burning open onto 6 + 6 project cards with a light stone plaque nav (`src/sections/projects.js`, `project-nav.js`) |
-| `/hero-v7-scroll11` | `pages/hero-v7-scroll11.html` | the hero burning open into a dark stone room (`public/hero-v8/room-stone.jpg`) with one set of 6 cards that two tabs swap in place; the v3 plaque nav (Figma), revealed as a stain on the wall (`src/sections/project-swap.js`, `game-nav.js`) |
+| `/hero-v7-scroll11` | `pages/hero-v7-scroll11.html` | the hero burning open into a dark stone room (`public/hero-v8/room-stone.jpg`) with one set of 6 cards that two tabs swap in place; the v3 plaque nav (Figma), revealed as a stain on the wall (`src/sections/project-swap.js`, `game-nav.js`); two ruined columns at the window's edges that rise with the nav and take the hover (`room-columns.js`, `public/room-columns/`) |
 | `/archive/` | `archive/index.html` | the old versions (dev server only) |
 
 Query flags: `?nointro` skips the reveal, `?manual` steps the clock (for tests). The test hooks
@@ -171,12 +172,14 @@ for new pictures too (same names), in one go:
 
 ```bash
 for N in left right; do
+  export COL_OBJ=0.040 COL_DETAIL=0.0035 COL_LIFT=1.9 COL_SHADOW=0.33 COL_SHADOW_R=40   # deeper carving, a little lighter, a light contact shadow
   HF_HOME=.hf HF_HUB_OFFLINE=1 .venv/bin/python -I make_sides.py --column $N ref/columns/col-$N.png
   for R in 1 0; do (source v7_env.sh; COLUMN=$N RISE=$R WHITE=0.7 ALBEDO=0.0131 FILL=0.2 KEY=2.15 SUN_Z=1.0 ROOM_FALLOFF=0.10 \
     ROOM_GRAIN=8.5 ROOM_FINE=1.5 ROOM_MID=0.65 ROOM_BROAD=2.9 CRACK_DIRT=0.5 N_WALL_CRACKS=0 \
     /Applications/Blender.app/Contents/MacOS/Blender -b -P make_hero.py -- out/col/$N-$([ $R = 1 ] && echo b || echo flat) column); done
   .venv/bin/python -I make_sides.py --column-pack $N out/col/$N-b out/col/$N-flat out/col/web
 done
+cp out/col/web/* ../public/room-columns/
 ```
 
 `src/core/glsl/burn7.glsl` is the burn shader; the archived scroll7 has the same code inlined (npm test checks

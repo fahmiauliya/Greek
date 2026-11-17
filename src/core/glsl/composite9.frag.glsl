@@ -9,13 +9,18 @@
     uniform sampler2D textInk;          // the same text without shadows (flat on the wall)
     uniform float textReveal;           // s since the text's reveal began; < 0: done (the text as drawn)
     uniform vec4 textFront;             // the reveal's centre (CSS px, from the top left), its reach R (CSS px), the frame's px scale
+    uniform sampler2D curTex;           // the cursor current (src/core/text-current.js): RG the warp, BA the smear (CSS px)
+    uniform vec4 curBox;                // where the field sits on the unscaled wall: x, y (CSS px from the top left), w, h
+    uniform float curOn;                // 0: no current, the text is drawn exactly as without it
+    uniform vec2 textSize;              // the text canvas's size (device px), for the current's sharp resampling
+    uniform float curInk;               // the letters' strength lost per CSS px of smear
     varying vec2 vUv;
 // @burn7
 
     // the text's reveal, as the intro's (tools/make_reveal_times2.py): a wavy liquid front blooms out from the
     // block's centre (SPREAD 0.5 s to cross it, WARP 0.22 domain-warped big lobes, SMEAR 0.10 radial smears);
     // behind it each pixel rises over RAMP 0.25 s, ease-out cubic: its shadows grow from flat and its ink comes in
-    float textRise(vec2 pt) {
+    float textArrival(vec2 pt) {
       vec2 d = pt - textFront.xy;
       float s = textFront.w;                                        // CSS px per px of the 3840 frame
       float r = clamp(length(d) / max(textFront.z, 1.0), 0.0, 1.35);
@@ -25,9 +30,88 @@
       float a = atan(d.y, d.x);
       float polar = (0.83 * cos(3.0 * a + 1.9) + 0.48 * cos(4.0 * a + 4.4) + 0.37 * cos(5.0 * a + 0.7)
                    + 0.40 * cos(6.0 * a + 2.8) + 0.25 * cos(7.0 * a + 5.6)) / 0.80;
-      float T = max(0.5 * (r + 0.22 * liquid * clamp(r * 3.0, 0.0, 1.0) + 0.10 * polar * clamp(r * 2.0, 0.0, 1.0)), 0.0);
-      float u = clamp((textReveal - T) / 0.25, 0.0, 1.0);
+      return max(0.5 * (r + 0.22 * liquid * clamp(r * 3.0, 0.0, 1.0) + 0.10 * polar * clamp(r * 2.0, 0.0, 1.0)), 0.0);
+    }
+    float textRise(vec2 pt) {
+      float u = clamp((textReveal - textArrival(pt)) / 0.25, 0.0, 1.0);
       return 1.0 - (1.0 - u) * (1.0 - u) * (1.0 - u);
+    }
+
+    // The intro text's reveal, cut into the stone: behind the same liquid front (0.9 x as fast), each letter's edge is
+    // first incised as a thin groove (the ink's dilate minus erode, 0.75 CSS px; dark on its upper-left wall, a faint
+    // highlight on its lower-right wall, as the wall's top-left key light falls), with a little stone dust falling off
+    // it; 0.3 s later the letter's ink and shading rise over 0.3 s and the groove becomes its edge. Ends on the text
+    // as drawn (the reveal is then off: textReveal < 0).
+    const float RV_SPEED = 0.9;        // the front, as a share of the old bloom's timing
+    const float RV_CUT = 0.15;         // s, each pixel's groove comes up over this
+    const float RV_WAIT = 0.3;         // s, from the groove to the ink
+    const float RV_FILL = 0.3;         // s, the ink and its shading rise, ease-out
+    const int RV_MODE = 1;             // the line: 1 = a hollow contour just outside each letter (its inside bare stone);
+                                       // 0 = the ink's own boundary band (dilate minus erode, RV_R), for comparison
+    const float RV_R = 0.55;           // CSS px, mode 0: the band's half width
+    const float RV_IN = 0.35;          // CSS px, mode 1: the contour's gap off the letter's edge
+    const float RV_OUT = 0.85;         // CSS px, mode 1: its outer edge (0.5 CSS px = 1 device px wide at DPR 2)
+    const vec3 RV_INK = vec3(0.114, 0.106, 0.094);   // #1d1b18, the text's ink
+    float revealArrival(vec2 pt) { return RV_SPEED * textArrival(pt); }
+    float inkEdge(vec2 tt, vec2 px) {  // 0..1: the ink's boundary band, RV_R either side
+      float mx = texture2D(textInk, tt).a, mn = mx;
+      for (int i = 0; i < 8; i++) {
+        float a = float(i) * 0.7853982;
+        float v = texture2D(textInk, tt + vec2(cos(a), sin(a)) * RV_R * px).a;
+        mx = max(mx, v); mn = min(mn, v);
+      }
+      return clamp(mx - mn, 0.0, 1.0);
+    }
+    float inkRing(vec2 tt, vec2 px) {  // 0..1: dilate(ink, RV_OUT) minus dilate(ink, RV_IN): a contour off the letter
+      float di = texture2D(textInk, tt).a, dout = 0.0;
+      for (int i = 0; i < 8; i++) {
+        vec2 d = vec2(cos(float(i) * 0.7853982), sin(float(i) * 0.7853982)) * px;
+        di = max(di, texture2D(textInk, tt + d * RV_IN).a);
+        dout = max(dout, texture2D(textInk, tt + d * RV_OUT).a);
+      }
+      return clamp(max(di, dout) - di, 0.0, 1.0);
+    }
+    float rvLine(vec2 tt, vec2 px) { return RV_MODE == 1 ? inkRing(tt, px) : inkEdge(tt, px); }
+    float rvHash(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
+    // stone dust: specks spawned on 2 CSS px cells along the groove as it is cut (about 1 in 8 of them), falling
+    // ~5 px with a little drift and shrinking away within 0.5 s. Returns the coverage at pt (CSS px).
+    float revealDust(vec2 pt, vec2 px) {
+      float cov = 0.0;
+      vec2 c0 = floor((pt - vec2(2.5, 7.0)) / 2.0);
+      for (int j = 0; j < 5; j++) for (int i = 0; i < 3; i++) {
+        vec2 cell = c0 + vec2(float(i), float(j));
+        float h = rvHash(cell);
+        if (h > 0.15) continue;
+        vec2 s = (cell + vec2(rvHash(cell + 7.1), rvHash(cell + 3.7))) * 2.0;   // the speck's birth place
+        vec2 st = (s - textBox.xy) / textBox.zw;
+        if (st.x < 0.0 || st.y < 0.0 || st.x > 1.0 || st.y > 1.0) continue;
+        if (rvLine(vec2(st.x, 1.0 - st.y), px) < 0.35) continue;                // only on the groove
+        float age = textReveal - revealArrival(s) - 0.04;
+        if (age <= 0.0 || age >= 0.5) continue;
+        float drift = (rvHash(cell + 11.3) - 0.5) * 3.0;                          // px/s sideways
+        vec2 at = s + vec2(drift * age, 20.0 * age * age);                       // ~5 px by 0.5 s
+        float r0 = 0.4 + 0.2 * rvHash(cell + 5.9);                               // radius 0.3-0.6 px (0.6-1.2 across)
+        float r = r0 * (1.0 - age / 0.5);
+        float aa = 0.4;                                                          // CSS px, about a device pixel's half
+        cov = max(cov, (1.0 - smoothstep(r - aa, r + aa, length(pt - at))) * clamp(1.5 * r / aa, 0.0, 1.0));
+      }
+      return cov;
+    }
+    // the text at pt while it is revealed (premultiplied), from the drawn text c and its flat ink
+    vec4 revealedText(vec2 tt, vec2 pt, vec4 c) {
+      vec2 px = vec2(1.0, 1.0) / textBox.zw;                                     // one CSS px in uv
+      float T = revealArrival(pt);
+      float uo = clamp((textReveal - T) / RV_CUT, 0.0, 1.0);
+      float uf = clamp((textReveal - T - RV_WAIT) / RV_FILL, 0.0, 1.0);
+      uf = 1.0 - (1.0 - uf) * (1.0 - uf) * (1.0 - uf);
+      vec4 fill = mix(texture2D(textInk, tt), c, uf) * uf;
+      if (uo <= 0.0 || uf >= 1.0) return fill;
+      vec2 dr = (RV_MODE == 1 ? 0.3 : 0.55) * vec2(1.0, -1.0) * px;              // toward the lower right (tt's y is up)
+      float g = rvLine(tt, px), d = rvLine(tt + dr, px) - rvLine(tt - dr, px);
+      float k = RV_MODE == 1 ? 1.35 : 1.0;                                       // the thin contour, a touch deeper
+      float dark = k * (0.42 * g + 0.30 * max(d, 0.0)) * uo, light = 0.28 * max(-d, 0.0) * uo;
+      vec4 groove = vec4(RV_INK * dark + vec3(light), dark + light) * (1.0 - uf) * (1.0 - uf);   // gone before the ink is full: no bold double
+      return fill + groove * (1.0 - fill.a);
     }
 
     // scroll9: the cached stone is already drawn at the wall's scale (zoom); here the burn is drawn in the
@@ -35,15 +119,52 @@
     // `feather` px against the section).
     // the text is part of the wall: laid on the stone in the wall's own coordinates, before the burn, so it
     // zooms and burns with it (at wall scale 1 each pixel reads one texel)
+    // the cursor current: the text seen through the water, at uv - D, averaged along the blur (outside the canvas: none)
+    // Catmull-Rom in 9 bilinear fetches: a bent letter stays as crisp as it is at rest (bilinear softens 1 px strokes)
+    vec4 sharp(sampler2D tex, vec2 uv) {
+      vec2 p = uv * textSize - 0.5, f = fract(p), c = (floor(p) + 0.5) / textSize;
+      vec2 w0 = f * (-0.5 + f * (1.0 - 0.5 * f)), w1 = 1.0 + f * f * (-2.5 + 1.5 * f);
+      vec2 w2 = f * (0.5 + f * (2.0 - 1.5 * f)), w3 = f * f * (-0.5 + 0.5 * f);
+      vec2 w12 = w1 + w2, o12 = w2 / w12 / textSize;
+      vec2 t0 = c - 1.0 / textSize, t3 = c + 2.0 / textSize, t12 = c + o12;
+      return (texture2D(tex, vec2(t0.x, t0.y)) * w0.x + texture2D(tex, vec2(t12.x, t0.y)) * w12.x + texture2D(tex, vec2(t3.x, t0.y)) * w3.x) * w0.y
+           + (texture2D(tex, vec2(t0.x, t12.y)) * w0.x + texture2D(tex, vec2(t12.x, t12.y)) * w12.x + texture2D(tex, vec2(t3.x, t12.y)) * w3.x) * w12.y
+           + (texture2D(tex, vec2(t0.x, t3.y)) * w0.x + texture2D(tex, vec2(t12.x, t3.y)) * w12.x + texture2D(tex, vec2(t3.x, t3.y)) * w3.x) * w3.y;
+    }
+    vec4 warped(sampler2D tex, vec2 tt, vec2 dT, vec2 bT) {
+      vec4 s = vec4(0.0);
+      for (int i = 0; i < CUR_TAPS; i++) {
+        vec2 uv = tt - dT - bT * ((float(i) + 0.5) / float(CUR_TAPS) - 0.5);
+        if (uv.x >= 0.0 && uv.y >= 0.0 && uv.x <= 1.0 && uv.y <= 1.0) s += sharp(tex, uv);
+      }
+      return clamp(s / float(CUR_TAPS), 0.0, 1.0);
+    }
     vec3 withText(vec3 wall, vec2 wfrag) {
       if (textOn <= 0.0) return wall;
       vec2 t = (vec2(wfrag.x, view.y - wfrag.y) - textBox.xy) / textBox.zw;
+      vec4 c;
+      if (curOn > 0.0) {                                             // the current: the text bent and blurred by the water
+        vec2 pt = vec2(wfrag.x, view.y - wfrag.y), f = (pt - curBox.xy) / curBox.zw;
+        if (f.x < 0.0 || f.y < 0.0 || f.x > 1.0 || f.y > 1.0) return wall;
+        vec4 m = texture2D(curTex, vec2(f.x, 1.0 - f.y));
+        vec2 tt = vec2(t.x, 1.0 - t.y), dT = vec2(m.x, -m.y) / textBox.zw, bT = vec2(m.z, -m.w) / textBox.zw;
+        float w = clamp(max(length(m.xy), length(m.zw)) / 0.75, 0.0, 1.0);   // under 0.75 px it eases into the exact texels
+        c = mix(texture2D(textTex, tt), warped(textTex, tt, dT, bT), w);
+        if (textReveal >= 0.0) {
+          float u = textRise(pt);
+          c = mix(mix(texture2D(textInk, tt), warped(textInk, tt, dT, bT), w), c, u) * u;
+        }
+        c *= 1.0 - clamp(curInk * length(m.zw), 0.0, 1.0);              // the smeared letters (and their shading) lighter
+      } else {
       if (t.x < 0.0 || t.y < 0.0 || t.x > 1.0 || t.y > 1.0) return wall;
       vec2 tt = vec2(t.x, 1.0 - t.y);
-      vec4 c = texture2D(textTex, tt);
-      if (textReveal >= 0.0) {                                       // revealing: flat ink -> as drawn, behind the front
-        float u = textRise(vec2(wfrag.x, view.y - wfrag.y));
-        c = mix(texture2D(textInk, tt), c, u) * u;
+      c = texture2D(textTex, tt);
+      if (textReveal >= 0.0) {                                       // revealing: cut, dust, then the ink
+        vec2 pt = vec2(wfrag.x, view.y - wfrag.y);
+        c = revealedText(tt, pt, c) * textOn;
+        vec3 o = wall * (1.0 - c.a) + c.rgb;
+        return mix(o, vec3(0.70, 0.69, 0.67), revealDust(pt, vec2(1.0) / textBox.zw));   // pale chalky stone dust
+      }
       }
       c *= textOn;
       return wall * (1.0 - c.a) + c.rgb;
