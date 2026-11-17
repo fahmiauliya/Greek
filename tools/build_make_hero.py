@@ -316,6 +316,51 @@ rep("        elif side == 2: x, y, a = -1.0, crng.uniform(-0.45, 0.45), 0\n     
 rep("        if crng.random() < 0.3:                                     # some start in a corner\n",
     "        if MODE != 'room' and crng.random() < 0.3:                  # some start in a corner\n")
 
+# ---- column mode (scroll 11's room columns): a column relief (make_sides.py --column NAME) in a frame as wide as
+#      COL_FRAME_W, on the room's stone (the room settings above, its grain bands scaled to this frame's px), no wall
+#      cracks (N_WALL_CRACKS=0), rendered only in the column's box (the column plus 64 px of wall each side, full height);
+#      the maps are written for the same box, and relief.json gives it. Run with COLUMN=left|right:
+#        blender -b -P make_hero.py -- OUT column
+rep("'room': (2880, 1620)}[MODE]\nGW, GH",
+    "'room': (2880, 1620), 'column': (int(os.environ.get('COL_FRAME_W', 4608)), int(os.environ.get('COL_H', 2400)))}[MODE]\nGW, GH")
+rep("'room': (1440, 810)}[MODE]", "'room': (1440, 810), 'column': (2304, 1200)}[MODE]")
+rep("def load_hero(name):\n",
+    "def load_hero(name):\n"
+    "    if MODE == 'column':\n"
+    "        a = np.load(os.path.join(HERE, 'work', 'col_%s_%s.npy' % (os.environ['COLUMN'], name))).astype(F32)\n"
+    "        if a.shape != (H, W): raise SystemExit('work/col_*_%s.npy is %s, not %s: run make_sides.py --column' % (name, a.shape, (H, W)))\n"
+    "        return a\n")
+rep("SIDEM = SIDEM if SIDEM.shape == (H, W) else np.zeros((H, W), F32)    # v5: the side figures (edge clean-up applies only there)\n",
+    "SIDEM = SIDEM if SIDEM.shape == (H, W) else np.zeros((H, W), F32)    # v5: the side figures (edge clean-up applies only there)\n"
+    "if MODE == 'column': SIDEM = load_hero('side')                       # (column: the side figures' edge rules)\n")
+rep("if MODE == 'room':                    # the grain at the dark level, per band: fine speckle, mid grain, broad mottle\n"
+    "    _d = tone - 1; _m = blur(_d, 4); _b = blur(_d, 24)\n",
+    "if MODE in ('room', 'column'):        # the grain at the dark level, per band: fine speckle, mid grain, broad mottle\n"
+    "    _r = W / 2880 if MODE == 'column' else 1                         # (column: the same bands on screen as the room)\n"
+    "    _d = tone - 1; _m = blur(_d, 4 * _r); _b = blur(_d, 24 * _r)\n"
+    "    if MODE == 'column':              # the room's strong gain is for the plain wall; on the column (and 16 px round it)\n"
+    "        _w = smoothstep(-16 * px, 0.0, EDGE)   # the stone keeps its own variation, only COL_OBJ_GRAIN times stronger\n"
+    "        _d = _d * (1 - _w) + _w * (env('COL_OBJ_GRAIN', 2.0) / env('ROOM_GRAIN', 1.0)) * _d / env('ROOM_FINE', 1.0); _m = _m * (1 - _w); _b = _b * (1 - _w)\n")
+rep("if MODE == 'room':                    # the soft top light",
+    "if MODE in ('room', 'column'):        # the soft top light")
+rep("(FACES_ if MODE != 'room' else [])", "(FACES_ if MODE not in ('room', 'column') else [])")
+rep("def write_png(path, arr, bits=8):\n    \"\"\"arr: H x W (grey) or H x W x 3, values 0..1.\"\"\"\n",
+    "COLBOX = None\n"
+    "if MODE == 'column':                  # the column's box: its outline plus 64 px of wall, full height, even width\n"
+    "    _c = np.nonzero((EDGE > -64 * px).any(0))[0]\n"
+    "    _x0 = int(_c[0]) // 2 * 2; _x1 = min(W, (int(_c[-1]) + 2) // 2 * 2)\n"
+    "    COLBOX = (_x0, 0, _x1, H)\n"
+    "def write_png(path, arr, bits=8):\n    \"\"\"arr: H x W (grey) or H x W x 3, values 0..1.\"\"\"\n"
+    "    if COLBOX: arr = arr[COLBOX[1]:COLBOX[3], COLBOX[0]:COLBOX[2]]\n")
+rep("'aspect': W / H, 'heightMin': HMIN, 'heightScale': HMAX - HMIN}, f, indent=2)",
+    "'aspect': W / H, 'heightMin': HMIN, 'heightScale': HMAX - HMIN, **({'box': COLBOX} if COLBOX else {})}, f, indent=2)")
+rep("r.image_settings.file_format = 'JPEG'; r.image_settings.quality = 94\n",
+    "if COLBOX:                            # (column: only its box is rendered)\n"
+    "    r.use_border = True; r.use_crop_to_border = True\n"
+    "    r.border_min_x, r.border_max_x = COLBOX[0] / W, COLBOX[2] / W\n"
+    "    r.border_min_y, r.border_max_y = 1 - COLBOX[3] / H, 1 - COLBOX[1] / H\n"
+    "r.image_settings.file_format = 'JPEG'; r.image_settings.quality = 94\n")
+
 # B2's NEAR rule, stone settings and light are kept as they are
 for must in ("NEAR = smoothstep(-0.006, -0.001, EDGE)", "env('STONE_FINISH', 0.8)", "env('WALL_FINISH', 0.87)",
              "env('STONE_GRIME', 0.45)", "env('WHITE', 1.0)", "env('ALBEDO', 0.84)", "env('KEY', 1.32)",

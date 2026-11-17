@@ -162,6 +162,23 @@ mask and the 8-bit height were PNGs, re-encoded losslessly (identical pixels) an
 `work/core/h_bust.py` (checked at 2560: the v2 arrays come out identical; the bust arrays are identical inside
 the bust box, the only part `make_hero_v5_height.py` takes from them).
 
+The room columns (scroll 11, in progress): fahmi's two relief pictures (`ref/columns/col-left.png`, `col-right.png`,
+cropped from his screenshots) go through the side figures' depth recipe (`make_sides.py --column`), the bake
+(`make_hero.py` column mode, on the room's stone, in a 4608-wide frame so the grain matches the room at 100vh), once
+with the column and once without (`RISE=0`, for its soft darkening on the wall), then into web files
+(`make_sides.py --column-pack`: colour + alpha, normal, shape, and one aux map with height, fold and mask). All of it,
+for new pictures too (same names), in one go:
+
+```bash
+for N in left right; do
+  HF_HOME=.hf HF_HUB_OFFLINE=1 .venv/bin/python -I make_sides.py --column $N ref/columns/col-$N.png
+  for R in 1 0; do (source v7_env.sh; COLUMN=$N RISE=$R WHITE=0.7 ALBEDO=0.0131 FILL=0.2 KEY=2.15 SUN_Z=1.0 ROOM_FALLOFF=0.10 \
+    ROOM_GRAIN=8.5 ROOM_FINE=1.5 ROOM_MID=0.65 ROOM_BROAD=2.9 CRACK_DIRT=0.5 N_WALL_CRACKS=0 \
+    /Applications/Blender.app/Contents/MacOS/Blender -b -P make_hero.py -- out/col/$N-$([ $R = 1 ] && echo b || echo flat) column); done
+  .venv/bin/python -I make_sides.py --column-pack $N out/col/$N-b out/col/$N-flat out/col/web
+done
+```
+
 `src/core/glsl/burn7.glsl` is the burn shader; the archived scroll7 has the same code inlined (npm test checks
 that they match). `tools/out/` also holds the 1:1 hover demo videos (8 s loop and a 16 s version).
 

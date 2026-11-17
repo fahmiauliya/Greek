@@ -7,11 +7,11 @@
 // It is a tablist: "Selected Project" and "Recent Work" are tabs (links to #selected-project / #recent-work,
 // aria-selected, roving tabindex, arrow keys / Home / End). States, inactive tab only: hover (lighter, edge light
 // drawing out from the tab's centre, brighter border, white label), pressed (darker, label 1 px down).
-// Motion (below the plaque code): once the burn has cleared the window the nav comes out of the wall: a damp stain
-// seeps out, the plaque's shadow appears in it, the plaque is uncovered and lifts off the wall (rough edges, no fades,
-// no particles). It lives under the burn: scrolling back up, the wall closes over it; a cursor light glides along
-// the silver near the pointer; switching tabs wipes the light across from the old tab to the new one. Each runs only
-// while it moves; nothing moves at rest. Reduced motion: no wipe, an instant reveal.
+// Motion (below the plaque code): once the burn has cleared the window the nav rises out of the room's stone the
+// way the home page's intro text rises out of the wall (a liquid front from the centre, each pixel rising behind
+// it). It lives under the burn: scrolling back up, the wall closes over it; a cursor light glides along the silver
+// near the pointer; switching tabs wipes the light across from the old tab to the new one. Each runs only while it
+// moves; nothing moves at rest. Reduced motion: no wipe, an instant reveal.
 
 // ---- v3 tab plaque (Figma "Tab button · plaque v3", set 149:6) ----
 // SVG units: 740 x 110 viewBox drawn at 407 x 60.5 CSS px (1 unit = 0.55 px).
@@ -154,20 +154,20 @@ const PLAQUE_CSS = `
 .gn:has(.gn-tab-selected:active) .gn-dim-selected .gn-iborder, .gn:has(.gn-tab-recent:active) .gn-dim-recent .gn-iborder { stroke-opacity:.45; }
 /* labels: each hit area is centred on its tab centre (x 107.8 / 299.2 px of 407; y 15-46.5 of 60.5) */
 .gn-tabs { position:absolute; inset:0; }
-.gn a { position:absolute; top:24.79%; height:52.07%; width:47.03%; display:flex; align-items:center; justify-content:center; text-decoration:none; cursor:pointer; -webkit-tap-highlight-color:transparent; }
+.gn .gn-tab { position:absolute; top:24.79%; height:52.07%; width:47.03%; display:flex; align-items:center; justify-content:center; text-decoration:none; cursor:pointer; -webkit-tap-highlight-color:transparent; appearance:none; -webkit-appearance:none; border:0; margin:0; padding:0; background:none; font:inherit; color:inherit; }
 .gn .gn-tab-selected { left:2.97%; }
 .gn .gn-tab-recent { left:50%; }
-.gn a[aria-selected="true"] { cursor:default; }
-.gn a span { display:block; font:400 12px/1 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; letter-spacing:.6px; text-transform:uppercase; white-space:nowrap;
+.gn .gn-tab[aria-selected="true"] { cursor:default; }
+.gn .gn-tab span { display:block; font:400 12px/1 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; letter-spacing:.6px; text-transform:uppercase; white-space:nowrap;
   color:transparent; -webkit-background-clip:text; background-clip:text;
   background-image:linear-gradient(#a9abaf, #95979b 55%, #7f8185);
   filter:drop-shadow(0 .75px .5px rgba(0,0,0,.8));
   transform:translate(var(--gn-dx, 0px), var(--gn-dy, 0px)); }
-.gn a[aria-selected="true"] span { background-image:linear-gradient(#ffffff, #f1f1f1 55%, #c8c9cb); -webkit-text-stroke:.3px #141415; filter:drop-shadow(0 .75px .5px rgba(0,0,0,.9)); }
-.gn a[aria-selected="false"]:hover span { background-image:linear-gradient(#f4f5f6, #e4e5e7 55%, #bfc1c4); }
-.gn a[aria-selected="false"]:active span { background-image:linear-gradient(#dcdee1, #c6c8cb 55%, #9c9ea2); transform:translate(var(--gn-dx, 0px), calc(var(--gn-dy, 0px) + 1px)); }
-.gn a:focus-visible { outline:none; }
-.gn a:focus-visible span { filter:drop-shadow(0 0 2.5px rgba(236,238,241,.95)) drop-shadow(0 .75px .5px rgba(0,0,0,.9)); }
+.gn .gn-tab[aria-selected="true"] span { background-image:linear-gradient(#ffffff, #f1f1f1 55%, #c8c9cb); -webkit-text-stroke:.3px #141415; filter:drop-shadow(0 .75px .5px rgba(0,0,0,.9)); }
+.gn .gn-tab[aria-selected="false"]:hover span { background-image:linear-gradient(#f4f5f6, #e4e5e7 55%, #bfc1c4); }
+.gn .gn-tab[aria-selected="false"]:active span { background-image:linear-gradient(#dcdee1, #c6c8cb 55%, #9c9ea2); transform:translate(var(--gn-dx, 0px), calc(var(--gn-dy, 0px) + 1px)); }
+.gn .gn-tab:focus-visible { outline:none; }
+.gn .gn-tab:focus-visible span { filter:drop-shadow(0 0 2.5px rgba(236,238,241,.95)) drop-shadow(0 .75px .5px rgba(0,0,0,.9)); }
 @media (max-width:439px) { .gn-stars { display:none; } }
 `;
 
@@ -176,7 +176,7 @@ const PLAQUE_CSS = `
 async function centreLabels(nav) {
   try { await document.fonts.load("12px 'GFS Neohellenic'"); } catch (e) {}
   const ctx = document.createElement('canvas').getContext('2d');
-  nav.querySelectorAll('.gn-tabs a span').forEach(span => {
+  nav.querySelectorAll('.gn-tabs .gn-tab span').forEach(span => {
     span.style.setProperty('--gn-dx', '0px');
     span.style.setProperty('--gn-dy', '0px');
     const cs = getComputedStyle(span);
@@ -197,62 +197,51 @@ async function centreLabels(nav) {
 }
 
 
-// ---- the nav's motion (scroll 11): stain reveal, cursor light, tab-switch wipe, hover draw-out ----
+// ---- the nav's motion (scroll 11): rise reveal, cursor light, tab-switch wipe, hover draw-out ----
 // All of it runs only while something changes, then stops its rAF; nothing moves at rest.
 //
-// The reveal (about 1.1 s), everything uncovered by one rough edge, never faded:
-//   (a) 0 - .45 s     a damp-stone stain seeps out from the centre (a darkening of the wall, a faint wet rim);
-//   (b) .30 - .70 s   the plaque's soft shadow appears in it, flat, as if pressed into the wall;
-//   (c) .55 - 1.0 s   the plaque itself (art and labels) is uncovered from the centre (a clip on the nav);
-//       .55 - 1.1 s   meanwhile the stain dries back, shrinking under the plaque until it is gone;
-//   (d) .80 - 1.1 s   the shadow's offsets grow to their final values: the plaque lifts off the wall.
-// The three shapes are blobs with the same rough edge (a fixed seed, so the same every time; only their size grows).
-// At rest the plaque's and the shadow's blobs stay at full size, so the end changes nothing. The nav lives under
-// the burn: going back up the wall closes over it; once covered, reset() puts it away silently.
+// The reveal is the home page's own: the nav rises out of the room's stone the way the intro text rises out of
+// the white wall (composite9.frag.glsl, textRise; the intro's tools/make_reveal_times2.py): a wavy liquid front
+// blooms out from the centre gem (0.5 s to cross the plaque, the same domain-warped lobes and radial smears), and
+// behind it each pixel rises over 0.25 s, ease-out cubic. Here the front is normalised to the plaque's long shape
+// so it reaches both tips together, and "rising" is the nav's own look (art, labels, shadow) coming up per pixel
+// through a mask on the nav's box, while the shadow lengthens from flat (dy 0) to its resting offsets. At the end
+// the mask is removed: the nav is then drawn exactly as at rest.
 
-const T_END = 1.1;
-const CX0 = 370, CY0 = 56;                   // the plaque's centre (SVG units, 740 x 110)
 const DIV = 370;                             // the divider
 const PANEL_X = { selected: [17, 367], recent: [373, 723] };
 const WIPE = 0.3;
-const SILVER = '#eceef1';                    // the wipe's light and glints: neutral silver-white (no blue)
+const SILVER = '#eceef1';                    // the wipe's light and glints: neutral silver-white
+const GEM = [370, 56], HALF = [364, 30];     // the centre gem and the plaque's half-extent (tip, rim), SVG units
+const SPREAD = 0.5, RAMP = 0.25;             // as the intro text: the front's crossing time and each pixel's rise
+const PAD = { x: 40, top: 40, bottom: 60 };  // the mask's margin around the nav's box (CSS px): room for the shadow
 const clamp01 = (x) => Math.min(Math.max(x, 0), 1);
-const span01 = (t, a, b) => clamp01((t - a) / (b - a));
-const easeOut = (u) => 1 - Math.pow(1 - u, 3);
-const easeInOut = (u) => (u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2);
-const smooth = (u) => u * u * (3 - 2 * u);
 const RM = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-// a rough blob: a superellipse (the plaque's long shape) whose radius wobbles by a fixed fbm in the angle, plus a
-// finer crinkle; scaled by s from the centre. N vertices; one seed per blob, one edge character for all three
-function makeBlob(seed, A, B) {
-  let x = seed * 9301 + 49297;
-  const rnd = () => ((x = (x * 9301 + 49297) % 233280) / 233280);
-  const waves = [];
-  for (let k = 2; k <= 9; k++) waves.push([k, rnd() * Math.PI * 2, 1 / k]);           // the broad wobble
-  const crinkle = [];
-  for (let k = 23; k <= 71; k += 4) crinkle.push([k, rnd() * Math.PI * 2, rnd() + 0.5]);   // the crinkle: a rough, stony edge
-  const norm = waves.reduce((a, w) => a + w[2], 0), cnorm = crinkle.reduce((a, w) => a + w[2], 0);
-  const N = 128, pts = [];
-  for (let i = 0; i < N; i++) {
-    const th = (i / N) * Math.PI * 2, c = Math.cos(th), sn = Math.sin(th);
-    const se = Math.pow(Math.pow(Math.abs(c / A), 5) + Math.pow(Math.abs(sn / B), 5), -1 / 5);   // superellipse, n 5
-    let n = 0, cr = 0; for (const [k, ph, a] of waves) n += a * Math.sin(k * th + ph);
-    for (const [k, ph, a] of crinkle) cr += a * Math.sin(k * th + ph);
-    const r = se * (1 + 0.08 * n / norm) + 4.5 * cr / cnorm * 2;   // broad wobble +-8 %, crinkle +-~4 units (2 px) at full size
-    pts.push([c * r, sn * r]);
-  }
-  return {
-    d: (s) => (s <= 0 ? 'M0 0Z' : 'M' + pts.map(([px, py]) => (CX0 + px * s).toFixed(2) + ' ' + (CY0 + py * s).toFixed(2)).join('L') + 'Z'),
-    css: (s) => 'polygon(' + (s <= 0 ? [[CX0, CY0], [CX0, CY0], [CX0, CY0]] : pts.map(([px, py]) => [CX0 + px * s, CY0 + py * s]))
-      .map(([px, py]) => `${(px / PW * 100).toFixed(3)}% ${(py / PH * 100).toFixed(3)}%`).join(', ') + ')',
-  };
+// burn7-noise.glsl's gradient noise (bh2 / bgn), in JS, so the front has the same character as on the wall
+const fract = (v) => v - Math.floor(v);
+function bh2(x, y) {
+  const a = x * 127.1 + y * 311.7, b = x * 269.5 + y * 183.3;
+  return [-1 + 2 * fract(Math.sin(a) * 43758.5453123), -1 + 2 * fract(Math.sin(b) * 43758.5453123)];
 }
-// final sizes (units): the stain reaches the plaque + 24 px at the sides and 14 px above / below (at 0.55 px per unit:
-// 44 and 26 units); the shadow blob and the plaque blob are sized to contain every pixel they show (checked)
-const STAIN = makeBlob(7, 370 + 44, 30 + 26);
-const SHADOW = makeBlob(11, 470, 125);
-const PLATE = makeBlob(3, 470, 70);
+function bgn(x, y) {
+  const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+  const g = (cx, cy) => { const h = bh2(ix + cx, iy + cy); return h[0] * (fx - cx) + h[1] * (fy - cy); };
+  const a = g(0, 0), b = g(1, 0), c = g(0, 1), d = g(1, 1);
+  return (a + (b - a) * ux) + ((c + (d - c) * ux) - (a + (b - a) * ux)) * uy;
+}
+// textRise's start time for a point (CSS px); centre and half-extents in CSS px; s = CSS px per px of the 3840 frame
+function riseStart(px, py, cx, cy, rx, ry, s) {
+  const nx = (px - cx) / rx, ny = (py - cy) / ry;
+  const r = Math.min(Math.hypot(nx, ny), 1.35);
+  const f0 = px / s, f1 = py / s;
+  const w0 = 110 * bgn(f0 / 440 + 12.3, f1 / 440 + 4.1) * 3.2, w1 = 110 * bgn(f0 / 440 + 1.7, f1 / 440 + 13.9) * 3.2;
+  const liquid = Math.min(Math.max(bgn((f0 + w0) / 300 + 5.5, (f1 + w1) / 300 + 2.2) * 3.2, -3), 3);
+  const a = Math.atan2(ny, nx);
+  const polar = (0.83 * Math.cos(3 * a + 1.9) + 0.48 * Math.cos(4 * a + 4.4) + 0.37 * Math.cos(5 * a + 0.7)
+               + 0.40 * Math.cos(6 * a + 2.8) + 0.25 * Math.cos(7 * a + 5.6)) / 0.80;
+  return Math.max(SPREAD * (r + 0.22 * liquid * clamp01(r * 3) + 0.10 * polar * clamp01(r * 2)), 0);
+}
 
 const MOTION_CSS = `
   /* under the burn: above the room and its cards (same z, later in the page), below the hero canvas (z 2), so the
@@ -260,11 +249,13 @@ const MOTION_CSS = `
   .gn-wrap { position: fixed; top: 10px; left: 0; right: 0; z-index: 1; display: flex; justify-content: center; pointer-events: none; }
   @media (max-width: 699px) { .gn-wrap { top: 2px; } }
   .gn-box { position: relative; }
+  /* while the reveal runs, the box the mask covers is the nav plus room for its shadow (the padding is cancelled by
+     the margin); at rest it is the nav alone: Chrome draws the nav in a larger box up to 2/255 differently */
+  .gn-box.gn-rising { padding: ${PAD.top}px ${PAD.x}px ${PAD.bottom}px; margin: -${PAD.top}px -${PAD.x}px -${PAD.bottom}px;
+    -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
   .gn-cursor { mix-blend-mode: screen; }
-  .gn-under { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
-  .gn-stain { fill: rgba(0, 0, 0, 0.28); stroke: rgba(255, 255, 255, 0.05); stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
   /* the click areas: each tab from its outer tip to the divider, the plaque's full height plus 6 px */
-  .gn a::before { content: ''; position: absolute; top: calc(-2.22% - 6px); bottom: calc(-2.55% - 6px); }
+  .gn .gn-tab::before { content: ''; position: absolute; top: calc(-2.22% - 6px); bottom: calc(-2.55% - 6px); }
   .gn .gn-tab-selected::before { left: -4.6%; right: 0; }
   .gn .gn-tab-recent::before { left: 0; right: -4.6%; }
   /* hover: the inactive tab's edge light draws out from the tab's centre */
@@ -284,8 +275,7 @@ const MOTION_CSS = `
 `;
 
 // extra SVG layers: the cursor light (masked to the silver frame band, the rim and the three gems), the wipe's soft
-// light bars (clipped to the panel), clip paths for the wipe, and the reveal's pieces (the stain, the shadow alone,
-// and the blobs that uncover the shadow and the plaque)
+// light bars (clipped to the panel), and clip paths for the wipe
 function motionLayers() {
   const band = pB('M6 32L36 2L704 2L734 32L704 62L36 62Z' + 'M17 32L40 9L700 9L723 32L700 55L40 55Z');
   const rim = pB('M6.8 32L36.3 2.7L703.7 2.7L733.2 32');
@@ -315,29 +305,13 @@ export function createGameNav({ tabs, panelId, onSelect }) {
   wrap.className = 'gn-wrap';
   const keys = tabs.map(([key]) => key);
   wrap.innerHTML = `<div class="gn-box"><nav class="gn" aria-label="Projects" data-active="${keys[0]}">${plaqueArt(keys, STAR_X)}<div class="gn-tabs" role="tablist" aria-label="Projects">`
-    + tabs.map(([key, label, id], i) => `<a class="gn-tab-${key}" id="tab-${id}" role="tab" href="#${id}" aria-controls="${panelId}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}"><span>${label}</span></a>`).join('')
+    + tabs.map(([key, label, id], i) => `<button type="button" class="gn-tab gn-tab-${key}" id="tab-${id}" role="tab" aria-controls="${panelId}" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}"><span>${label}</span></button>`).join('')
     + '</div></nav></div>';
   document.body.appendChild(wrap);
-  const nav = wrap.querySelector('.gn'), svg = nav.querySelector('.gn-art');
+  const box = wrap.querySelector('.gn-box'), nav = wrap.querySelector('.gn'), svg = nav.querySelector('.gn-art');
   svg.insertAdjacentHTML('beforeend', motionLayers());
-  // the reveal's under-layer, a second SVG behind the nav (the nav's own clip uncovers only the plaque): the stain,
-  // then the plaque's soft shadow on its own (taken off the bed, which keeps its dark fill), uncovered by its blob
-  const bed = svg.querySelector('path[filter="url(#gn-bed)"]');
-  nav.insertAdjacentHTML('beforebegin', `<svg class="gn-under" viewBox="0 0 ${PW} ${PH}" aria-hidden="true" focusable="false"><defs>
-      <filter id="gn-shadow" x="-15%" y="-150%" width="130%" height="400%">
-        <feGaussianBlur in="SourceAlpha" stdDeviation="16" result="b1"/><feOffset class="gn-dy1" in="b1" dy="8" result="o1"/>
-        <feFlood flood-color="#000" flood-opacity=".30"/><feComposite in2="o1" operator="in" result="s1"/>
-        <feGaussianBlur in="SourceAlpha" stdDeviation="3" result="b2"/><feOffset class="gn-dy2" in="b2" dy="2" result="o2"/>
-        <feFlood flood-color="#000" flood-opacity=".25"/><feComposite in2="o2" operator="in" result="s2"/>
-        <feMerge><feMergeNode in="s1"/><feMergeNode in="s2"/></feMerge></filter>
-      <clipPath id="gn-clip-shadow" clipPathUnits="userSpaceOnUse"><path d="M0 0Z"/></clipPath></defs>
-    <path class="gn-stain" d="M0 0Z"/>
-    <g clip-path="url(#gn-clip-shadow)"><path d="${bed.getAttribute('d')}" fill="${LEAD}" filter="url(#gn-shadow)"/></g></svg>`);
-  bed.removeAttribute('filter');
-  const under = wrap.querySelector('.gn-under');
-  const stain = under.querySelector('.gn-stain'), clipShadow = under.querySelector('#gn-clip-shadow path');
-  const dy1 = under.querySelector('.gn-dy1'), dy2 = under.querySelector('.gn-dy2');
-
+  const offs = [...svg.querySelectorAll('#gn-bed feOffset')];                       // the shadow's two offsets (dy 8, 2)
+  const OFF_DY = offs.map((o) => +o.getAttribute('dy'));
   const link = Object.fromEntries(keys.map((key) => [key, nav.querySelector('.gn-tab-' + key)]));
   for (const key of keys) link[key].addEventListener('click', (e) => { e.preventDefault(); onSelect(key); });
   nav.querySelector('[role="tablist"]').addEventListener('keydown', (e) => {
@@ -346,7 +320,7 @@ export function createGameNav({ tabs, panelId, onSelect }) {
     if (j < 0 || j >= keys.length || e.key === 'Tab') return;
     e.preventDefault(); onSelect(keys[j]); link[keys[j]].focus();
   });
-  centreLabels(nav);                     // laid out now (uncovered later, not hidden); waits for the font itself
+  centreLabels(nav);                     // laid out now (masked out of sight, not hidden); waits for the font itself
 
   // the wipe's clip rects, on every lit / dim group of each tab
   const wc = {};
@@ -357,29 +331,48 @@ export function createGameNav({ tabs, panelId, onSelect }) {
   const fronts = [...svg.querySelectorAll('.gn-wipe-front')];
   const spot = svg.querySelector('.gn-spot');
 
-  // ---------------------------------------------------------------- the reveal at time t (seconds, 0 .. T_END)
-  // At the end the nav goes back to exactly its usual drawing: the bed's own shadow filter, no under-layer, no clip
-  // (Chrome draws the shadow split off, or the nav under a many-sided clip, up to 6/255 differently); that last frame
-  // is the only change, inside the plaque and at most 6 levels.
-  function finalLook(on) {
-    if (on) { bed.setAttribute('filter', 'url(#gn-bed)'); under.style.display = 'none'; nav.style.clipPath = 'none'; }
-    else { bed.removeAttribute('filter'); under.style.display = ''; }
+  // ---------------------------------------------------------------- the reveal: per-pixel start times, then a mask
+  const mask = document.createElement('canvas'), mg = mask.getContext('2d');
+  let starts = null, img = null, tEnd = 0;
+  function prepare() {                  // the start time of every pixel of the box (CSS px; the mask is upscaled on HiDPI)
+    box.classList.add('gn-rising');
+    const b = box.getBoundingClientRect(), n = nav.getBoundingClientRect(), k = n.width / PW;
+    const W = Math.max(1, Math.round(b.width)), H = Math.max(1, Math.round(b.height));
+    mask.width = W; mask.height = H; img = mg.createImageData(W, H);
+    const cx = n.left + GEM[0] * k, cy = n.top + GEM[1] * k, rx = HALF[0] * k, ry = HALF[1] * k;
+    const s = Math.max(window.innerWidth, 2 * window.innerHeight) / 3840;    // the wall frame's px scale, as on home
+    starts = new Float32Array(W * H); tEnd = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const t = riseStart(b.left + x + 0.5, b.top + y + 0.5, cx, cy, rx, ry, s);
+      starts[y * W + x] = t; if (t > tEnd) tEnd = t;
+    }
+    tEnd += RAMP;
+    for (let i = 0; i < W * H; i++) { img.data[i * 4] = img.data[i * 4 + 1] = img.data[i * 4 + 2] = 255; }
   }
-  function drawReveal(t) {
-    if (t >= T_END) { finalLook(true); nav.style.visibility = 'visible'; return; }
-    finalLook(false);
-    const stainGrow = easeOut(span01(t, 0, 0.45)), stainDry = smooth(span01(t, 0.55, T_END));
-    stain.setAttribute('d', STAIN.d(stainGrow * (1 - stainDry)));
-    clipShadow.setAttribute('d', SHADOW.d(easeOut(span01(t, 0.30, 0.70))));
-    nav.style.clipPath = PLATE.css(easeInOut(span01(t, 0.55, 1.0)));   // the plaque, art and labels together
-    const lift = smooth(span01(t, 0.80, T_END));
-    dy1.setAttribute('dy', (8 * lift).toFixed(3)); dy2.setAttribute('dy', (2 * lift).toFixed(3));
-    nav.style.visibility = under.style.visibility = t <= 0 ? 'hidden' : 'visible';
+  function drawReveal(t) {              // t: seconds into the reveal; < 0: hidden; >= tEnd: as at rest (no mask)
+    if (t >= tEnd && starts) {
+      box.classList.remove('gn-rising'); box.style.webkitMaskImage = box.style.maskImage = '';
+      offs.forEach((o, i) => o.setAttribute('dy', OFF_DY[i]));
+      box.style.visibility = 'visible';
+      return;
+    }
+    box.style.visibility = t <= 0 ? 'hidden' : 'visible';
+    if (!starts || !box.classList.contains('gn-rising')) prepare();
+    const d = img.data;
+    for (let i = 0, n = starts.length; i < n; i++) {
+      const u = clamp01((t - starts[i]) / RAMP);
+      d[i * 4 + 3] = Math.round(255 * (1 - (1 - u) * (1 - u) * (1 - u)));
+    }
+    mg.putImageData(img, 0, 0);
+    const url = `url(${mask.toDataURL()})`;
+    box.style.webkitMaskImage = box.style.maskImage = url;
+    const g = 1 - Math.pow(1 - clamp01(t / tEnd), 3);                              // the shadow lengthens as it rises
+    offs.forEach((o, i) => o.setAttribute('dy', (OFF_DY[i] * g).toFixed(3)));
   }
 
   // ---------------------------------------------------------------- one loop for everything that moves
   const st = {
-    on: null, t: 0, t0: null,                         // reveal: time since it started (it only plays forward)
+    on: null, t: 0, t0: null,                         // reveal: seconds since it started (it only plays forward)
     wipe: null,                                       // { from, to, t0 }
     lightX: 120, lightV: 0, lightTarget: 120, near: false,
   };
@@ -391,10 +384,10 @@ export function createGameNav({ tabs, panelId, onSelect }) {
     const t = now(), dt = Math.min(0.05, Math.max(0.001, t - last)); last = t;
     let more = false;
     // ---- reveal
-    if (st.t0 !== null && st.t < T_END) {
-      st.t = Math.min(T_END, st.t + dt);
+    if (st.t0 !== null && st.t < tEnd) {
+      st.t = Math.min(tEnd, st.t + dt);
       drawReveal(st.t);
-      if (st.t < T_END) more = true;
+      if (st.t < tEnd) more = true;
     }
     // ---- tab-switch wipe
     if (st.wipe) {
@@ -432,11 +425,12 @@ export function createGameNav({ tabs, panelId, onSelect }) {
   // the cursor light follows the pointer near the plaque (within ~120 px)
   window.addEventListener('pointermove', (e) => {
     if (!st.on || RM()) return;
-    const r = nav.getBoundingClientRect(), PAD = 120;
-    const near = e.clientX > r.left - PAD && e.clientX < r.right + PAD && e.clientY > r.top - PAD && e.clientY < r.bottom + PAD;
+    const r = nav.getBoundingClientRect(), P = 120;
+    const near = e.clientX > r.left - P && e.clientX < r.right + P && e.clientY > r.top - P && e.clientY < r.bottom + P;
     const tx = near ? Math.min(Math.max((e.clientX - r.left) / r.width * PW, 6), PW - 6) : 120;
     if (near !== st.near || tx !== st.lightTarget) { st.near = near; st.lightTarget = tx; kick(); }
   }, { passive: true });
+  window.addEventListener('resize', () => { starts = null; }, { passive: true });   // the start times follow the layout
 
   // show(true): the burn has cleared the window. The first time (or after a reset) the reveal plays; otherwise the
   // nav is already drawn and simply becomes active again. show(false): back under the closing wall, no animation,
@@ -448,8 +442,9 @@ export function createGameNav({ tabs, panelId, onSelect }) {
     nav.inert = !v;
     if (!v) { st.near = false; st.lightTarget = 120; return; }
     if (st.t0 !== null) return;                                        // already revealed (or revealing)
-    st.t0 = now();
-    if (RM()) { st.t = T_END; drawReveal(T_END); return; }
+    st.t0 = now(); st.t = 0; starts = null; prepare();
+    if (RM()) { st.t = tEnd; drawReveal(tEnd); return; }
+    drawReveal(0);
     kick();
   }
   function reset() {
@@ -458,9 +453,9 @@ export function createGameNav({ tabs, panelId, onSelect }) {
     st.t = 0; st.t0 = null;
     st.lightX = st.lightTarget = 120; st.lightV = 0; spot.setAttribute('cx', 120);
     if (st.wipe) { nav.classList.remove('gn-wiping'); delete nav.dataset.lab; for (const id in wc) { wc[id].setAttribute('x', 0); wc[id].setAttribute('width', PW); } st.wipe = null; }
-    drawReveal(0);
+    box.style.visibility = 'hidden';
   }
-  drawReveal(0);
+  box.style.visibility = 'hidden';
   show(false);
   return {
     el: wrap,

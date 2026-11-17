@@ -30,8 +30,8 @@ OUT = os.path.abspath(argv[0] if argv else 'out')
 MODE = argv[1] if len(argv) > 1 else 'final'
 os.makedirs(OUT, exist_ok=True)
 
-W, H = {'final': (3840, 1920), 'preview': (2560, 1280), 'quick': (2048, 1024), 'final_bleed': (4096, 2176), 'preview_bleed': (2730, 1450), 'room': (2880, 1620)}[MODE]
-GW, GH = {'final': (2560, 1280), 'preview': (2560, 1280), 'quick': (2048, 1024), 'final_bleed': (2560, 1360), 'preview_bleed': (2048, 1088), 'room': (1440, 810)}[MODE]  # mesh cells
+W, H = {'final': (3840, 1920), 'preview': (2560, 1280), 'quick': (2048, 1024), 'final_bleed': (4096, 2176), 'preview_bleed': (2730, 1450), 'room': (2880, 1620), 'column': (int(os.environ.get('COL_FRAME_W', 4608)), int(os.environ.get('COL_H', 2400)))}[MODE]
+GW, GH = {'final': (2560, 1280), 'preview': (2560, 1280), 'quick': (2048, 1024), 'final_bleed': (2560, 1360), 'preview_bleed': (2048, 1088), 'room': (1440, 810), 'column': (2304, 1200)}[MODE]  # mesh cells
 HERE = os.path.dirname(os.path.abspath(__file__)) if '__file__' in globals() else os.getcwd()
 ENGINE = os.environ.get('ENGINE', 'EEVEE').upper()
 env = lambda k, d: float(os.environ.get(k, d))
@@ -55,6 +55,10 @@ def smoothstep(e0, e1, x):
     return t * t * (3 - 2 * t)
 
 def load_hero(name):
+    if MODE == 'column':
+        a = np.load(os.path.join(HERE, 'work', 'col_%s_%s.npy' % (os.environ['COLUMN'], name))).astype(F32)
+        if a.shape != (H, W): raise SystemExit('work/col_*_%s.npy is %s, not %s: run make_sides.py --column' % (name, a.shape, (H, W)))
+        return a
     if MODE == 'room':                # a plain wall: nothing carved, every pixel outside the (absent) outline
         return np.full((H, W), -1.0 if name == 'edge' else 0.0, F32)
     a = np.load(os.path.join(HERE, 'work', 'hero_%s.npy' % name)).astype(F32)
@@ -265,7 +269,7 @@ def more_cracks():
         new[j0:j1, i0:i1] = np.minimum(new[j0:j1, i0:i1], -CRACK_D * 1.2 * np.clip(1 - d * d, 0, 1))
     # off the faces and off the carved words, so everything stays readable
     protect = np.zeros((H, W), F32)
-    for (fx, fy, fr) in (FACES_ if MODE != 'room' else []):   # (room: no faces to keep clear)
+    for (fx, fy, fr) in (FACES_ if MODE not in ('room', 'column') else []):   # (room: no faces to keep clear)
         protect = np.maximum(protect, 1 - smoothstep(fr * 0.8, fr * 1.2, np.hypot(X - fx, Y - fy)))
     words = load_hero('words')
     protect = np.maximum(protect, np.clip(blur(words, 6 * W / 3840) * 4, 0, 1))
@@ -329,6 +333,7 @@ NEAR = NEAR * RISE                                                   # v5-rise: 
 WALL = WALL_BIG + NEAR * WALL_SMALL
 SIDEM = np.load(os.path.join(HERE, 'work', 'hero_side.npy')).astype(F32) if os.path.exists(os.path.join(HERE, 'work', 'hero_side.npy')) else np.zeros((H, W), F32)
 SIDEM = SIDEM if SIDEM.shape == (H, W) else np.zeros((H, W), F32)    # v5: the side figures (edge clean-up applies only there)
+if MODE == 'column': SIDEM = load_hero('side')                       # (column: the side figures' edge rules)
 EB = env('EDGE_BAND', 6)                                            # px of clean band at the outline
 PIT = PIT * (smoothstep(0.0, 0.004, EDGE) * (1 - SIDEM) + smoothstep(EB * px, EB * px + 0.004, EDGE) * SIDEM)   # v2 rule on the core, v4 edge band on the side figures
 CRK = CRK * smoothstep(-0.050, -0.006, EDGE)                         # cracks fade out just past the pot
@@ -380,20 +385,30 @@ mask = outline * smoothstep(0.15, 0.4, keep)
 WHITE = env('WHITE', 1.0)
 ALB = env('ALBEDO', 0.84)
 tone = STONE['tone'] / float(np.median(STONE['tone']))
-if MODE == 'room':                    # the grain at the dark level, per band: fine speckle, mid grain, broad mottle
-    _d = tone - 1; _m = blur(_d, 4); _b = blur(_d, 24)
+if MODE in ('room', 'column'):        # the grain at the dark level, per band: fine speckle, mid grain, broad mottle
+    _r = W / 2880 if MODE == 'column' else 1                         # (column: the same bands on screen as the room)
+    _d = tone - 1; _m = blur(_d, 4 * _r); _b = blur(_d, 24 * _r)
+    if MODE == 'column':              # the room's strong gain is for the plain wall; on the column (and 16 px round it)
+        _w = smoothstep(-16 * px, 0.0, EDGE)   # the stone keeps its own variation, only COL_OBJ_GRAIN times stronger
+        _d = _d * (1 - _w) + _w * (env('COL_OBJ_GRAIN', 2.0) / env('ROOM_GRAIN', 1.0)) * _d / env('ROOM_FINE', 1.0); _m = _m * (1 - _w); _b = _b * (1 - _w)
     tone = np.clip(1 + env('ROOM_GRAIN', 1.0) * (env('ROOM_FINE', 1.0) * (_d - _m) + env('ROOM_MID', 1.0) * (_m - _b)
                                                + env('ROOM_BROAD', 1.0) * _b), 0.2, None)
 rim = 1 - smoothstep(0.0, 5 * px, np.abs(EDGE))                     # a few px either side of the outline
 tone = tone + rim * np.clip(1.0 - tone, 0, None) * env('RIM_CLEAN', 0.85)   # dirt there is mostly washed off
 if 'CRACK_LINE' in globals(): tone = tone * (1 - env('CRACK_DIRT', 0.0) * CRACK_LINE)   # v4: a little dirt settles in the cracks
 ALBEDO_RGB = stone.colour(tone, STONE['warm'], ALB, WHITE)
-if MODE == 'room':                    # the soft top light: a smooth falloff from the top of the wall to the bottom
+if MODE in ('room', 'column'):        # the soft top light: a smooth falloff from the top of the wall to the bottom
     ALBEDO_RGB = ALBEDO_RGB * (1 + env('ROOM_FALLOFF', 0.0) * (1 - 2 * smoothstep(-HY, HY, -Y)))[..., None]
 del STONE, tone
 
+COLBOX = None
+if MODE == 'column':                  # the column's box: its outline plus 64 px of wall, full height, even width
+    _c = np.nonzero((EDGE > -64 * px).any(0))[0]
+    _x0 = int(_c[0]) // 2 * 2; _x1 = min(W, (int(_c[-1]) + 2) // 2 * 2)
+    COLBOX = (_x0, 0, _x1, H)
 def write_png(path, arr, bits=8):
     """arr: H x W (grey) or H x W x 3, values 0..1."""
+    if COLBOX: arr = arr[COLBOX[1]:COLBOX[3], COLBOX[0]:COLBOX[2]]
     a = np.clip(arr, 0, 1)
     rng_ = np.random.default_rng(1)
     if bits == 8:
@@ -419,7 +434,7 @@ del MHF
 write_png(os.path.join(OUT, 'fold.png'), fold)
 write_png(os.path.join(OUT, 'mask.png'), np.round(mask * 255) / 255)
 with open(os.path.join(OUT, 'relief.json'), 'w') as f:
-    json.dump({'width': W, 'height': H, 'frame': [2.0, FH], 'aspect': W / H, 'heightMin': HMIN, 'heightScale': HMAX - HMIN}, f, indent=2)
+    json.dump({'width': W, 'height': H, 'frame': [2.0, FH], 'aspect': W / H, 'heightMin': HMIN, 'heightScale': HMAX - HMIN, **({'box': COLBOX} if COLBOX else {})}, f, indent=2)
 print('maps written', round(time.time() - t_start, 1), 's')
 
 # ---------------------------------------------------------------- Blender scene
@@ -535,6 +550,10 @@ else:
         if hasattr(ee, k):
             try: setattr(ee, k, v)
             except Exception as e: print('skip', k, e)
+if COLBOX:                            # (column: only its box is rendered)
+    r.use_border = True; r.use_crop_to_border = True
+    r.border_min_x, r.border_max_x = COLBOX[0] / W, COLBOX[2] / W
+    r.border_min_y, r.border_max_y = 1 - COLBOX[3] / H, 1 - COLBOX[1] / H
 r.image_settings.file_format = 'JPEG'; r.image_settings.quality = 94
 r.filepath = os.path.join(OUT, 'plaster.jpg')
 t = time.time(); bpy.ops.render.render(write_still=True)
