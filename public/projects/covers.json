@@ -1,3 +1,24 @@
 {
- "selected-01": true
+ "selected-01": [
+  780,
+  1316,
+  1480,
+  1552,
+  1976,
+  2112
+ ],
+ "selected-02": [
+  780,
+  1316,
+  1480,
+  1552,
+  1976,
+  2112
+ ],
+ "selected-03": true,
+ "selected-04": true,
+ "selected-05": true,
+ "selected-06": true,
+ "selected-07": true,
+ "selected-08": true
 }

@@ -1,0 +1,87 @@
+.bifrost-page {
+  --navigation-control-height: 28px;
+  background: var(--color-canvas);
+  color: #000;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.bifrost-header {
+  position: sticky;
+  top: 0;
+  z-index: 3;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 28px;
+  height: 63px;
+  align-items: center;
+  padding: 20px 16px 15px; /* a 28px row: the controls sit at y 20, as in Figma 185:7014 */
+}
+
+.bifrost-header-center { display: flex; align-items: center; gap: 4px; justify-self: center; }
+.bifrost-header-spacer { width: 28px; height: 28px; }
+
+.bifrost-main { width: calc(100% - 32px); margin-inline: auto; padding-bottom: 24px; }
+/* Same hero layout as Beam's (beam.css): three fixed columns, centred. */
+/* The intro (header + this) fills 98% of the screen height, content centred as before,
+   so the gallery's first row starts just above the bottom edge. The 79px is the 63px
+   header and this section's 16px bottom margin. */
+.bifrost-overview { display: grid; min-height: calc(98vh - 79px); min-height: calc(98svh - 79px); grid-template-columns: 285px 542px 285px; justify-content: center; align-content: center; gap: 16px; padding-block: 120px; margin-bottom: 16px; }
+.bifrost-details, .bifrost-description { display: flex; min-width: 0; flex-direction: column; justify-content: space-between; }
+/* Same layout as Beam: the summary and the story share the middle row, so the two sides
+   are the same height (Visit site lines up with the last summary row), and the equal
+   flexible rows around it centre that block on the cover, which spans all three. */
+.bifrost-overview { grid-template-rows: 1fr auto 1fr; }
+.bifrost-details, .bifrost-description { grid-row: 2; }
+.bifrost-cover { grid-row: 1 / 4; align-self: center; }
+.bifrost-details h1 { font: inherit; letter-spacing: 0.24px; }
+.bifrost-category { margin-top: 2px; color: rgb(0 0 0 / 60%); letter-spacing: -0.24px; }
+.bifrost-facts { margin: 12px 0 0; letter-spacing: -0.24px; }
+/* Labels get room for the longest ("Deliverables") so none wraps. */
+.bifrost-fact { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 20px; padding-block: 20px; border-bottom: 0.5px solid rgb(0 0 0 / 10%); }
+.bifrost-fact:last-child { padding-bottom: 0; border: 0; }
+.bifrost-fact dt, .bifrost-fact dd { margin: 0; color: rgb(0 0 0 / 60%); }
+.bifrost-fact dd > span { display: block; }
+/* The Visit site button, at the foot of the right column. */
+.bifrost-closing { display: flex; flex-direction: column; align-items: flex-start; gap: 16px; }
+.bifrost-visit-frame { display: block; padding: 0.5px; border-radius: var(--radius-control); background: #f0f0f0; }
+.bifrost-visit { display: flex; height: 25px; align-items: center; justify-content: center; gap: 4px; padding: 4px 12px 4px 14px; border: 0.5px solid rgb(0 0 0 / 10%); border-radius: var(--radius-control); background: linear-gradient(180deg, rgb(255 255 255 / 20%) 50%, rgb(230 230 230 / 20%)), #fff; box-shadow: inset 0 0.5px 0.5px rgb(255 255 255 / 60%), inset 0 -0.5px 0.5px rgb(0 0 0 / 20%); text-shadow: 0.5px 0.5px 1px rgb(0 0 0 / 15%), 0.3px 0.3px 0.4px rgb(0 0 0 / 20%); white-space: nowrap; }
+/* Shows Motion Lab's cover frame background while the cover motion loads. */
+.bifrost-cover { position: relative; overflow: hidden; height: 475px; background: #00281e; }
+.bifrost-description { color: rgb(0 0 0 / 60%); letter-spacing: -0.24px; }
+.bifrost-description > div p + p { margin-top: 16.8px; }
+
+.bifrost-gallery { container-type: inline-size; }
+/* One design pixel of the 1408px-wide Figma gallery. */
+.bifrost-gallery-rows { --u: calc(100cqw / 1408); display: flex; flex-direction: column; gap: calc(12 * var(--u)); }
+.bifrost-gallery-row { display: flex; gap: calc(12 * var(--u)); }
+.bifrost-gallery-column { display: flex; flex-direction: column; gap: calc(12 * var(--u)); }
+/* A motion fills its slot (BifrostGallery: the frame at its design size, stretched to fit). */
+.bifrost-motion-stage { position: absolute; inset: 0; overflow: hidden; }
+.bifrost-motion { position: relative; width: calc(var(--frame-width) * var(--u)); margin: 0; overflow: hidden; aspect-ratio: var(--frame-ratio); }
+.bifrost-motion-label { position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; text-shadow: 0.5px 0.5px 1px rgb(0 0 0 / 15%), 0.3px 0.3px 0.4px rgb(0 0 0 / 20%); }
+.bifrost-motion-label--light { color: #fff; }
+.bifrost-motion-label--dark { color: #000; }
+
+
+@media (max-width: 1245px) {
+  .bifrost-overview { grid-template-columns: minmax(0, 285fr) minmax(0, 542fr) minmax(0, 285fr); }
+  .bifrost-cover { height: auto; aspect-ratio: 542 / 475; }
+  .bifrost-details, .bifrost-description { gap: 24px; }
+}
+
+/* The supplied frame is desktop-only. Reflow the same content, in order,
+   when its three columns no longer fit; no additional mobile content. */
+@media (max-width: 900px) {
+  .bifrost-overview { grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); grid-template-rows: none; padding-block: 64px; }
+  .bifrost-details, .bifrost-description, .bifrost-cover { grid-row: auto; }
+  .bifrost-description { grid-column: 1 / -1; gap: 24px; }
+  .bifrost-cover { align-self: start; }
+}
+
+@media (max-width: 600px) {
+  .bifrost-main { width: calc(100% - 32px); }
+  .bifrost-overview { grid-template-columns: minmax(0, 1fr); gap: 32px; padding-block: 48px; }
+  .bifrost-gallery-rows, .bifrost-gallery-row, .bifrost-gallery-column { gap: 12px; }
+  .bifrost-gallery-row { flex-direction: column; }
+  .bifrost-motion { width: 100%; }
+}

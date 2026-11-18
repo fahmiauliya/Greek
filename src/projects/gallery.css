@@ -1,0 +1,73 @@
+/* The real project galleries (Beam, Bifrost) on the dark room's project page (#pd, src/sections/project-detail.js).
+   The gallery rules come from the Personal Website's beam.css and bifrost.css; the page parts (header, overview,
+   footer) are ours. The tiles keep their own light panels; the Figma guide lines are dropped.
+
+   .pw-gal is the scope: the Personal Website's global reset and tokens, applied only inside the gallery, so the
+   ported tiles lay out as they do there and nothing leaks into the room. */
+.pw-gal {
+  --color-canvas: #fafafa; --color-project: #ebebeb; --color-ink: #1b1b1b; --color-muted: rgba(27, 27, 27, 0.7);
+  --radius-control: 999px; --radius-project: 12px;
+  --font-family: 'Geist', Arial, sans-serif;
+  color: #000; font: 400 12px/1.4 var(--font-family); letter-spacing: normal;
+  -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision;
+}
+.pw-gal, .pw-gal *, .pw-gal *::before, .pw-gal *::after { box-sizing: border-box; }
+.pw-gal button, .pw-gal a { color: inherit; font: inherit; }
+.pw-gal button { border: 0; }
+.pw-gal a { text-decoration: none; }
+.pw-gal img { display: block; }
+.pw-gal p, .pw-gal h1, .pw-gal h2, .pw-gal h3, .pw-gal figure { margin: 0; }
+/* The hero's global canvas rule (greek-hero.js: position fixed, inset 0, 100% x 100%, z-index 2) is undone for the
+   ported pieces' canvases, back to the browser's defaults as on the Personal Website. The selector weighs (0,0,2): more
+   than the hero's 'canvas', less than the pieces' own classes, so their styles still win. */
+:where(.pw-gal) div canvas { position: static; inset: auto; width: auto; height: auto; display: inline; z-index: auto; touch-action: auto; }
+.pw-gal .scene-fit { position: absolute; inset: 0; overflow: hidden; }
+.pw-gal .scene-fit-stage { position: absolute; top: 0; left: 0; transform-origin: 0 0; }
+
+/* Beam (beam.css): 7 rows of 2, row 2 wide-left and row 5 wide-right */
+.pw-gal .beam-gallery { display: flex; flex-direction: column; gap: 12px; }
+.pw-gal .beam-gallery-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.pw-gal .beam-gallery-row--wide-left { grid-template-columns: minmax(0, 802fr) minmax(0, 384fr); aspect-ratio: 1198 / 479; }
+.pw-gal .beam-gallery-row--wide-right { grid-template-columns: minmax(0, 384fr) minmax(0, 802fr); aspect-ratio: 1198 / 479; }
+.pw-gal .beam-visual { position: relative; container-type: inline-size; min-width: 0; margin: 0; overflow: hidden; aspect-ratio: var(--visual-ratio); background: var(--color-project); content-visibility: auto; }
+.pw-gal .beam-gallery-row--wide-left .beam-visual, .pw-gal .beam-gallery-row--wide-right .beam-visual { aspect-ratio: auto; }
+.pw-gal .beam-visual--dark { background: #292929; color: #fff; }
+.pw-gal .beam-visual-preview { position: absolute; overflow: hidden; }
+.pw-gal .beam-visual-preview > img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.pw-gal .beam-motion-14, .pw-gal .beam-content-04, .pw-gal .beam-content-coded { position: absolute; inset: 0; }
+.pw-gal .beam-motion-14-frame { position: relative; width: 100%; height: 100%; background: var(--color-project); }
+.pw-gal .beam-motion-14-bar { position: absolute; top: 197.6px; left: 50%; transform: translateX(calc(-50% - 1px)); }
+/* no Figma guide lines: tiles 1-7 (SVG lines), 8-14 (images), 9-13 (their own Guides), motion 14 (its frame) */
+.pw-gal .beam-line-guides, .pw-gal .beam-guide, .pw-gal .beam-guides__line { display: none; }
+
+/* Bifrost (bifrost.css): the 1408 px Figma grid, scaled to the gallery's width */
+.pw-gal .bifrost-gallery { container-type: inline-size; }
+.pw-gal .bifrost-gallery-rows { --u: calc(100cqw / 1408); display: flex; flex-direction: column; gap: calc(12 * var(--u)); }
+.pw-gal .bifrost-gallery-row { display: flex; gap: calc(12 * var(--u)); }
+.pw-gal .bifrost-gallery-column { display: flex; flex-direction: column; gap: calc(12 * var(--u)); }
+.pw-gal .bifrost-motion-stage { position: absolute; inset: 0; overflow: hidden; }
+.pw-gal .bifrost-motion { position: relative; width: calc(var(--frame-width) * var(--u)); margin: 0; overflow: hidden; aspect-ratio: var(--frame-ratio); }
+/* (bifrost/labFrame.css, imported by the tiles that need it, resets text inside a ported Motion Lab frame) */
+
+@media (max-width: 600px) {
+  .pw-gal .beam-gallery-row, .pw-gal .beam-gallery-row--wide-left, .pw-gal .beam-gallery-row--wide-right { grid-template-columns: minmax(0, 1fr); aspect-ratio: auto; }
+  .pw-gal .beam-gallery-row--wide-left .beam-visual, .pw-gal .beam-gallery-row--wide-right .beam-visual { aspect-ratio: var(--visual-ratio); }
+  .pw-gal .bifrost-gallery-rows, .pw-gal .bifrost-gallery-row, .pw-gal .bifrost-gallery-column { gap: 12px; }
+  .pw-gal .bifrost-gallery-row { flex-direction: column; }
+  .pw-gal .bifrost-motion { width: 100%; }
+}
+
+/* the live coded cover, over the page's still (project-detail.js mounts it once the open has landed) */
+#pd .pd-img > .pd-live { position: absolute; inset: 0; z-index: 3; overflow: hidden; }   /* (above the still: the page canvases are position: fixed, z-index 2, from the hero's canvas rule) */
+#pd .pd-img > .pd-live > div { position: absolute; inset: 0; }
+
+/* a tile's still (shell.js) and its live tile over it (island.jsx): the still fills the shell's figure; the live
+   tile's own root sits over it, its figure filling the same box, see-through until its pieces have drawn (the still
+   shows through, then is hidden), so nothing pops */
+.pw-gal figure > .pw-still { position: absolute; left: 0; top: 0; display: block; max-width: none; }   /* its own size (2x), unscaled */
+.pw-gal figure > .pw-host { position: absolute; inset: 0; }
+.pw-gal figure > .pw-host > figure { position: absolute; inset: 0; width: 100%; height: 100%; aspect-ratio: auto; }
+.pw-gal .pw-host .beam-visual, .pw-gal .pw-host .beam-visual-preview, .pw-gal .pw-host .bifrost-motion, .pw-gal .pw-host .beam-motion-14-frame { background: transparent !important; }
+/* held (a live cover or tile not yet shown over its still): its CSS animations wait at their first frame too, as its
+   clocks do, so the frame it shows at the swap is the still's */
+.pw-gal[data-hold] *, .pw-gal [data-hold] * { animation-play-state: paused !important; }

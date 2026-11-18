@@ -41,6 +41,9 @@ function cleanUrls() {
 
 export default defineConfig({
   appType: 'mpa',             // no single-page fallback: a missing page is a 404, as on Vercel
+  // the project pages' coded pieces (src/projects/, from the Personal Website): React's JSX, and its '@shared' helpers
+  oxc: { jsx: { runtime: 'automatic', importSource: 'react' } },
+  resolve: { alias: { '@shared': resolve(ROOT, 'src/projects/shared') } },
   plugins: [cleanUrls()],
   server: { port: 5200, strictPort: true },
   preview: { port: 5200, strictPort: true },

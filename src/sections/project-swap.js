@@ -18,7 +18,9 @@ import { createRoomColumns } from './room-columns.js';
 import { TEST, REDUCED_MOTION } from '../core/hero-core.js';
 
 const SETS = [['selected', 'Selected Project', 'selected-project'], ['recent', 'Recent Work', 'recent-work']];
-const N = 6;
+const N = 6;                                 // cards per set (Recent Work); Selected has the Personal Website's 8
+const COUNT = { selected: 8, recent: N };
+const MAX = Math.max(...Object.values(COUNT));
 const ROOM = '#1d1b18';
 // the room's wall behind everything: the same bake as the column halves' wall (tools/make_hero.py COLUMN=room with
 // nothing carved, the room-v5 recipe), made to tile in x (its wrap cross-faded over 600 px), shown at the halves' scale
@@ -91,7 +93,7 @@ export function createProjectSwap() {
   const track = document.createElement('div'); track.id = 'room-track';
   // placeholder cards: an outline and a faint name, so the two sets can be told apart until the real cards come
   const set = ([key, label, id], i) => `<div class="set set-${key}" data-key="${key}"${i ? ' hidden' : ''}>`
-    + Array.from({ length: N }, (_, k) => { const n = String(k + 1).padStart(2, '0'); return `<a class="card" href="#project/${key}-${n}" data-n="${k + 1}"><span>${label} · ${n}</span></a>`; }).join('') + '</div>';
+    + Array.from({ length: COUNT[key] }, (_, k) => { const n = String(k + 1).padStart(2, '0'); return `<a class="card" href="#project/${key}-${n}" data-n="${k + 1}"><span>${label} · ${n}</span></a>`; }).join('') + '</div>';
   track.innerHTML = `<div id="room"><div id="room-panel" role="tabpanel" aria-labelledby="tab-${SETS[0][2]}">${SETS.map(set).join('')}</div></div><div id="room-spacer"></div>`;
   document.body.appendChild(track);
   const panel = track.querySelector('#room-panel');
@@ -106,14 +108,18 @@ export function createProjectSwap() {
   const sizeCards = () => {
     const vw = window.innerWidth, vh = window.innerHeight, el = track.querySelector('#room'), root = document.documentElement.style;
     let cw = vw < 700 ? vw - 32 : Math.round(0.448 * vw); if ((vw - cw) % 2) cw -= 1;
-    const ch = Math.round(cw / 2.08), htop = Math.round(0.291 * vh), gap = Math.round(0.049 * vh);
+    // the cards: the sketch's 2.08 : 1, made 20% taller (fahmi's ask), the cover showing more of its top and bottom
+    const ch = Math.round(cw / 2.08 * 1.2), htop = Math.round(0.291 * vh), gap = Math.round(0.049 * vh);
     for (const t of [el.style, root]) { t.setProperty('--cw', cw + 'px'); t.setProperty('--ch', ch + 'px'); }
-    // the open page's image: 15% bigger than the card about the same centre; the gallery moves down by the extra height,
+    // the open page's image: 15% wider than the card about the same centre, and 4 : 3 (as the other project images), so
+    // the cover shows more of its top and bottom than the card's crop; the gallery moves down by the extra height,
     // keeping its gap below the image
     let bw = Math.min(vw, Math.round(cw * 1.15)); if ((vw - bw) % 2) bw -= 1;   // (phones: at most the full width)
-    const bh = Math.round(bw / 2.08), btop = Math.round(htop + ch / 2 - bh / 2);
+    const bh = Math.round(bw * 3 / 4), btop = Math.round(htop + ch / 2 - bh / 2);
     root.setProperty('--htop', htop + 'px'); root.setProperty('--bw', bw + 'px'); root.setProperty('--bh', bh + 'px'); root.setProperty('--btop', btop + 'px');
-    root.setProperty('--hgap', Math.max(16, Math.round(0.791 * vh) - htop - ch) + 'px'); el.style.setProperty('--cgap', gap + 'px');
+    // (the gallery where it was before the cards grew: the cover's centre moved down by half the extra height)
+    const ch0 = Math.round(cw / 2.08);
+    root.setProperty('--hgap', Math.max(16, Math.round(0.791 * vh - htop - ch0 / 2 - ch / 2)) + 'px'); el.style.setProperty('--cgap', gap + 'px');
   };
   sizeCards();
   window.addEventListener('resize', sizeCards);                 // (before the columns' own resize: they read the cards)
@@ -123,7 +129,7 @@ export function createProjectSwap() {
   const columns = createRoomColumns({ room: roomEl, cards: panel });
   // a project's detail page (src/sections/project-detail.js); it opens with a stretch out of its card
   const detail = createProjectDetail({
-    sets: SETS, count: N, wall: ROOM_STONE, reducedMotion: REDUCED_MOTION,
+    sets: SETS, count: (key) => COUNT[key], wall: ROOM_STONE, reducedMotion: REDUCED_MOTION,
     onOpen: () => columns.pause && columns.pause(true),
     onClose: (p) => {
       if (columns.pause) columns.pause(false);
@@ -177,7 +183,7 @@ export function createProjectSwap() {
         [{ transform: `translateX(${x0}px)` }, { transform: `translateX(${x1}px)` }],
         { duration: SLIDE_MS, delay: i * STAGGER_MS, easing, fill: 'both' }));
       anims = [...go(out, 0, -dir * far, 'cubic-bezier(0.55, 0, 0.85, 0.35)'), ...go(inn, dir * far, 0, 'cubic-bezier(0.15, 0.65, 0.35, 1)')];
-      list.animate(SLIDE_MS + (N - 1) * STAGGER_MS + 80);   // the planes follow the slide
+      list.animate(SLIDE_MS + (MAX - 1) * STAGGER_MS + 80);   // the planes follow the slide
       Promise.all(anims.map((a) => a.finished)).then(() => {
         if (active !== key) return;
         out.hidden = true;

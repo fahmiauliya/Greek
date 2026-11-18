@@ -13,7 +13,15 @@
 // - Overview (Beam's grid, 1480 max, 3 columns 285 / 542 / 285, 16 px gaps): the facts, an icon slot, the
 //   description and Visit site. Gallery: 7 rows 12 px apart (2-up, or one wide and one narrow), empty outlined panels.
 //   Footer: "Let's Talk" and the links. Phones (under 760 px): one column, 16 px sides.
+// - Real projects (src/projects/shell.js: Selected 01 Beam, 02 Bifrost): their name on the plaque, their text in the
+//   overview, and their gallery from the Personal Website (its tiles in its pairing and proportions, at our width).
+//   While the open plays the gallery is its shell (the same layout and panel colours, no tiles), which is also what
+//   the open's picture is painted from; once it has landed, React renders the real gallery into that box and the
+//   live coded cover over the still (src/projects/island.jsx), and both are taken down again before the close
+//   paints its picture. Nothing of it runs once the page is closed.
 import { plaqueBarArt } from './game-nav.js';
+import { createBoing } from '../projects/boing.js';
+import { projectInfo, galleryShell, warm, coverPlace, preloadStills, stillImage, realSlugs, addStills } from '../projects/shell.js';
 
 const ROWS = ['even', 'wide-left', 'even', 'even', 'wide-right', 'even', 'even'];
 const HASH = /^#project\/([a-z]+)-(\d{2})$/;
@@ -25,6 +33,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     background: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08)) fixed, #1b1b1b ${wall ? `url(${wall}) repeat-x fixed center top / auto 100vh` : ''};   /* the room's stone, ~18 levels lighter */
     color: rgba(255, 255, 255, 0.6); font: 400 12px/16.8px 'Geist', system-ui, sans-serif; letter-spacing: -0.24px; }
   #pd[hidden] { display: none; }
+  #pd.pd-closing, #pd.pd-closing * { visibility: hidden !important; pointer-events: none !important; }   /* closed, its pieces still being taken down */
   #pd { scrollbar-width: thin; scrollbar-color: #2b2b2b transparent; }   /* a thin dark scrollbar: never a bright bar */
   #pd::-webkit-scrollbar { width: 6px; } #pd::-webkit-scrollbar-track { background: transparent; } #pd::-webkit-scrollbar-thumb { background: #2b2b2b; border-radius: 3px; }
   html.pd-open { overflow: hidden; }
@@ -99,6 +108,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   el.id = 'pd'; el.hidden = true;
   el.setAttribute('role', 'dialog'); el.setAttribute('aria-labelledby', 'pd-title');
   document.body.appendChild(el);
+  const boing = createBoing(el, { reducedMotion });       // the page's blocks on the room's gooey spring while it scrolls
   // the plaque sits outside the growing layer: it takes the tab plaque's place at once, for as long as it is open
   const bar = document.createElement('nav');
   bar.id = 'pd-bar'; bar.hidden = true; bar.setAttribute('aria-label', 'Project');
@@ -108,12 +118,14 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   const parse = (hash) => {
     const m = HASH.exec(hash || ''); if (!m) return null;
     const set = sets.find(([key]) => key === m[1]), n = +m[2];
-    return set && n >= 1 && n <= count ? { key: set[0], label: set[1], tab: set[2], n, slug: `${set[0]}-${m[2]}` } : null;
+    return set && n >= 1 && n <= (typeof count === 'function' ? count(set[0]) : count) ? { key: set[0], label: set[1], tab: set[2], n, slug: `${set[0]}-${m[2]}` } : null;
   };
   const nn = (n) => String(n).padStart(2, '0');
 
+  const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const nameOf = (p) => { const info = projectInfo(p.slug); return info ? info.title : `${p.label} ${nn(p.n)}`; };
   function renderBar(p) {
-    const name = `${p.label} ${nn(p.n)}`;
+    const name = esc(nameOf(p));
     bar.innerHTML = `${plaqueBarArt('pd')}
         <button type="button" class="pd-back" aria-label="Back to projects"><svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true"><path d="M6 1.5 1.5 6 6 10.5M1.5 6h11" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
         <h1 id="pd-title"><span>${name}</span></h1>
@@ -122,29 +134,41 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     bar.querySelector('.pd-x').onclick = () => close();
   }
   function renderPage(p) {
+    unmountLive();
     let img = 0;
     const tile = () => `<div class="pd-tile"><span>Image ${nn(++img)}</span></div>`;
-    const name = `${p.label} ${nn(p.n)}`;
+    const info = projectInfo(p.slug), name = esc(nameOf(p));
+    const shell = info && galleryShell(p.slug);
+    const gallery = info
+      ? (shell ? `<section class="pd-top pw-gal" aria-label="Gallery">${shell}</section>` : '')   // (a cover-only project: no gallery)
+      : `<section class="pd-gal pd-top" aria-label="Gallery">${ROWS.map((r) => `<div class="pd-row ${r}">${tile()}${tile()}</div>`).join('')}</section>`;
+    const facts = info
+      ? (info.details || []).map(({ label, lines }) => `<div><dt>${esc(label)}</dt><dd>${lines.map(esc).join('<br>')}</dd></div>`).join('')
+      : `<div><dt>Year</dt><dd>2026</dd></div>
+              <div><dt>Type</dt><dd>Project type</dd></div>
+              <div><dt>Role</dt><dd>Role + Role</dd></div>
+              <div><dt>Deliverables</dt><dd>Deliverable · Deliverable · Deliverable · Deliverable</dd></div>`;
+    const text = info
+      ? `${(info.description || []).map((t) => `<p>${esc(t)}</p>`).join('')}
+            ${info.url ? `<a class="pd-pill" href="${esc(info.url)}" target="_blank" rel="noopener noreferrer" aria-label="Visit the ${name} site (opens in a new tab)">Visit site ↗</a>` : ''}`
+      : `<p>A short description of the project: what it is, and who it is for.</p>
+            <p>A second line on what it helps people do, and what the work covered.</p>
+            <a class="pd-pill" href="#">Visit site ↗</a>`;
     el.innerHTML = `
       <div class="pd-hero"><div class="pd-img" role="img" aria-label="${name}"></div></div>
-      <section class="pd-gal pd-top" aria-label="Gallery">${ROWS.map((r) => `<div class="pd-row ${r}">${tile()}${tile()}</div>`).join('')}</section>
+      ${gallery}
       <div class="pd-in">
         <section class="pd-over">
           <div>
             <p class="pd-name">${name}</p>
-            <p class="pd-tags">Tag · Tag · Tag · Tag</p>
+            <p class="pd-tags">${info ? esc(info.category || '') : 'Tag · Tag · Tag · Tag'}</p>
             <dl>
-              <div><dt>Year</dt><dd>2026</dd></div>
-              <div><dt>Type</dt><dd>Project type</dd></div>
-              <div><dt>Role</dt><dd>Role + Role</dd></div>
-              <div><dt>Deliverables</dt><dd>Deliverable · Deliverable · Deliverable · Deliverable</dd></div>
+              ${facts}
             </dl>
           </div>
           <div class="pd-icon"><i></i></div>
           <div class="pd-txt">
-            <p>A short description of the project: what it is, and who it is for.</p>
-            <p>A second line on what it helps people do, and what the work covered.</p>
-            <a class="pd-pill" href="#">Visit site ↗</a>
+            ${text}
           </div>
         </section>
         <footer class="pd-end">
@@ -153,6 +177,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
         </footer>
       </div>`;
     el.querySelector('.pd-img').appendChild(coverEl(p));
+    if (info) addStills(el.querySelector('section.pw-gal'), p.slug);   // (no-op when the shell has them already)
     for (const a of el.querySelectorAll('a[href="#"]')) a.onclick = (e) => e.preventDefault();
   }
 
@@ -164,13 +189,31 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   // darker edges. Monochrome; never bright.
   let realCovers = {};
   const realImgs = new Map();                           // slug -> its decoded image
+  // A coded cover has size-matched stills (a list of widths, tools/project-covers.mjs): the smallest at least as wide
+  // as the page's cover box needs at this window and density is loaded (the same pixels as its live cover where they
+  // hand over), and the choice is made again after a resize.
+  const stillWidth = (list) => {                       // (the width the cover's frame is drawn at in the page's box)
+    const bw = cssPx('--bw') || window.innerWidth * 0.92, bh = cssPx('--bh') || bw / 2.08;
+    const need = Math.round(806 * Math.max(bw / 806, bh / 706) * Math.min(window.devicePixelRatio || 1, 2));
+    return list.find((w) => w >= need) || list[list.length - 1];
+  };
+  const coverSrc = (slug) => { const v = realCovers[slug]; return Array.isArray(v) ? `/projects/${slug}/cover-${stillWidth(v)}.webp` : `/projects/${slug}/cover.webp`; };
+  const loadCover = (slug) => {
+    const src = coverSrc(slug), have = realImgs.get(slug);
+    if (have && have.dataset.src === src) return Promise.resolve();
+    const im = new Image(); im.dataset.src = src; im.src = src;
+    return im.decode().then(() => { realImgs.set(slug, im); for (const k of [...realCache.keys()]) if (k.startsWith(slug + '-')) realCache.delete(k); },
+      () => { if (!have) delete realCovers[slug]; });
+  };
   const coversReady = fetch('/projects/covers.json').then((r) => (r.ok ? r.json() : {})).then((j) => {
     realCovers = j || {};
-    return Promise.all(Object.keys(realCovers).map((slug) => {
-      const im = new Image(); im.src = `/projects/${slug}/cover.webp`;
-      return im.decode().then(() => realImgs.set(slug, im), () => { delete realCovers[slug]; });
-    }));
+    return Promise.all(Object.keys(realCovers).map(loadCover));
   }, () => {});
+  // the real projects' first-row tile stills (a few small images, the ones an open's picture shows), in idle time
+  // once the covers are in: so an open's picture has them however it is opened (no hover, a tap)
+  coversReady.then(() => (window.requestIdleCallback || setTimeout)(() => { for (const slug of realSlugs) preloadStills(slug, { first: true }); }, { timeout: 3000 }));
+  let coverResize = 0;
+  window.addEventListener('resize', () => { clearTimeout(coverResize); coverResize = setTimeout(() => { for (const slug of Object.keys(realCovers)) if (Array.isArray(realCovers[slug])) loadCover(slug); }, 400); }, { passive: true });
   // a real cover laid out as the hero shows it (object-fit: cover over the window), resampled once, smoothly: the
   // hero and the cards' shader both use these very pixels, so the two match exactly
   const realCache = new Map();
@@ -180,8 +223,15 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     if (realCache.has(key)) return realCache.get(key);
     const c = document.createElement('canvas'); c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
     const g = c.getContext('2d'); g.imageSmoothingQuality = 'high';
-    const k = Math.max(c.width / im.naturalWidth, c.height / im.naturalHeight), dw = im.naturalWidth * k, dh = im.naturalHeight * k;
-    g.drawImage(im, (c.width - dw) / 2, (c.height - dh) / 2, dw, dh);
+    const info = projectInfo(p.slug);
+    if (info && info.cover) {                            // a coded cover's still: its frame placed as the live cover is
+      const pl = coverPlace(info.cover, w, h, dpr), k = info.cover[0] * pl.s * dpr / im.naturalWidth;
+      g.fillStyle = info.panel || '#fafafa'; g.fillRect(0, 0, c.width, c.height);   // its panel colour round the whole cover
+      g.drawImage(im, pl.x, pl.y, im.naturalWidth * k, im.naturalHeight * k);
+    } else {
+      const k = Math.max(c.width / im.naturalWidth, c.height / im.naturalHeight), dw = im.naturalWidth * k, dh = im.naturalHeight * k;
+      g.drawImage(im, (c.width - dw) / 2, (c.height - dh) / 2, dw, dh);
+    }
     if (realCache.size > 12) realCache.clear();
     realCache.set(key, c); return c;
   }
@@ -245,10 +295,22 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   const wallImg = new Image(); let wallReady = Promise.resolve();
   if (wall) { wallImg.src = wall; wallReady = wallImg.decode().catch(() => {}); }
   const rgba = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c || ''); if (!m) return null; const v = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return v.length < 4 ? [...v, 1] : v; };
+  // the page's elements in order, for its picture: a real project's tiles count as their panels only (the figure, and
+  // a Beam tile's preview panel), as the gallery's shell has them, and the live cover not at all, so the close's
+  // picture of a page with its pieces mounted is the open's picture of its shell (and walks a few dozen elements)
+  const pageElements = () => {
+    const out = [], w = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT, { acceptNode(e) {
+      if (e.classList.contains('pd-live')) return NodeFilter.FILTER_REJECT;
+      const f = e.parentElement && e.parentElement.closest('section.pw-gal figure');
+      return f && !(e.parentElement === f && (e.classList.contains('beam-visual-preview') || e.classList.contains('pw-still'))) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
+    } });
+    while (w.nextNode()) out.push(w.currentNode);
+    return out;
+  };
   function paint(p, cv, { live = false, scale = 0, noImage = false } = {}) {   // scale: canvas px per CSS px (default: the screen's)
     const vw = window.innerWidth, vh = window.innerHeight, dpr = scale || Math.min(window.devicePixelRatio || 1, 2);
     if (!live) { renderPage(p); el.style.visibility = 'hidden'; el.hidden = false; el.scrollTop = 0; }
-    cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr);
+    if (cv.width !== Math.round(vw * dpr) || cv.height !== Math.round(vh * dpr)) { cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr); }   // (kept when the size is the same: no new 24 MB buffer per paint)
     const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.fillStyle = '#1b1b1b'; g.fillRect(0, 0, vw, vh);
     if (wallImg.naturalWidth) {
@@ -260,7 +322,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
       const rad = cs.borderTopLeftRadius.endsWith('%') ? r.width * parseFloat(cs.borderTopLeftRadius) / 100 : parseFloat(cs.borderTopLeftRadius) || 0;
       g.beginPath(); g.roundRect(r.left + bw / 2, r.top + bw / 2, r.width - bw, r.height - bw, Math.max(0, Math.min(rad - bw / 2, (r.height - bw) / 2)));
     };
-    for (const e of el.querySelectorAll('*')) {
+    for (const e of pageElements()) {
       if (noImage && e.closest('.pd-img')) continue;              // (the image is drawn on its own during the open)
       const r = e.getBoundingClientRect();
       if (!r.width || r.bottom < -2 || r.top > vh + 2) continue;
@@ -271,7 +333,8 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
       if (bws.every((w) => w > 0) && bws.every((w) => w === bws[0])) { g.strokeStyle = cs.borderTopColor; g.lineWidth = bws[0]; box(r, cs, bws[0]); g.stroke(); }
       else if (bws[0] > 0) { g.fillStyle = cs.borderTopColor; g.fillRect(r.left, r.top, r.width, bws[0]); }
       if (e.tagName === 'CANVAS' || e.tagName === 'IMG') {        // the cover (object-fit: cover)
-        const src = e.tagName === 'CANVAS' ? (e.dataset.slug ? (realCanvas(p, vw, vh, Math.min(window.devicePixelRatio || 1, 2)) || dummyCover(p, vw, vh, Math.min(window.devicePixelRatio || 1, 2))) : e) : e;
+        const src = e.tagName === 'CANVAS' ? (e.dataset.slug ? (realCanvas(p, vw, vh, Math.min(window.devicePixelRatio || 1, 2)) || dummyCover(p, vw, vh, Math.min(window.devicePixelRatio || 1, 2))) : e)
+          : (e.classList.contains('pw-still') ? stillImage(e.getAttribute('src')) || e : e);   // (a tile's still: decoded ahead, shell.js)
         const sw = src.naturalWidth || src.width, sh = src.naturalHeight || src.height;
         if (sw && sh) { const k = Math.max(r.width / sw, r.height / sh), dw = sw * k, dh = sh * k; g.save(); g.beginPath(); g.rect(r.left, r.top, r.width, r.height); g.clip(); g.drawImage(src, r.left + (r.width - dw) / 2, r.top + (r.height - dh) / 2, dw, dh); g.restore(); }
       }
@@ -299,11 +362,43 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     return cv;
   }
 
+  // ---------------------------------------------------------------- the real projects' coded pieces (src/projects/)
+  // Warmed (fetched and parsed) when the card is hovered or focused (project-list.js prepare) and when it is clicked
+  // (begin), so they are ready by the landing. Nothing mounts during the open: a frame after it lands the live cover
+  // mounts over the still (shown once its images are decoded, the next frame: its clocks still at 0, so the swap
+  // shows no jump), then the tiles one per frame, nearest first (island.jsx). A close freezes them where they are
+  // (nothing mounts or unmounts during its frames), hides the page, and takes them down one per frame once its reveal
+  // has ended; the page is emptied after the last.
+  let live = null;
+  const warmUp = (p) => { const i = projectInfo(p.slug); if (i && i.cover) warm(p.slug).catch(() => {}); };
+  function mountLive(p) {
+    const info = projectInfo(p.slug); if (!info || !info.cover) return;   // (coded projects only: a cover-only one has no live pieces)
+    const t = (live = { slug: p.slug });
+    requestAnimationFrame(() => warm(p.slug).then(({ m, parts }) => requestAnimationFrame(() => {
+      if (live !== t || !cur || cur.slug !== p.slug) return;
+      t.ctl = m.createLive({ parts, coverBox: el.querySelector('.pd-img'), size: info.cover, place: coverPlace, panel: info.panel,
+        gallery: el.querySelector('section.pw-gal'), scroller: el });
+      const box = t.ctl.box;
+      box.style.visibility = 'hidden';
+      Promise.all([...box.querySelectorAll('img')].map((i) => i.decode().catch(() => {}))).then(() => requestAnimationFrame(() => {
+        if (live !== t) return;
+        box.style.visibility = ''; t.ctl.release();   // shown at t = 0: its clocks start from here
+      }));
+    })).catch((e) => console.warn('project pieces failed to load', e)));
+  }
+  function unmountLive() {                            // at once (a page rendered over one still being taken down)
+    if (!live) return;
+    const t = live; live = null;
+    if (t.ctl) t.ctl.destroy();
+    el.classList.remove('pd-closing');
+  }
+
   // ---------------------------------------------------------------- open and close (the strip plays the move)
   let cur = null, pushed = false, began = null, handOff = null;
+  const CLOSE_MS = 1150;                             // the close's reveal (project-list.js CLOSE_S, 1 s) and a little
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   function begin(p, { push = true } = {}) {          // the move starts: the plaque takes the tabs' place, the link updates
-    began = p; renderBar(p); barOn(true);
+    began = p; renderBar(p); barOn(true); warmUp(p);
     if (onOpen) onOpen(p);
     if (push) { history.pushState({ pd: p.slug }, '', '#project/' + p.slug); pushed = true; }
     document.addEventListener('keydown', onKey);
@@ -315,10 +410,13 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     el.hidden = false; el.scrollTop = 0;
     document.documentElement.classList.add('pd-open');
     bar.querySelector('.pd-x').focus({ preventScroll: true });
+    mountLive(p);
   }
   function close({ fromHistory = false, animate = !reducedMotion } = {}) {
-    if (el.hidden || !cur) return;
+    if (el.hidden || !cur || el.classList.contains('pd-closing')) return;
     const p = cur; cur = null;
+    if (live && live.ctl) live.ctl.stop();                            // nothing mounts or unmounts from here
+    boing.stop();                                                     // (the page as laid out, for the close's picture and hand-over)
     document.removeEventListener('keydown', onKey);
     barOn(false); bar.innerHTML = '';
     if (!fromHistory) {
@@ -327,7 +425,11 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     }
     pushed = false;
     const hide = () => {
-      el.hidden = true; el.innerHTML = '';
+      const t = live;
+      if (t && t.ctl) {                                               // hidden now, taken down after the close's reveal
+        el.classList.add('pd-closing');
+        setTimeout(() => t.ctl.teardown(() => { if (live !== t) return; live = null; el.classList.remove('pd-closing'); el.hidden = true; el.innerHTML = ''; }), CLOSE_MS);
+      } else { unmountLive(); el.hidden = true; el.innerHTML = ''; }
       document.documentElement.classList.remove('pd-open');
       if (onClose) onClose(p);
     };
@@ -342,8 +444,16 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
 
   // opened from its link: straight into the page
   const first = parse(location.hash);
-  if (first) show(first, { push: false });
+  if (first) {
+    show(first, { push: false });
+    coversReady.then(() => {                        // its real cover (if it has one) arrives after this first show
+      const img = cur && cur.slug === first.slug && realImgs.has(first.slug) && el.querySelector('.pd-img');
+      if (!img) return;
+      for (const c of img.querySelectorAll(':scope > canvas')) c.remove();
+      img.insertBefore(coverEl(first), img.firstChild);
+    });
+  }
 
   const project = (key, n) => { const set = sets.find(([k]) => k === key); return { key, label: set[1], tab: set[2], n, slug: `${key}-${nn(n)}` }; };
-  return { project, begin, show, close, paint, parse, coverLight, wallTile, realCanvas, cardCover, get el() { return el; }, get wallReady() { return Promise.all([wallReady, coversReady]); }, setHandOff(fn) { handOff = fn; }, get current() { return cur; } };
+  return { project, begin, warm: warmUp, isReal: (p) => !!projectInfo(p.slug), firstStills: (p) => preloadStills(p.slug, { first: true }), show, close, paint, parse, coverLight, wallTile, realCanvas, cardCover, get el() { return el; }, get wallReady() { return Promise.all([wallReady, coversReady]); }, setHandOff(fn) { handOff = fn; }, get current() { return cur; } };
 }
