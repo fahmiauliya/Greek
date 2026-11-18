@@ -76,6 +76,16 @@ const ICON = {
 };
 const LINKS = [['github', 'GitHub'], ['linkedin', 'LinkedIn'], ['x', 'X'], ['dribbble', 'Dribbble']];
 
+// The tablet and the four icons are carved shapes the hero's hover turns to metal (composite9.frag.glsl, the hero's
+// stone.frag.glsl metal lines, with the hero's own trail and torch). metalCanvas holds their shape, on the text
+// canvas's pixels: R the height (the shape's mask with a soft bevel), G the same blurred (the hero's "height minus its
+// blur" leads the metal's edge), B which shape (255 the tablet, 128 an icon). The label and the paperclip on the
+// tablet are cut into it (the flat ink, in the composite pass).
+export const METAL = { bevel: 1.2, lead: 3, h: 2.0, depth: 0.6, pad: 2 };   // CSS px: bevel blur, edge blur, height, cut depth, hit pad
+// Copy Email <-> Copied: carved in and out per pixel behind a liquid front from the tablet's centre, as the intro
+// text rises (the old label sinks as the front passes, the new one rises just behind it); s
+const CARVE = { span: 0.17, ramp: 0.06, lag: 0.02 };
+
 const css = (s) => `${s[0]}px ${s[1]}px ${s[2]}px ${s[3]}`;
 const inset = (list) => list.map((s) => 'inset ' + css(s)).join(', ');
 // the gem is a rotated square: its HTML shadows are given in its own (rotated) frame, so they still fall the same way
@@ -87,6 +97,7 @@ function iconImg(name, file = name) {
 }
 
 export function createIntroText() {
+  const RM = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);   // instant label swap
   // ---------------------------------------------------------------- styles
   const style = document.createElement('style');
   const gemSh = [unrotate(SH.ruleDrop)].map(css)[0];
@@ -159,6 +170,9 @@ export function createIntroText() {
   const front = { R: 1 };                      // the reveal's reach: 95% of the ink lies this close to the centre (CSS px)
   const box = { x: 0, y: 0, w: 1, h: 1 };     // the canvas on screen at wall scale 1 (CSS px, from the top left)
   let pr = 1, scale = 1, vw = 0, vh = 0, ready = false, redrawn = () => {}, copiedTimer = 0;
+  const metalCanvas = document.createElement('canvas');
+  let metalDirty = true;
+  let carve = null;                            // the label being carved: { a, b (label canvases), t0, out, ink }
   const pieces = [...block.querySelectorAll('h1, p, .i-copy, .i-links > *')];
   let pieceBox = null;                         // each piece's box relative to the block (CSS px, unscaled)
   let TOP = {}, H = 0;                         // the items' tops and the block's height (flow)
@@ -189,6 +203,7 @@ export function createIntroText() {
     block.style.left = left + 'px'; block.style.top = top + 'px'; pieceBox = null;
     const cw = Math.ceil((W + 2 * PAD) * pr), ch = Math.ceil((H + 2 * PAD) * pr);
     Object.assign(box, { x: left - PAD, y: top - PAD, w: cw / pr, h: ch / pr });
+    metalDirty = true;
     if (prChanged || canvas.width !== cw || canvas.height !== ch) {
       canvas.width = inkCanvas.width = cw; canvas.height = inkCanvas.height = ch; if (ready) draw();
     }
@@ -261,8 +276,118 @@ export function createIntroText() {
   function draw() {
     if (!ready) return;
     flat = true; paint(inkCanvas); flat = false; paint(canvas);
+    if (metalDirty) paintMetal();
     reach();
     redrawn();
+  }
+
+  // ---------------------------------------------------------------- the carved shapes (metalCanvas)
+  function shapeBoxes() {                      // the tablet and the icon cells, relative to the block (CSS px)
+    const b = block.getBoundingClientRect();
+    return { pill: rel($('.i-copy').getBoundingClientRect(), b), icons: [...block.querySelectorAll('.i-links .i-ico')].map((e) => rel(e.getBoundingClientRect(), b)) };
+  }
+  let metalVer = 0;
+  function paintMetal() {
+    metalDirty = false; metalVer++;
+    const w = canvas.width, h = canvas.height;
+    metalCanvas.width = w; metalCanvas.height = h;
+    const layerOf = (fn, blur = 0, src = null) => {
+      const c = document.createElement('canvas'); c.width = w; c.height = h;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      if (src) { g.filter = `blur(${blur * pr}px)`; g.drawImage(src, 0, 0); g.filter = 'none'; return c; }
+      g.setTransform(pr, 0, 0, pr, PAD * pr, PAD * pr); fn(g); return c;
+    };
+    const { pill } = shapeBoxes();
+    const tablet = layerOf((g) => { g.fillStyle = '#fff'; g.beginPath(); g.roundRect(pill.x, pill.y, pill.w, pill.h, pill.h / 2); g.fill(); });
+    // the icons: their drawn shapes (the ink canvas has them flat, without the tablet's shading), cut to solid
+    const icons = layerOf((g) => {
+      const b = block.getBoundingClientRect();
+      for (const e of block.querySelectorAll('.i-links .i-ico')) { const r = rel(e.getBoundingClientRect(), b); g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+        g.drawImage(inkCanvas, (PAD + r.x) * pr, (PAD + r.y) * pr, r.w * pr, r.h * pr, (PAD + r.x) * pr, (PAD + r.y) * pr, r.w * pr, r.h * pr); g.restore(); }
+    });
+    { const g = icons.getContext('2d', { willReadFrequently: true }), d = g.getImageData(0, 0, w, h);
+      for (let i = 3; i < d.data.length; i += 4) { const on = d.data[i] > 96 ? 255 : 0; d.data[i - 3] = d.data[i - 2] = d.data[i - 1] = 255; d.data[i] = on; }
+      g.putImageData(d, 0, 0); }
+    const both = document.createElement('canvas'); both.width = w; both.height = h;
+    { const g = both.getContext('2d'); g.drawImage(tablet, 0, 0); g.drawImage(icons, 0, 0); }
+    const R = layerOf(null, METAL.bevel, both), G = layerOf(null, METAL.lead, R);
+    const read = (c) => c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+    const r = read(R), gg = read(G), t = read(tablet), ic = read(icons);
+    const g = metalCanvas.getContext('2d'), out = g.createImageData(w, h), o = out.data;
+    for (let i = 0; i < o.length; i += 4) {
+      o[i] = r[i + 3]; o[i + 1] = gg[i + 3]; o[i + 2] = t[i + 3] > 127 ? 255 : ic[i + 3] > 127 ? 128 : 0; o[i + 3] = 255;
+    }
+    g.putImageData(out, 0, 0);
+  }
+  // is a point (CSS px on the unscaled wall) on the tablet or an icon (METAL.pad around them)?
+  function hitMetal(x, y) {
+    if (!ready || !vw) return false;
+    const { pill, icons } = shapeBoxes(), bx = box.x + PAD, by = box.y + PAD, p = METAL.pad;
+    const inR = (r, rad) => {
+      const cx = Math.min(Math.max(x - bx, r.x + rad), r.x + r.w - rad), cy = Math.min(Math.max(y - by, r.y + rad), r.y + r.h - rad);
+      return Math.hypot(x - bx - cx, y - by - cy) <= rad + p;
+    };
+    return inR(pill, pill.h / 2) || icons.some((r) => inR(r, 1));
+  }
+
+  // ---------------------------------------------------------------- Copy Email <-> Copied, carved
+  function labelLayer(isFlat) {                // the label alone, as paint() draws it
+    const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height;
+    const g = c.getContext('2d');
+    g.setTransform(pr, 0, 0, pr, PAD * pr, PAD * pr);
+    g.font = '400 ' + SIZE + 'px ' + FAMILY; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+    const was = flat; flat = isFlat; text(g, label, SH.name, INK, TRACK); flat = was;
+    return c;
+  }
+  const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
+  function vnoise(x, y) {                      // smooth value noise, -1..1
+    const i = Math.floor(x), j = Math.floor(y), f = x - i, k = y - j, u = f * f * (3 - 2 * f), v = k * k * (3 - 2 * k);
+    const a = hash(i, j), b = hash(i + 1, j), c = hash(i, j + 1), d = hash(i + 1, j + 1);
+    return 2 * (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) - 1;
+  }
+  function relabel(to) {
+    if (RM || !ready) { label.textContent = to; draw(); return; }
+    const { pill } = shapeBoxes();
+    const a = [labelLayer(false), labelLayer(true)];
+    label.textContent = to;
+    const b = [labelLayer(false), labelLayer(true)];
+    // the region: the tablet and its label's shadow, in device px
+    const x0 = Math.max(0, Math.floor((PAD + pill.x - 4) * pr)), y0 = Math.max(0, Math.floor((PAD + pill.y - 4) * pr));
+    const x1 = Math.min(canvas.width, Math.ceil((PAD + pill.x + pill.w + 4) * pr)), y1 = Math.min(canvas.height, Math.ceil((PAD + pill.y + pill.h + 4) * pr));
+    const rw = x1 - x0, rh = y1 - y0, cx = (PAD + pill.x + pill.w / 2) * pr, cy = (PAD + pill.y + pill.h / 2) * pr, reachPx = (pill.w / 2) * pr;
+    const T = new Float32Array(rw * rh);       // each pixel's arrival (s): out from the centre, a liquid edge
+    for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
+      const px = x0 + x, py = y0 + y, r = Math.min(1, Math.hypot(px - cx, (py - cy) * 2.5) / reachPx);
+      const liquid = vnoise(px / (14 * pr), py / (14 * pr)) * 0.6 + vnoise(px / (5 * pr) + 9.1, py / (5 * pr) + 3.3) * 0.25;
+      T[y * rw + x] = Math.max(0, CARVE.span * (r + 0.22 * liquid * Math.min(1, r * 3)));
+    }
+    const data = (c) => c.getContext('2d', { willReadFrequently: true }).getImageData(x0, y0, rw, rh).data;
+    carve = { a: a.map(data), b: b.map(data), T, x0, y0, rw, rh, t0: performance.now() / 1000,
+      out: [labelLayer(false), labelLayer(true)].map((c) => { c.getContext('2d').clearRect(0, 0, c.width, c.height); return c; }) };
+    const end = CARVE.span * 1.4 + CARVE.lag + CARVE.ramp;
+    const frame = () => {
+      if (!carve) return;
+      const t = window.__carveAt != null ? window.__carveAt : performance.now() / 1000 - carve.t0;   // (tests: hold a moment)
+      composeCarve(Math.min(t, end));
+      flat = true; paint(inkCanvas); flat = false; paint(canvas);
+      redrawn();
+      if (t < end) requestAnimationFrame(frame); else { carve = null; draw(); }
+    };
+    requestAnimationFrame(frame);
+  }
+  function composeCarve(t) {                   // the label region: old sinking, new rising, per pixel
+    const { T, rw, rh, x0, y0 } = carve, ease = (u) => 1 - (1 - u) * (1 - u) * (1 - u);
+    for (let k = 0; k < 2; k++) {
+      const A = carve.a[k], B = carve.b[k], g = carve.out[k].getContext('2d'), img = g.createImageData(rw, rh), o = img.data;
+      for (let i = 0, p = 0; p < T.length; p++, i += 4) {
+        const uo = Math.min(1, Math.max(0, (t - T[p]) / CARVE.ramp)), un = ease(Math.min(1, Math.max(0, (t - T[p] - CARVE.lag) / CARVE.ramp)));
+        const wa = (A[i + 3] / 255) * (1 - uo), wb = (B[i + 3] / 255) * un, al = wa + wb;
+        if (al <= 0) continue;
+        for (let c = 0; c < 3; c++) o[i + c] = (A[i + c] * wa + B[i + c] * wb) / al;
+        o[i + 3] = Math.min(255, al * 255);
+      }
+      g.putImageData(img, x0, y0);
+    }
   }
   const probe = document.createElement('canvas');
   function reach() {                           // front.R from the drawn ink (alpha), around the block's centre
@@ -301,7 +426,8 @@ export function createIntroText() {
     // Copy Email: the raised tablet, its label and the paperclip
     const pill = rel($('.i-copy').getBoundingClientRect(), b);
     plate(g, rrect(pill.x, pill.y, pill.w, pill.h, pill.h / 2), PILL_FILL, SH.pillDrop, SH.pillIn);
-    text(g, label, SH.name, INK, TRACK);
+    if (carve) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.drawImage(carve.out[flat ? 1 : 0], 0, 0); g.restore(); }
+    else text(g, label, SH.name, INK, TRACK);
     for (const img of block.querySelectorAll('.i-ico img')) {
       const file = img.src.split('/').pop().slice(0, -4), r = rel(img.getBoundingClientRect(), b), im = imgs[file];
       if (!im) continue;
@@ -318,15 +444,16 @@ export function createIntroText() {
   }
 
   // ---------------------------------------------------------------- Copy Email
+  // the label is carved to Copied and back even without an address (the preview); the clipboard only with one
   $('.i-copy').addEventListener('click', () => {
     const email = INTRO_CONTACT.email;
-    if (!email) return;
     const done = () => {
-      label.textContent = COPIED; draw();
+      if (label.textContent !== COPIED) relabel(COPIED);
       clearTimeout(copiedTimer);
-      copiedTimer = setTimeout(() => { label.textContent = COPY; draw(); }, COPIED_MS);
+      copiedTimer = setTimeout(() => relabel(COPY), COPIED_MS);
     };
-    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(email).then(done, () => {});
+    if (email && navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(email).then(done, () => {});
+    else if (!email) done();
   });
 
   // ready once the font and the icons are in (nothing is drawn with a fallback font)
@@ -336,7 +463,8 @@ export function createIntroText() {
   ]).then(() => { ready = true; if (vw) layout(vw, vh, pr); draw(); return api; });
 
   const api = {
-    el: layer, canvas, inkCanvas, box, front, loaded, contact: INTRO_CONTACT,
+    el: layer, canvas, inkCanvas, metalCanvas, box, front, loaded, contact: INTRO_CONTACT, hitMetal,
+    get carving() { return !!carve; }, get metalVer() { return metalVer; },
     get ready() { return ready; },
     layout,
     draw,

@@ -273,8 +273,9 @@ export function createRoomColumns({ room, cards }) {
     const i = Math.floor(x / 2 * c.mw), j = Math.floor(y / c.FH * c.mh);
     return i >= 0 && j >= 0 && i < c.mw && j < c.mh && c.mask[j * c.mw + i] === 1;
   }
+  let paused = false;                                 // a layer covers the room (the project detail): no hover
   function addPoint(e) {
-    if (!cols || !risen || !on) return;
+    if (!cols || !risen || !on || paused) return;
     const now = clock();
     lastInputT = now; leaving = false; pointerOn = true;
     for (const c of cols) {
@@ -362,7 +363,7 @@ export function createRoomColumns({ room, cards }) {
       for (const c of cols) c.mat.uniforms.riseT.value = t;
       if (t >= RISE_END) { risen = true; for (const c of cols) c.mat.uniforms.riseT.value = 1e3; } else busy = true;
     }
-    if (HOVER && hoverBusy(now)) {
+    if (HOVER && !paused && hoverBusy(now)) {
       busy = true;
       for (const c of cols) if (c.box.show) stepHover(c, now, dt);
     }
@@ -402,6 +403,14 @@ export function createRoomColumns({ room, cards }) {
         draw();
       }
       pointerOn = false;
+    },
+    pause(v) {                                          // a layer covers the room: the hover stops at once (nothing runs under it)
+      if (v === paused) return; paused = v;
+      if (!v || !cols) return;
+      for (const c of cols) { c.path.length = 0; c.touching = false; c.ptr = null; c.tail = 0; c.torch.on = 0; for (const rt of [c.rtA, c.rtB]) { renderer.setRenderTarget(rt); renderer.clear(); } }
+      renderer.setRenderTarget(null);
+      pointerOn = false; leaving = false; lastInputT = -1e9;
+      if (risen) draw();
     },
     get state() { return { loaded: !!cols, failed, on, risen, boxes: cols ? cols.map((c) => ({ side: c.side, ...c.box })) : null }; },
   };

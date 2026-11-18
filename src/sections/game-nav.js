@@ -126,6 +126,49 @@ function plaqueArt(keys, starX) {
     '</svg>';
 }
 
+// The same plaque with one long panel (the project detail's bar: back, the name, close): the frame, the smoky panel
+// lit, the engraved inner border, two short engraved rules setting off the end buttons
+// (at x 92 and 648), no divider gem. Its own ids (prefix `pre`), so it can sit beside the tab plaque.
+export function plaqueBarArt(pre = 'gb') {
+  const OUTER = 'M6 32L36 2L704 2L734 32L704 62L36 62Z';
+  const BED = 'M2 32L36 -2L704 -2L738 32L704 66L36 66Z';
+  const PANEL = 'M17 32L40 9L700 9L723 32L700 55L40 55Z';
+  const IN = 'M30 32L46 16L694 16L710 32L694 48L46 48Z';
+  const svg = `<svg class="gn-art" viewBox="0 0 ${PW} ${PH}" fill="none" aria-hidden="true" focusable="false"><defs>` +
+    plg('gn-silver', [[0, '#f6f7f8'], [.35, '#bfc1c5'], [.6, '#74777b'], [.85, '#3b3d41'], [1, '#7e8186']]) +
+    plg('gn-bead', [[0, '#ffffff'], [.45, '#a3a6aa'], [1, '#2c2d30']]) +
+    plg('gn-smoke', [[0, '#606266'], [.55, '#3f4144'], [1, '#4b4d50']]) +
+    plg('gn-shadetop', [[0, '#000', .38], [1, '#000', 0]]) +
+    plg('gn-lift', [[0, '#fff', .16], [.5, '#fff', .05], [1, '#fff', .1]]) +
+    `<clipPath id="gn-panel"><path d="${pB(PANEL)}"/></clipPath>` +
+    `<filter id="gn-bed" x="-15%" y="-150%" width="130%" height="400%">` +
+      `<feGaussianBlur in="SourceAlpha" stdDeviation="16" result="b1"/><feOffset in="b1" dy="8" result="o1"/>` +
+      `<feFlood flood-color="#000" flood-opacity=".30"/><feComposite in2="o1" operator="in" result="s1"/>` +
+      `<feGaussianBlur in="SourceAlpha" stdDeviation="3" result="b2"/><feOffset in="b2" dy="2" result="o2"/>` +
+      `<feFlood flood-color="#000" flood-opacity=".25"/><feComposite in2="o2" operator="in" result="s2"/>` +
+      `<feMerge><feMergeNode in="s1"/><feMergeNode in="s2"/><feMergeNode in="SourceGraphic"/></feMerge></filter>` +
+    `<filter id="gn-sheen" x="-5%" y="-200%" width="110%" height="500%"><feGaussianBlur stdDeviation="3"/></filter>` +
+    '</defs>' +
+    pp(pB(BED), `fill="${LEAD}" filter="url(#gn-bed)"`) +
+    pp(pB(OUTER + PANEL), 'fill="url(#gn-silver)" fill-rule="evenodd"') +
+    pp(pB(pboth('M6 32L17 32L40 55L36 62Z')), 'fill="#000" fill-opacity=".28"') +
+    pp(pB(pboth('M6 32L17 32L40 9L36 2Z')), 'fill="#fff" fill-opacity=".22"') +
+    pp(pB('M6.8 32L36.3 2.7L703.7 2.7L733.2 32'), `stroke="#fff" stroke-opacity=".6" stroke-width="${SW}" stroke-linejoin="round"`) +
+    pp(pB(OUTER + PANEL), `stroke="${LEAD}" stroke-width="${SW}" stroke-linejoin="round"`) +
+    `<g clip-path="url(#gn-panel)">` +
+      pp(pB(PANEL), 'fill="url(#gn-smoke)"') + pp(pB(PANEL), 'fill="url(#gn-lift)"') +
+      pp(pB(prr(17, 9, 706, 11)), 'fill="url(#gn-shadetop)"') +
+      pp(pB('M48 12L692 12L684 19L56 19Z'), 'fill="#fff" fill-opacity=".09" filter="url(#gn-sheen)"') +
+      pspeckles(41, 760, 17, 9, 706, 46) +
+    '</g>' +
+    pp(pmap(pB(IN), (x, y) => [x, y + .9]), `stroke="#000" stroke-opacity=".55" stroke-width="${SW}" stroke-linejoin="round"`) +
+    pp(pB(IN), `stroke="#d9dbde" stroke-opacity=".9" stroke-width="${SW}" stroke-linejoin="round"`) +
+    pp(pB('M92 20L92 44M648 20L648 44'), `stroke="#000" stroke-opacity=".55" stroke-width="1.4"`) +
+    pp(pB('M93.2 20L93.2 44M649.2 20L649.2 44'), `stroke="#fff" stroke-opacity=".14" stroke-width="${SW}"`) +
+    '</svg>';
+  return svg.replace(/gn-(silver|bead|smoke|shadetop|lift|panel|bed|sheen)\b/g, `${pre}-$1`);
+}
+
 // Figma v3 measured label widths (SELECTED PROJECT 111 px, RECENT WORK 85 px) -> star offsets in units.
 const STAR_X = [111 / .55 / 2 + 17, 85 / .55 / 2 + 17];
 

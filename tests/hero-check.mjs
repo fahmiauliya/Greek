@@ -222,16 +222,20 @@ if (want('text')) {
   const c0 = await p.evaluate(() => window.__hero.stats.comp); await tick(p, '__hero', 0.05, 40);
   const c1 = await p.evaluate(() => window.__hero.stats.comp);
   check('no drawing at rest with the text', c1 === c0, `${c1 - c0} draws`);
-  // Copy Email: nothing while the address is empty; with one, "Copied" for about 1.5 s and one redraw
+  // Copy Email: without an address the label still says Copied (the preview) and nothing is copied; with one, it
+  // copies; "Copied" for about 1.5 s either way
   await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: HERO.slice(0, -1) });
   const lab = () => p.evaluate(() => document.querySelector('#intro .i-label').textContent);
-  await p.click('#intro .i-copy'); await sleep(200); const empty = await lab();
+  await p.evaluate(() => navigator.clipboard.writeText(''));
+  await p.click('#intro .i-copy'); await sleep(200); const empty = await lab(), clip0 = await p.evaluate(() => navigator.clipboard.readText());
+  await sleep(1900);
   await p.evaluate(() => { window.__hero.introText.contact.email = 'test@example.com'; });
   await p.click('#intro .i-copy'); await sleep(200);
   const copied = await lab(), clip = await p.evaluate(() => navigator.clipboard.readText());
   await tick(p, '__hero', 0.016, 1); const shotCopied = await p.screenshot();
   await sleep(1600); const after = await lab();
-  check('Copy Email copies, says Copied, then Copy Email again', empty === 'Copy Email' && copied === 'Copied' && clip === 'test@example.com' && after === 'Copy Email', [empty, copied, clip, after].join(' / '));
+  check('Copy Email copies, says Copied, then Copy Email again', empty === 'Copied' && clip0 === '' && copied === 'Copied' && clip === 'test@example.com' && after === 'Copy Email', [empty, clip0 || '(nothing)', copied, clip, after].join(' / '));
+  await p.mouse.move(2, 2); await tick(p, '__hero', 0.05, 60);   // the cursor off the tablet: its metal back to stone
   check('the drawn label changes with it', (await diff(withText, shotCopied)).max > 60);
   // the burn: every piece inert once the hole has passed it, all back on scrolling back
   const inert = () => p.evaluate(() => [...document.querySelectorAll('#intro [inert]')].length);

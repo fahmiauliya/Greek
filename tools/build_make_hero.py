@@ -321,6 +321,18 @@ rep("        elif side == 2: x, y, a = -1.0, crng.uniform(-0.45, 0.45), 0\n     
 rep("        if crng.random() < 0.3:                                     # some start in a corner\n",
     "        if MODE != 'room' and crng.random() < 0.3:                  # some start in a corner\n")
 
+#      WALL_CRACK_X (frame units, 0 = off): the wall's cracks start anywhere inside |x| < 0.8 WALL_CRACK_X (any
+#      direction) and fade out by |x| = WALL_CRACK_X, so a wall tile's wrap zone stays clean (scroll 12's wall-cracks.jpg)
+rep("N_OBJ_CRACKS = int(env('N_OBJ_CRACKS', 7))    # shorter ones across the carved objects\n",
+    "N_OBJ_CRACKS = int(env('N_OBJ_CRACKS', 7))    # shorter ones across the carved objects\n"
+    "WALL_CRACK_X = env('WALL_CRACK_X', 0.0)      # (> 0: the wall cracks stay inside |x| < this; a tiling wall's wrap stays clean)\n")
+rep("        crack(x, y, math.radians(a + crng.uniform(-35, 35)), crng.uniform(0.16, 0.42), CRACK_W, CRACK_D * 0.7, branches=2)\n",
+    "        if WALL_CRACK_X > 0: x, y, a = crng.uniform(-0.8, 0.8) * WALL_CRACK_X, crng.uniform(-0.8, 0.8) * HY, crng.uniform(0, 360)\n"
+    "        crack(x, y, math.radians(a + crng.uniform(-35, 35)), crng.uniform(0.16, 0.42), CRACK_W, CRACK_D * 0.7, branches=2)\n")
+rep("    wall_part = CRK.copy()                                         # the wall's own cracks (stay on the plain wall)\n",
+    "    if WALL_CRACK_X > 0: CRK = CRK * (1 - smoothstep(WALL_CRACK_X - 0.05, WALL_CRACK_X, np.abs(X))).astype(F32)   # (fade out before the wrap)\n"
+    "    wall_part = CRK.copy()                                         # the wall's own cracks (stay on the plain wall)\n")
+
 # ---- column mode (scroll 11's room columns): a column relief (make_sides.py --column NAME) in a frame as wide as
 #      COL_FRAME_W, on the room's stone (the room settings above, its grain bands scaled to this frame's px), no wall
 #      cracks (N_WALL_CRACKS=0), rendered only in the column's box (the column plus 64 px of wall each side, full height);

@@ -11,7 +11,8 @@
 // without the intro (?nointro, reduced motion, ?manual) it is simply there. With the still image the HTML is
 // shown instead.
 import * as THREE from 'three';
-import { createHero, computeFit, placePoster, CORE, VERT, U, TEST, REDUCED_MOTION, V7_MAPS, v7Frame, STILL, POSTER } from '../core/hero-core.js';
+import { createHero, computeFit, placePoster, CORE, VERT, U, TEST, REDUCED_MOTION, V7_MAPS, v7Frame, STILL, POSTER, FH } from '../core/hero-core.js';
+import { METAL } from './intro-text.js';
 import COMP_FRAG from '../core/glsl/composite9.frag.glsl?raw';
 import BURN7_NOISE from '../core/glsl/burn7-noise.glsl?raw';
 import BURN7 from '../core/glsl/burn7.glsl?raw';
@@ -82,7 +83,7 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
   const WALL_FEATHER = wallEdge === 'stone' ? 0 : feather;   // px, soft edge where the shrunk wall meets the section (a hard line without it); none when it is never cut
   const ease = (x) => x * x * (3 - 2 * x);                                         // smoothstep, as the burn
   const wallScale = (p) => 1 - (1 - WALL_END) * ease(Math.min(Math.max(p, 0), 1));
-  let compMat = null, lastCompP = -1, hero = null, current = null;
+  let compMat = null, lastCompP = -1, hero = null, current = null, metalHover = false;
   // the hole's mean radius (window heights), as bholeR7 in burn7.glsl (the edge's lobes wander around it);
   // a piece of the intro text whose farthest corner is inside it counts as burned
   const bss = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
@@ -127,6 +128,8 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
     frames: v7Frame,
     onIntroStart,
     wallScale: () => wallScale(burn.p),
+    // the intro's tablet and icons are carved shapes too: the hover's trail grows on them (composite9's tmMetal)
+    touchesMore: (x, y) => !!(compMat && compMat.uniforms.tmOn.value > 0 && intro.hitMetal(hero.fit.x + x / 2 * hero.fit.w, hero.fit.y + y / FH * hero.fit.h)),
     page: {
       update(dt, introRunning) {
         burn.target = burnTarget();
@@ -170,6 +173,7 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
           if (TEST && window.__textReveal !== undefined) rv = window.__textReveal;   // (test hook: a moment of the reveal)
           cu.textReveal.value = rv;
           cu.textOn.value = on && !(TEST && window.__noText) ? 1 : 0;              // (test hook: the wall alone)
+          cu.tmOn.value = metalHover && cu.textOn.value > 0 && text.done && p === 0 ? 1 : 0;   // the tablet's metal: once the text is in, before the burn
           intro.setScale(introRunning ? 1 : wallScale(p));
           if (p !== text.lastBurn) { intro.burn(p > 0 ? holeR(p) : 0); intro.setMode(p >= 0.999 ? 'hidden' : 'ghost'); text.lastBurn = p; }
           // the cursor current on the text: new splats only once the text is fully in and the page is at the top;
@@ -199,6 +203,7 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
   if (hero) {
     // the cursor current (src/core/text-current.js): off under reduced motion and without a hovering mouse
     const hovers = !(window.matchMedia && window.matchMedia('(hover: none)').matches);
+    metalHover = hovers;
     if (intro) current = createTextCurrent({ renderer: hero.renderer, VERT, clock: hero.clock, enabled: !REDUCED_MOTION && hovers });
     compMat = new THREE.ShaderMaterial({
       vertexShader: VERT,
@@ -209,6 +214,10 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
         textTex: U(null), textBox: U(new THREE.Vector4(0, 0, 1, 1)), textOn: U(0),
         textInk: U(null), textReveal: U(-1), textFront: U(new THREE.Vector4(0, 0, 1, 1)),
         ...(current ? current.uniforms : { curTex: U(null), curBox: U(new THREE.Vector4(0, 0, 1, 1)), curOn: U(0), curInk: U(0) }), textSize: U(new THREE.Vector2(1, 1)),
+        tmMap: U(null), tmOn: U(0), tmH: U(METAL.h), tmDepth: U(METAL.depth), tmFH: U(FH),
+        // the hero's own (the same uniform objects): its trail, torch and metal levels
+        ...Object.fromEntries(['trail', 'torch', 'torchColor', 'torchFar', 'stoneGain', 'metalGain', 'rough', 'glint', 'glintGain', 'envDark', 'envLight',
+          'envKey', 'edge', 'breakup', 'pewter', 'hoverOn', 'heightMin', 'heightScale'].map((k) => [k, hero.uniforms[k]])),
       },
       defines: { CUR_TAPS: CURRENT_TAPS },
       fragmentShader: COMP_FRAG.replace('// @burn7\n', BURN7_NOISE + (cornerSparkles ? BURN7 : noCornerSparkles(BURN7))),
@@ -241,6 +250,15 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
       compMat.uniforms.textTex.value = text.tex; compMat.uniforms.textInk.value = text.ink;
     }
     text.tex.needsUpdate = true; text.ink.needsUpdate = true;
+    if (!text.metal || text.metal.image !== intro.metalCanvas || text.metalVer !== intro.metalVer) {   // the carved shapes (new on a new layout)
+      if (!text.metal || text.mw !== intro.metalCanvas.width || text.mh !== intro.metalCanvas.height) {
+        if (text.metal) text.metal.dispose();
+        text.metal = Object.assign(new THREE.CanvasTexture(intro.metalCanvas), { colorSpace: THREE.NoColorSpace, premultiplyAlpha: false,
+          generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+        text.mw = intro.metalCanvas.width; text.mh = intro.metalCanvas.height; compMat.uniforms.tmMap.value = text.metal;
+      }
+      text.metal.needsUpdate = true; text.metalVer = intro.metalVer;
+    }
     setFront();
   }
   function setFront() {                  // the reveal's centre (the block's), its reach, the frame's px scale

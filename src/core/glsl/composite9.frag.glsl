@@ -14,6 +14,14 @@
     uniform float curOn;                // 0: no current, the text is drawn exactly as without it
     uniform vec2 textSize;              // the text canvas's size (device px), for the current's sharp resampling
     uniform float curInk;               // the letters' strength lost per CSS px of smear
+    // the intro's tablet and icons turning to the hero's metal under the cursor (src/sections/intro-text.js METAL)
+    uniform sampler2D tmMap;            // on the text canvas's pixels: R height (bevelled), G its blur, B 255 tablet / 128 icon
+    uniform float tmOn, tmH, tmDepth, tmFH;   // on; height and cut depth (CSS px); the frame's height (frame units)
+    uniform float heightMin, heightScale;   // the hero's (the wall's height: frame units)
+    uniform sampler2D trail;            // the hero's own trail, torch and levels (hero-core.js, stone.frag.glsl)
+    uniform vec4 torch;
+    uniform vec3 torchColor;
+    uniform float torchFar, stoneGain, metalGain, rough, glint, glintGain, envDark, envLight, envKey, edge, breakup, pewter, hoverOn;
     varying vec2 vUv;
 // @burn7
 
@@ -139,6 +147,66 @@
       }
       return clamp(s / float(CUR_TAPS), 0.0, 1.0);
     }
+    // stone.frag.glsl's metal, for the intro's carved tablet and icons: the same lines, with the shape's normal from its
+    // bevelled height (the label and paperclip cut into the tablet), the hero's trail and torch. o: the drawn pixel.
+    vec3 tmToLinear(vec3 c) { return pow(c, vec3(2.2)); }
+    vec3 tmToDisplay(vec3 c) { return pow(max(c, 0.0), vec3(1.0 / 2.2)); }
+    float tmLobe(float ndh, float a) { float a2 = a * a; float d = ndh * ndh * (a2 - 1.0) + 1.0; return a2 / (d * d); }
+    float tmCave(vec3 r) {
+      float c = mix(envDark, envLight, smoothstep(-0.3, 0.9, r.y));
+      c += envKey * pow(max(dot(r, normalize(vec3(-0.55, 0.62, 0.55))), 0.0), 4.0);
+      return c;
+    }
+    vec3 tmTone(vec3 x) {
+      vec3 y = x * (1.0 + x / 6.25) / (1.0 + x);
+      float l = dot(y, vec3(0.2126, 0.7152, 0.0722));
+      return mix(y, vec3(l), smoothstep(0.55, 1.0, l) * 0.6);
+    }
+    float tmHeight(vec2 uv) {           // 0..1 of tmH: the bevelled shape, the tablet's label cut in
+      vec4 m = texture2D(tmMap, uv);
+      return m.r - tmDepth / tmH * texture2D(textInk, uv).a * step(0.75, m.b);
+    }
+    vec3 tmMetal(vec3 o, vec2 tt, vec2 wfrag) {
+      if (tmOn <= 0.0 || tt.x < 0.0 || tt.y < 0.0 || tt.x > 1.0 || tt.y > 1.0) return o;
+      vec4 mp = texture2D(tmMap, tt);
+      float k = step(0.25, mp.b);
+      if (k <= 0.0) return o;
+      vec2 pt = vec2(wfrag.x, view.y - wfrag.y), fu = (pt - fit.xy) / fit.zw, tuv = vec2(fu.x, 1.0 - fu.y);
+      float t = texture2D(trail, tuv).r;
+      if (t <= 0.0) return o;                                         // at rest: the pixel as drawn
+      float fr = 2.0 / fit.z;                                         // frame units per CSS px
+      vec2 tx = 1.0 / textSize, cssPx = textBox.zw / textSize;        // one texel; CSS px per texel
+      float h = tmHeight(tt);
+      float gx = (tmHeight(tt + vec2(tx.x, 0.0)) - tmHeight(tt - vec2(tx.x, 0.0))) * tmH / (2.0 * cssPx.x);
+      float gy = (tmHeight(tt + vec2(0.0, tx.y)) - tmHeight(tt - vec2(0.0, tx.y))) * tmH / (2.0 * cssPx.y);
+      vec3 nm = normalize(vec3(-gx, -gy, 1.0)), n = nm;
+      vec3 stone = tmToLinear(o);
+      float fold = 1.0;
+      vec3 P = vec3(tuv.x * 2.0 - 1.0, (tuv.y - 0.5) * tmFH, heightMin + 0.5 * heightScale + h * tmH * fr);
+      vec3 V = vec3(0.0, 0.0, 1.0);
+      // (from here: stone.frag.glsl's lines)
+      vec3 Lv = torch.xyz - P;
+      float d = length(Lv.xy);
+      vec3 L = normalize(Lv);
+      float fall = (torch.z * torch.z) / dot(Lv, Lv) * (1.0 - smoothstep(torchFar * 0.55, torchFar, d)) * torch.w;
+      float ndl = max(dot(n, L), 0.0);
+      vec3 light = torchColor * fall;
+      vec3 stoneLit = stone * (1.0 + stoneGain * light * (0.35 + 0.65 * ndl / max(L.z, 0.35)));
+      float ndlm = max(dot(nm, L), 0.0);
+      vec3 R = reflect(-V, nm);
+      vec3 Hv = normalize(L + V);
+      float ndh = max(dot(nm, Hv), 0.0);
+      float spec = (tmLobe(ndh, rough) * 0.10 + tmLobe(ndh, glint) * 0.02 * glintGain) * ndlm;
+      vec3 silver = vec3(0.90, 0.92, 0.95);
+      vec3 metal = silver * (vec3(tmCave(R)) + metalGain * light * (spec + 0.05 * ndlm));
+      metal *= mix(0.30, 1.0, fold);
+      vec3 m = tmTone(metal);
+      float hl = (mp.r - mp.g) * tmH * fr;
+      float th = 0.5 - breakup * clamp(hl / 0.003, -1.0, 1.0);
+      float a = smoothstep(th - edge, th + edge, t) * k * hoverOn * smoothstep(0.0, 0.05, t);   // (eased in from 0: rest stays exact)
+      vec3 pew = vec3(dot(stoneLit, vec3(0.2126, 0.7152, 0.0722)) * pewter) * vec3(0.96, 0.98, 1.02);
+      return tmToDisplay(mix(mix(stoneLit, pew, smoothstep(0.0, 0.5, a)), m, smoothstep(0.35, 1.0, a)));
+    }
     vec3 withText(vec3 wall, vec2 wfrag) {
       if (textOn <= 0.0) return wall;
       vec2 t = (vec2(wfrag.x, view.y - wfrag.y) - textBox.xy) / textBox.zw;
@@ -167,7 +235,7 @@
       }
       }
       c *= textOn;
-      return wall * (1.0 - c.a) + c.rgb;
+      return tmMetal(wall * (1.0 - c.a) + c.rgb, vec2(t.x, 1.0 - t.y), wfrag);
     }
     void main() {
       vec2 frag = vUv * view;

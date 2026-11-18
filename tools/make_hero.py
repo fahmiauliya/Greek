@@ -229,6 +229,7 @@ print('pits', round(time.time() - t_start, 1), 's')
 CRACK_SEED = int(env('CRACK_SEED', 31))     # change for a different set
 N_WALL_CRACKS = int(env('N_WALL_CRACKS', 8))  # long hairlines from the frame edges and corners
 N_OBJ_CRACKS = int(env('N_OBJ_CRACKS', 7))    # shorter ones across the carved objects
+WALL_CRACK_X = env('WALL_CRACK_X', 0.0)      # (> 0: the wall cracks stay inside |x| < this; a tiling wall's wrap stays clean)
 CRACK_W = env('CRACK_W', 0.0006)            # half-width, frame units (1-2 px at 3840)
 CRACK_D = env('CRACK_D', 0.00084)           # depth, frame units (v5: 0.6 x v4, clean hairlines)
 CHIPS_PER = int(env('CRACK_CHIPS', 0))      # tiny chipped spots along each crack (v5: none)
@@ -249,7 +250,9 @@ def more_cracks():
         if MODE != 'room' and crng.random() < 0.3:                  # some start in a corner
             x, y = (crng.choice([-1, 1]) * 0.99, crng.choice([-1, 1]) * HY * 0.98)
             a = math.degrees(math.atan2(-y, -x))
+        if WALL_CRACK_X > 0: x, y, a = crng.uniform(-0.8, 0.8) * WALL_CRACK_X, crng.uniform(-0.8, 0.8) * HY, crng.uniform(0, 360)
         crack(x, y, math.radians(a + crng.uniform(-35, 35)), crng.uniform(0.16, 0.42), CRACK_W, CRACK_D * 0.7, branches=2)
+    if WALL_CRACK_X > 0: CRK = CRK * (1 - smoothstep(WALL_CRACK_X - 0.05, WALL_CRACK_X, np.abs(X))).astype(F32)   # (fade out before the wrap)
     wall_part = CRK.copy()                                         # the wall's own cracks (stay on the plain wall)
     obj = np.argwhere(EDGE > 0.012)
     for k in range(N_OBJ_CRACKS if len(obj) else 0):   # (room: no objects to crack)

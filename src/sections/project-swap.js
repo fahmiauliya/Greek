@@ -1,16 +1,19 @@
-// Section: the projects in the dark room (scroll 11). Behind the Greek hero: a deep warm charcoal room (#1d1b18,
-// the hero text's ink) with one set of six landscape cards, two per row, and the game-style nav
-// (src/sections/game-nav.js). The nav's two tabs swap the set in place: "Selected Project" (the first) and
-// "Recent Work". On a swap the outgoing cards slide out sideways and the incoming ones slide in from the other
-// side, card by card (40 ms apart, 0.45 s in all), with no fade; Recent comes in from the right, Selected from
-// the left. The page then goes back to the set's first row, where it sat when the burn finished.
+// Section: the projects in the dark room (scroll 11). Behind the Greek hero: the room's stone wall with its two ruined
+// columns at the window's edges (src/sections/room-columns.js), the game-style nav (src/sections/game-nav.js), and one
+// column of project cards, scrolled with the page. The cards are drawn in WebGL (src/sections/project-list.js), bending
+// away near the window's top and bottom, and open each project's detail page (src/sections/project-detail.js) with a
+// stretch out of the card. The nav's two tabs swap the set in place: "Selected Project" (the first) and "Recent Work";
+// the outgoing cards slide out sideways and the incoming ones slide in from the other side, card by card (40 ms apart,
+// 0.45 s in all), with no fade; Recent comes in from the right, Selected from the left.
 //
-// Scrolling: as in scroll 10, the room is position: sticky (top 0) in a track 3 window heights taller than it,
-// so it stays pinned while the burn opens onto its first row and then scrolls on through the three rows.
-// The nav drops in once the burn's edge has cleared the whole window (clearP below) and rises back out above it.
+// Scrolling: the room is position: sticky (top 0) in a track 3 window heights taller than it, so it stays pinned while
+// the burn opens onto it and then scrolls on through the cards. The nav drops in once the burn's edge has cleared the
+// whole window (clearP below) and rises back out above it.
 //
 // The contract with the hero (src/sections/greek-hero.js): show(on), setColour(rgb) and progress(p).
 import { createGameNav } from './game-nav.js';
+import { createProjectDetail } from './project-detail.js';
+import { createProjectList } from './project-list.js';
 import { createRoomColumns } from './room-columns.js';
 import { TEST, REDUCED_MOTION } from '../core/hero-core.js';
 
@@ -22,17 +25,15 @@ const ROOM = '#1d1b18';
 // (100vh tall, repeated across) so the grain matches at any window size. It shows under the halves while they load,
 // in the gap between them on wide windows, and on phones. Until it loads (and if it fails) the plain colour shows.
 const ROOM_STONE = '/room-v5/wall.jpg';
-// the cards fill the space between the two columns where they sit pinned to the window's edges, 32 px clear of each
-// column's outermost leaf: from the room-v5 bake's mask (public/room-v5/col-*.json: lo / hi as shares of a half),
-// each half 100vh tall and 3452 / 2400 as wide; 14 px between the cards. Never narrower than the earlier rule
-// (min(36vw, (100vh - 220) / 0.75, 560)); where that is wider, the columns slide out instead (room-columns.js);
-// at most 900. On phones the one card column is the width less 24 px a side.
-const HALF_ASPECT = 3452 / 2400, LEFT_HI = 0.199, RIGHT_LO = 0.719, CARD_GAP = 14, COL_CLEAR = 32, CARD_MAX = 900;
+// one card per row, as wide as the space between the two columns where they sit pinned to the window's edges allows
+// (32 px clear of each column's outermost leaf: from the room-v5 bake's mask, public/room-v5/col-*.json: lo / hi as
+// shares of a half, each half 100vh tall and 3452 / 2400 as wide), and short enough that a whole 4:3 card fits under
+// the nav ((100vh - 220) / 0.75); at most 1200. 14 px between the cards. On phones the width less 24 px a side.
+const HALF_ASPECT = 3452 / 2400, LEFT_HI = 0.199, RIGHT_LO = 0.719, CARD_GAP = 14, COL_CLEAR = 32, CARD_MAX = 1200;
 export function cardWidth(vw, vh) {
   if (vw < 700) return vw - 48;
   const w = vh * HALF_ASPECT, free = (vw - w + RIGHT_LO * w) - LEFT_HI * w;
-  const before = Math.min(0.36 * vw, (vh - 220) / 0.75, 560);
-  return Math.max(before, Math.min(CARD_MAX, (free - 2 * COL_CLEAR - CARD_GAP) / 2));
+  return Math.max(320, Math.min(CARD_MAX, free - 2 * COL_CLEAR, (vh - 220) / 0.75));
 }
 const SLIDE_MS = 250, STAGGER_MS = 40;            // per card, and between cards: 0.25 + 5 x 0.04 = 0.45 s in all
 
@@ -69,9 +70,15 @@ export function createProjectSwap() {
     --cw: 560px; --gap: ${CARD_GAP}px; }
   #room-spacer { height: 300vh; }
   #room-panel { display: grid; padding-top: max(24px, calc((100vh - var(--cw) * 0.75) / 2)); padding-bottom: max(24px, calc((100vh - var(--cw) * 0.75) / 2)); }
-  #room .set { grid-area: 1 / 1; display: grid; grid-template-columns: repeat(2, var(--cw)); justify-content: center; gap: var(--gap); }
+  #room .set { grid-area: 1 / 1; display: grid; grid-template-columns: var(--cw); justify-content: center; gap: var(--gap); }
   #room .set[hidden] { display: grid; visibility: hidden; }
+  #room .card { display: block; color: inherit; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   #room .card { position: relative; width: var(--cw); aspect-ratio: 4 / 3; box-sizing: border-box; border: 1.5px solid rgba(255, 255, 255, 0.14); }
+  #room .card:hover, #room .card:focus-visible { border-color: rgba(255, 255, 255, 0.3); outline: none; }
+  #room-panel.gl-on .card { border-color: transparent; aspect-ratio: auto; height: var(--ch); }   /* drawn in WebGL (project-list.js): the project's cover; the boxes stay for layout and input */
+  #room-panel.gl-on .set { gap: var(--cgap); }
+  #room-panel.gl-on { padding-top: var(--htop); padding-bottom: calc(100vh - var(--htop) - var(--ch)); }
+  #room-panel.gl-on .card span { color: transparent; }
   #room .card span { position: absolute; left: 14px; bottom: 12px; font: 400 11px/1 'Geist', system-ui, sans-serif; letter-spacing: 0.06em; color: rgba(255, 255, 255, 0.28); }
   @media (max-width: 699px) {
     #room { --gap: 24px; }
@@ -84,7 +91,7 @@ export function createProjectSwap() {
   const track = document.createElement('div'); track.id = 'room-track';
   // placeholder cards: an outline and a faint name, so the two sets can be told apart until the real cards come
   const set = ([key, label, id], i) => `<div class="set set-${key}" data-key="${key}"${i ? ' hidden' : ''}>`
-    + Array.from({ length: N }, (_, k) => `<div class="card"><span>${label} · ${String(k + 1).padStart(2, '0')}</span></div>`).join('') + '</div>';
+    + Array.from({ length: N }, (_, k) => { const n = String(k + 1).padStart(2, '0'); return `<a class="card" href="#project/${key}-${n}" data-n="${k + 1}"><span>${label} · ${n}</span></a>`; }).join('') + '</div>';
   track.innerHTML = `<div id="room"><div id="room-panel" role="tabpanel" aria-labelledby="tab-${SETS[0][2]}">${SETS.map(set).join('')}</div></div><div id="room-spacer"></div>`;
   document.body.appendChild(track);
   const panel = track.querySelector('#room-panel');
@@ -92,12 +99,65 @@ export function createProjectSwap() {
   const burnEnd = () => 3 * window.innerHeight;
 
   let active = SETS[0][0], anims = [];
-  const sizeCards = () => track.querySelector('#room').style.setProperty('--cw', cardWidth(window.innerWidth, window.innerHeight).toFixed(1) + 'px');
+  // fahmi's sketch (as shares of the window at 2048 x 1056): the card 44.8% wide at 2.08 : 1, centred, 4.9% of the
+  // height between cards; the open page's image 15% bigger about the card-size spot's centre (top 29.1% at the card's
+  // size), the gallery 8.2% of the height below it (79.1% before the 15%).
+  // Phones: the full width less 16 px a side. Whole px, so the card and the page's image land on the same pixels.
+  const sizeCards = () => {
+    const vw = window.innerWidth, vh = window.innerHeight, el = track.querySelector('#room'), root = document.documentElement.style;
+    let cw = vw < 700 ? vw - 32 : Math.round(0.448 * vw); if ((vw - cw) % 2) cw -= 1;
+    const ch = Math.round(cw / 2.08), htop = Math.round(0.291 * vh), gap = Math.round(0.049 * vh);
+    for (const t of [el.style, root]) { t.setProperty('--cw', cw + 'px'); t.setProperty('--ch', ch + 'px'); }
+    // the open page's image: 15% bigger than the card about the same centre; the gallery moves down by the extra height,
+    // keeping its gap below the image
+    let bw = Math.min(vw, Math.round(cw * 1.15)); if ((vw - bw) % 2) bw -= 1;   // (phones: at most the full width)
+    const bh = Math.round(bw / 2.08), btop = Math.round(htop + ch / 2 - bh / 2);
+    root.setProperty('--htop', htop + 'px'); root.setProperty('--bw', bw + 'px'); root.setProperty('--bh', bh + 'px'); root.setProperty('--btop', btop + 'px');
+    root.setProperty('--hgap', Math.max(16, Math.round(0.791 * vh) - htop - ch) + 'px'); el.style.setProperty('--cgap', gap + 'px');
+  };
   sizeCards();
   window.addEventListener('resize', sizeCards);                 // (before the columns' own resize: they read the cards)
+  const roomEl = track.querySelector('#room');
   const nav = createGameNav({ tabs: SETS, panelId: 'room-panel', onSelect: (key) => select(key) });
   // the two ruined columns at the window's edges (src/sections/room-columns.js): they rise with the nav
-  const columns = createRoomColumns({ room: track.querySelector('#room'), cards: panel });
+  const columns = createRoomColumns({ room: roomEl, cards: panel });
+  // a project's detail page (src/sections/project-detail.js); it opens with a stretch out of its card
+  const detail = createProjectDetail({
+    sets: SETS, count: N, wall: ROOM_STONE, reducedMotion: REDUCED_MOTION,
+    onOpen: () => columns.pause && columns.pause(true),
+    onClose: (p) => {
+      if (columns.pause) columns.pause(false);
+      if (window.scrollY < burnEnd() - 1) { select(p.key, { scroll: false, animate: false }); window.scrollTo(0, burnEnd()); }   // opened from its link: land in the room
+    },
+  });
+  const cardOf = (p) => setEl[p.key] && setEl[p.key].children[p.n - 1];
+  // the cards drawn in WebGL, bending as they scroll, and the stretchy open and close (src/sections/project-list.js)
+  const list = createProjectList({
+    room: roomEl, reducedMotion: REDUCED_MOTION,
+    active: () => window.scrollY >= burnEnd() - 1,          // the cards' scroll effect only once the room has arrived
+    cards: () => SETS.flatMap(([key]) => (setEl[key].hidden ? [] : [...setEl[key].children].map((el, i) => ({ el, key, n: i + 1 })))),
+    onOpenStart: (p) => detail.begin(p),
+    onLanded: (p) => detail.show(p),
+  });
+  detail.setHandOff((p, hide) => list.close(p, cardOf(p), hide));
+  const prep = (e) => { const card = e.target.closest && e.target.closest('.card'); if (card) list.prepare(detail.project(card.parentElement.dataset.key, +card.dataset.n)); };
+  panel.addEventListener('pointerover', prep); panel.addEventListener('focusin', prep);   // the page's picture, made ahead
+  panel.addEventListener('click', (e) => {
+    const card = e.target.closest('.card'); if (!card || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+    e.preventDefault();
+    list.open(detail.project(card.parentElement.dataset.key, +card.dataset.n), card);
+  });
+  function loadList() {                                   // after the columns' maps (so the two never load together) and the stone
+    const t0 = performance.now();
+    const wait = () => {
+      const c = columns.state;
+      if (c.loaded || c.failed || performance.now() - t0 > 12000) {
+        detail.wallReady.then(() => { panel.classList.add('gl-on'); if (!list.load(detail)) panel.classList.remove('gl-on'); else if (columns.relayout) columns.relayout(); });
+      }
+      else setTimeout(wait, 250);
+    };
+    wait();
+  }
 
   function select(key, { scroll = true, animate = !REDUCED_MOTION } = {}) {
     if (key === active) return;
@@ -117,13 +177,16 @@ export function createProjectSwap() {
         [{ transform: `translateX(${x0}px)` }, { transform: `translateX(${x1}px)` }],
         { duration: SLIDE_MS, delay: i * STAGGER_MS, easing, fill: 'both' }));
       anims = [...go(out, 0, -dir * far, 'cubic-bezier(0.55, 0, 0.85, 0.35)'), ...go(inn, dir * far, 0, 'cubic-bezier(0.15, 0.65, 0.35, 1)')];
+      list.animate(SLIDE_MS + (N - 1) * STAGGER_MS + 80);   // the planes follow the slide
       Promise.all(anims.map((a) => a.finished)).then(() => {
         if (active !== key) return;
         out.hidden = true;
-        for (const a of anims) a.cancel();                // back to no transform: nothing left running
+        for (const a of anims) a.cancel();
+        list.draw();                // back to no transform: nothing left running
         anims = [];
       }, () => {});
     } else out.hidden = true;
+    list.draw();
     if (scroll && Math.abs(window.scrollY - burnEnd()) > 1) window.scrollTo({ top: burnEnd(), behavior: animate ? 'smooth' : 'auto' });
   }
   { const h = location.hash.slice(1), s = SETS.find(([, , id]) => id === h); if (s) select(s[0], { scroll: false, animate: false }); }
@@ -149,11 +212,12 @@ export function createProjectSwap() {
       if (stoneAsked) return;
       stoneAsked = true;
       columns.load();                                         // the columns' maps, now that the hero has its own
+      if (!(TEST && window.__noList)) loadList();   // (tests: the room without the cards' WebGL)
       const img = new Image();
       img.onload = () => { track.querySelector('#room').style.backgroundImage = `url(${ROOM_STONE})`; };
       img.src = ROOM_STONE;
     },
-    nav, columns, select, clearP,
+    nav, columns, select, clearP, detail, list,
   };
   if (TEST) window.__room = api;
   return api;

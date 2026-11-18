@@ -218,6 +218,7 @@ export function createHero(opts) {
     return i >= 0 && j >= 0 && i < maskW && j < maskH && potMask[j * maskW + i] === 1;
   }
   function touchesPot(p) {
+    if (opts.touchesMore && opts.touchesMore(p.x, p.y)) return true;   // (optional: more carved shapes, e.g. the intro's tablet)
     if (!potMask) return false;
     if (onPotAt(p.x, p.y)) return true;
     const r = TUNE.touchPad;
