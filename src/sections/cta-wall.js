@@ -1,38 +1,36 @@
-// Section part: the contact section's endless carved wall (behind project-cta.js's text, in its .cta-bg). One big
-// mural that tiles in both axes (tools/make_mural_3d.py -> prep_mural_bake.py -> bake_mural.sh (make_hero.py, the room
-// columns' stone and light) -> pack_mural.py -> public/cta-wall/mural*) drifts steadily up and to the left (fahmi's
-// reference, measured on an 1800-wide screen: 36 CSS px/s across, 56 down: about 65 px/s), at a constant speed, for
-// ever, with no seam: Athena's panel, acanthus sprays, flowers, rosettes, column pieces and calm stretches of cracked
-// open plaster go by.
-// - The look: the hero's hover metal (silver over the dark cave, GGX and glints, the fold) over the whole carving, toned
-//   dark; the open wall between is the stone's colour.
-// - The cursor carries a white torch (eased); inside its reach the raised edges catch colour-shifting thin-film
-//   glints; round it the wall splits along its fracture map: pieces tilt and drift, warm white light through the gaps
-//   (large jagged openings with a blown-out core near the cursor, slivers further out), beams along the cracks. It
-//   settles about 1 s after the cursor leaves.
+// Section part: the contact section's carved wall (behind project-cta.js's text, in its .cta-bg): "The gods' gifts to
+// Athens", carved in high relief on dark veined marble, wrapped round a giant column that turns slowly while it
+// drifts up. The story runs once round the column, in order: Apollo at dawn (bust, laurel, lyre, swans, the rayed
+// sun), the warrior (a hoplite walking from the laurel to the olive), Athena's grove (Athena, her olive tree, the owl,
+// the snake), the offering (owl and lyre coins spilling from a basket, an amphora, a dove), the garden (peonies,
+// acanthus, dragonflies, bees, a broken column on a meander plinth); then Apollo again. Each scene is one crowded
+// cluster with open veined marble between (tools/mural3d: story_parts.py, story_meshes.py -> story_compose.py ->
+// story_bake.py -> public/cta-wall/story*).
+// - The look (cta-column.frag.glsl): a perspective camera on the column (the middle moves ~25% faster than the
+//   edges), parallax depth through the height map, a FIXED raking light from the upper left with soft shadows, the
+//   baked occlusion, dark marble with light veins and a satin sheen; kept dark so the email reads.
+// - Speeds: fahmi's reference, measured on an 1800-wide window: 36 CSS px/s round and 56 up; on any other width the
+//   same share of the window per second (the column is sized to the window).
+// - Hover (CTA_WALL.hover): within ~220 px of the cursor, thin rainbow dispersion fringes along the silhouettes and
+//   petal rims, eased in, gone ~1 s after the cursor leaves. Nothing else changes.
 // - The maps load only when the section is within a screen of the window (never at page load), decoded off the main
-//   thread (createImageBitmap). Frames run only while the section is in view and the tab is visible; nowhere else.
-// - Phones and touch screens: the drift, no cursor light, DPR 1.5 at most. Reduced motion: the still wall.
+//   thread; small windows and phones get the half-size set. Frames run only while the section is in view and the tab
+//   is visible. Phones and touch screens: the drift, no hover, DPR 1.5 at most. Reduced motion: the still wall.
 import * as THREE from 'three';
-import FRAG from '../core/glsl/cta-wall.frag.glsl?raw';
+import FRAG from '../core/glsl/cta-column.frag.glsl?raw';
 import { TEST, REDUCED_MOTION } from '../core/hero-core.js';
 
 const DIR = '/cta-wall/';
-const DARK = 0.13;                                   // (the room columns' levels: the hero's x 0.13 for the dark stone)
 export const CTA_WALL = {
-  hover: false,                                      // the cursor's torch, fracture and thin-film (off: only the drift, a fixed light)
-  keyDir: [0.4, 0.58, 0.71], keyPower: 0.5,          // the fixed light when hover is off: upper right (the faces read best)
-  keyDiffuse: 0.4, keyEnv: 0.18,                     // (hover off) its soft share, and how much of the cave light stays
-  speed: [36, 56],                                   // CSS px/s: the wall moves up and to the left
-  tileScale: 0.8,                                    // CSS px per map px (the 6144 tile repeats every 4915 CSS px)
-  dprMax: 1.5,
-  metalGain: 3.3 * DARK * 1.9, rough: 0.42, glint: 0.16, glintGain: 2.8, film: 1.1, exposure: 0.85, stoneLevel: 0.42,
-  envDark: 0.08 * DARK * 0.6, envLight: 0.24 * DARK * 0.6, envKey: 0.22 * DARK * 0.6,
-  torchHeight: 120, torchFar: 520, torchPower: 0.85, // CSS px: how high over the wall, how far it reaches
-  restTorch: [0.5, 0.42], restPower: 0.35,           // the torch when no cursor: share of the section, and its strength
-  reach0: 140, reach1: 290,                          // CSS px: the split full within reach0, gone by reach1
-  drift: 6.0, tilt: 0.2, gapLight: 1.25, beamLight: 1.3,
-  rise: 0.35, fall: 1.0, torchLag: 9.0,
+  hover: true,                                       // the rainbow fringes near the cursor
+  speed: [36, 56], refWidth: 1800,                   // CSS px/s on an 1800-wide window (round, up)
+  camD: 12.0, edgeAngle: 34,                         // camera distance (radii); the column's angle at the window's edges
+  portrait: 1.4,                                     // (narrow windows: the column fits max(width, 1.4 x height))
+  light: [-0.6, 0.64, 0.3], keyPower: 2.6, ambient: 0.04, exposure: 0.5, albedo: 0.014, veinLevel: 0.55,
+  sheen: 1.0, rough: 0.3, shadowSoft: 0.1, pomScale: 0.65, steps: 12,
+  fringe: 1.3, fringeR: 220, fringeW: 1.4,          // fringe strength, reach (CSS px), the bands' spacing (texels)
+  rise: 0.35, fall: 1.0, cursorLag: 10.0,
+  dprMax: 1.5, smallBelow: 1100,                     // (device px across below which the half-size maps load)
 };
 const VERT = `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy * 2.0 - 1.0, 0.0, 1.0); }`;
 
@@ -40,26 +38,26 @@ export function createCtaWall({ section, bg }) {
   const T = CTA_WALL;
   const FINE = !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
   const MOVE = !REDUCED_MOTION;
-  let renderer = null, mesh = null, scene = null, cam = null, uniforms = null, meta = null;
-  let loading = false, loaded = false, inView = false, raf = 0, last = 0, time = 0;
-  let offset = [0, 0], hover = 0, cursor = [-1e4, -1e4], torch = null, inside = false, rect = null;
-  const stats = { frames: 0 };
+  let renderer = null, scene = null, cam = null, uniforms = null, meta = null;
+  let loading = false, loaded = false, inView = false, raf = 0, last = 0;
+  let turn = 0, drift = 0, hover = 0, cursor = [-1e4, -1e4], eased = null, inside = false, rect = null;
+  const stats = { frames: 0, ms: 0 };
 
   const canvas = document.createElement('canvas');
   canvas.setAttribute('aria-hidden', 'true');
   canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:block';
   bg.appendChild(canvas);
 
-  async function bitmapTex(url, nearest = false) {
+  // (no flip: the texture's v runs down the image, as the shader's tile y does)
+  async function bitmapTex(url, mips) {
     const blob = await fetch(url).then((r) => { if (!r.ok) throw new Error(url + ' ' + r.status); return r.blob(); });
-    const bmp = await createImageBitmap(blob, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+    const bmp = await createImageBitmap(blob, { imageOrientation: 'none', premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
     const t = new THREE.Texture(bmp);
     t.flipY = false; t.colorSpace = THREE.NoColorSpace;
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    const near = nearest === true, plain = nearest === 'lin';         // (true: nearest; 'lin': linear, no mipmaps)
-    t.generateMipmaps = !near && !plain;
-    t.minFilter = near ? THREE.NearestFilter : plain ? THREE.LinearFilter : THREE.LinearMipmapLinearFilter;
-    t.magFilter = near ? THREE.NearestFilter : THREE.LinearFilter;
+    t.generateMipmaps = mips;
+    t.minFilter = mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+    t.magFilter = THREE.LinearFilter;
     t.needsUpdate = true;
     return t;
   }
@@ -68,27 +66,27 @@ export function createCtaWall({ section, bg }) {
     if (loading || loaded) return;
     loading = true;
     try {
-      const blank = () => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; };
-      const m = await fetch(DIR + 'mural.json').then((r) => r.json());
-      const files = m.files || { shape: 'mural-shape.webp', aux: 'mural-aux.webp' };
-      const [colorMap, shapeMap, aux, frac, fracLin, pieces] = await Promise.all([
-        bitmapTex(DIR + 'mural.webp'), bitmapTex(DIR + files.shape), bitmapTex(DIR + files.aux),
-        ...(T.hover ? [bitmapTex(DIR + 'mural-fracture.webp', true), bitmapTex(DIR + 'mural-fracture.webp', 'lin'), bitmapTex(DIR + 'mural-pieces.webp', true)]
-          : [blank(), blank(), blank()])]);   // (hover off: the fracture maps are never fetched)
+      const m = await fetch(DIR + 'story.json').then((r) => r.json());
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, powerPreference: 'high-performance' });
+      const dev = section.clientWidth * Math.min(window.devicePixelRatio || 1, T.dprMax);
+      const small = dev < T.smallBelow || !FINE || renderer.capabilities.maxTextureSize < m.tile[0];
+      const files = small ? m.small : m.files;
+      const [normalMap, auxMap, toneMap] = await Promise.all([
+        bitmapTex(DIR + files.normal, small), bitmapTex(DIR + files.aux, small), bitmapTex(DIR + files.tone, true)]);
       meta = m;
-      renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false });
+      const e = T.edgeAngle * Math.PI / 180;
       uniforms = {
-        colorMap: { value: colorMap }, shapeMap: { value: shapeMap }, aux: { value: aux }, frac: { value: frac }, fracLin: { value: fracLin }, pieces: { value: pieces },
-        view: { value: new THREE.Vector2(1, 1) }, offset: { value: new THREE.Vector2() }, tileCss: { value: m.tile * T.tileScale },
-        torch: { value: new THREE.Vector4() }, cursor: { value: new THREE.Vector2(-1e4, -1e4) },
-        hover: { value: 0 }, time: { value: 0 }, heightMin: { value: m.heightMin }, heightScale: { value: m.heightScale },
-        pxPerUnit: { value: m.tile * T.tileScale / m.frameUnitsWide }, fracDmax: { value: m.frDmax }, fracPx: { value: m.frWidth / (m.tile * T.tileScale) },
-        torchFar: { value: T.torchFar }, metalGain: { value: T.metalGain }, rough: { value: T.rough }, glint: { value: T.glint },
-        glintGain: { value: T.glintGain }, envDark: { value: T.envDark }, envLight: { value: T.envLight }, envKey: { value: T.envKey },
-        exposure: { value: T.exposure }, stoneLevel: { value: T.stoneLevel }, reach0: { value: T.reach0 }, reach1: { value: T.reach1 }, drift: { value: T.drift },
-        tilt: { value: T.tilt }, gapLight: { value: T.gapLight }, beamLight: { value: T.beamLight }, film: { value: T.film },
-        fixedKey: { value: T.hover ? 0 : 1 }, keyDiffuse: { value: T.hover ? 0.05 : T.keyDiffuse }, keyEnv: { value: T.hover ? 1 : T.keyEnv }, keyDir: { value: new THREE.Vector3(...T.keyDir).normalize() },
-        torchColor: { value: new THREE.Vector3(1, 1, 1) }, gapColor: { value: new THREE.Vector3(1.0, 0.9, 0.76) },
+        normalMap: { value: normalMap }, auxMap: { value: auxMap }, toneMap: { value: toneMap },
+        view: { value: new THREE.Vector2(1, 1) }, tile: { value: new THREE.Vector2(m.tile[0], m.tile[1]) },
+        phi: { value: 0 }, vOff: { value: 0 },
+        camD: { value: T.camD }, camF: { value: (T.camD - Math.cos(e)) / Math.sin(e) }, scaleS: { value: 1 },
+        hMin: { value: m.heightMin }, hMax: { value: m.heightMax },
+        lightDir: { value: new THREE.Vector3(...T.light).normalize() },
+        keyPower: { value: T.keyPower }, ambient: { value: T.ambient }, exposure: { value: T.exposure }, albedo: { value: T.albedo },
+        veinLevel: { value: T.veinLevel }, sheen: { value: T.sheen }, rough: { value: T.rough }, shadowSoft: { value: T.shadowSoft },
+        pomScale: { value: T.pomScale }, steps: { value: T.steps },
+        cursor: { value: new THREE.Vector2(-1e4, -1e4) }, hover: { value: 0 },
+        fringe: { value: T.fringe }, fringeR: { value: T.fringeR }, fringeW: { value: T.fringeW },
       };
       const mat = new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false });
       scene = new THREE.Scene(); cam = new THREE.Camera();
@@ -96,9 +94,12 @@ export function createCtaWall({ section, bg }) {
       geo.setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0, 1, 0, 0, 0, 1, 0, 1, 1, 0], 3));
       geo.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 1, 1], 2));
       geo.setIndex([0, 1, 2, 2, 1, 3]);
-      mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; scene.add(mesh);
+      const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; scene.add(mesh);
+      // start on Apollo (the story's first scene) in the window's middle
+      const s0 = (m.scenes && m.scenes[0]) || { x: 0, y: 0 };
+      turn = s0.x / m.tile[0] * Math.PI * 2; drift = s0.y;
       loaded = true; layout(); draw(); wake();
-    } catch (e) { console.warn('cta wall:', e); }
+    } catch (err) { console.warn('cta wall:', err); }
     loading = false;
   }
 
@@ -108,19 +109,28 @@ export function createCtaWall({ section, bg }) {
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, T.dprMax));
     renderer.setSize(w, h, false);
     uniforms.view.value.set(w, h);
+    uniforms.scaleS.value = Math.max(w, T.portrait * h) / 2;
+    uniforms.steps.value = w * h < 600000 ? 8 : T.steps;
   }
 
   function draw() {
     if (!loaded) return;
-    const r = section.getBoundingClientRect(); rect = r;
+    const t0 = performance.now();
+    rect = section.getBoundingClientRect();
     const u = uniforms;
-    const tx = torch ? torch[0] : T.restTorch[0] * r.width, ty = torch ? torch[1] : T.restTorch[1] * r.height;
-    const power = T.hover ? T.restPower + (T.torchPower - T.restPower) * hover : T.keyPower;
-    u.torch.value.set(tx, ty, T.torchHeight, power);
-    u.cursor.value.set(cursor[0] - r.left, cursor[1] - r.top);
-    u.offset.value.set(offset[0], offset[1]); u.hover.value = hover; u.time.value = time;
+    u.phi.value = turn; u.vOff.value = drift; u.hover.value = hover;
+    const c = eased || [-1e4, -1e4];
+    u.cursor.value.set(c[0], c[1]);
     renderer.render(scene, cam);
-    stats.frames++;
+    stats.frames++; stats.ms = performance.now() - t0;
+  }
+
+  // texels per second round the column: the reference CSS speed, scaled with the window, over the CSS px per texel
+  // at the column's middle (a radius there is scaleS * camF / (camD - 1) CSS px)
+  function texRate() {
+    const u = uniforms, radiusCss = u.scaleS.value * u.camF.value / (T.camD - 1);
+    const cssPerTex = 2 * Math.PI * radiusCss / meta.tile[0];
+    return T.speed[0] * (section.clientWidth / T.refWidth) / cssPerTex;
   }
 
   function tick(now) {
@@ -128,18 +138,18 @@ export function createCtaWall({ section, bg }) {
     if (!inView || document.hidden || !loaded) { last = 0; return; }
     const dt = Math.min(0.05, Math.max(0.001, (now - (last || now)) / 1000)); last = now;
     if (MOVE) {
-      const tile = meta.tile * T.tileScale;
-      offset[0] = (offset[0] + T.speed[0] * dt) % tile; offset[1] = (offset[1] + T.speed[1] * dt) % tile;
+      const W = meta.tile[0], H = meta.tile[1], r = texRate();
+      turn = (turn + r / W * 2 * Math.PI * dt) % (2 * Math.PI);
+      drift = (drift + r * (meta.vslope || T.speed[1] / T.speed[0]) * dt) % H;   // (vslope: 4 tiles down per turn)
     }
     const target = inside ? 1 : 0;
     hover = target > hover ? Math.min(1, hover + dt / T.rise) : Math.max(0, hover - dt / T.fall);
-    time += dt;
     if (inside) {
       const r = rect || section.getBoundingClientRect(), cx = cursor[0] - r.left, cy = cursor[1] - r.top;
-      if (!torch) torch = [cx, cy];
-      const k = 1 - Math.exp(-dt * T.torchLag);
-      torch[0] += (cx - torch[0]) * k; torch[1] += (cy - torch[1]) * k;
-    } else if (hover === 0) torch = null;
+      if (!eased) eased = [cx, cy];
+      const k = 1 - Math.exp(-dt * T.cursorLag);
+      eased[0] += (cx - eased[0]) * k; eased[1] += (cy - eased[1]) * k;
+    } else if (hover === 0) eased = null;
     draw();
     if (MOVE || hover > 0 || inside) raf = requestAnimationFrame(tick); else last = 0;
   }
@@ -165,9 +175,15 @@ export function createCtaWall({ section, bg }) {
     document.addEventListener('pointerleave', () => { inside = false; wake(); });
     window.addEventListener('blur', () => { inside = false; wake(); });
   }
-  const api = { setOffset(x, y) { offset = [x, y]; draw(); },   // (tests: a still of any part of the mural)
-    set(k, v) { if (k === 'keyPower') T.keyPower = v; else if (uniforms[k].value.set) uniforms[k].value.set(...v); else uniforms[k].value = v; draw(); },
-    get state() { return { loaded, inView, raf: !!raf, hover, frames: stats.frames, offset: offset.slice() }; } };
+  const api = {
+    // (tests and stills) a place on the tile (texels) in the window's middle, or a scene by number (1..5)
+    setOffset(x, y) { turn = x / meta.tile[0] * 2 * Math.PI; drift = y; draw(); },
+    scene(i) { const s = meta.scenes[i - 1]; api.setOffset(s.x, s.y); },
+    set(k, v) { if (uniforms[k].value && uniforms[k].value.set) uniforms[k].value.set(...v); else uniforms[k].value = v; draw(); },
+    hoverAt(x, y, amt = 1) { eased = [x, y]; hover = amt; draw(); },
+    draw,
+    get state() { return { loaded, inView, raf: !!raf, hover, frames: stats.frames, ms: stats.ms, turn, drift, small: !!(meta && uniforms.normalMap.value.image.width < meta.tile[0]) }; },
+  };
   if (TEST) window.__ctaWall = api;
   return api;
 }

@@ -1,0 +1,53 @@
+{
+ "tile": [
+  10240,
+  3984
+ ],
+ "heightMin": -0.4666491448879242,
+ "heightMax": 136.25518798828125,
+ "vslope": 1.55625,
+ "scenes": [
+  {
+   "name": "apollo",
+   "s": 0.1,
+   "x": 1024.0,
+   "y": 1593.6000000000001
+  },
+  {
+   "name": "warrior",
+   "s": 0.30000000000000004,
+   "x": 3072.0000000000005,
+   "y": 796.8000000000011
+  },
+  {
+   "name": "athena",
+   "s": 0.5,
+   "x": 5120.0,
+   "y": 0.0
+  },
+  {
+   "name": "offering",
+   "s": 0.7,
+   "x": 7168.0,
+   "y": 3187.199999999999
+  },
+  {
+   "name": "garden",
+   "s": 0.9,
+   "x": 9216.0,
+   "y": 2390.3999999999996
+  }
+ ],
+ "heads": [],
+ "relief": 0.035669950309048695,
+ "files": {
+  "normal": "story-normal.avif",
+  "aux": "story-aux.avif",
+  "tone": "story-tone.webp"
+ },
+ "small": {
+  "normal": "story-normal-s.avif",
+  "aux": "story-aux-s.avif",
+  "tone": "story-tone-s.webp"
+ }
+}
