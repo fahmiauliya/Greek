@@ -1,7 +1,7 @@
 // Section part: the call to action at the end of the room's showcase (after the last project card), on the room's
 // dark wall (fahmi's reference: a full-screen dark section, a large centred email, a small line near the bottom
-// centre, small links in the bottom corners). Layout only for now: the background is the room's own wall, with an
-// empty layer (.cta-bg) kept for a later background interaction.
+// centre, small links in the bottom corners), one full screen tall. Behind the text, .cta-bg holds the background: the
+// room's own wall, or (scroll 11) the endless carved wall (cta-wall.js), under a very soft darkening behind the email.
 // - The email: large, GFS Neohellenic (the intro text's serif), lowercase, light warm grey. A click copies it and shows
 //   "Copied" for a moment. Until the real address is set (CTA_EMAIL_PLACEHOLDER), nothing is written to the clipboard.
 // - Links with no address yet are shown but not clickable.
@@ -24,8 +24,13 @@ export function createProjectCta({ parent }) {
   style.textContent = `
   @font-face { font-family: 'GFS Neohellenic'; src: url('/intro/fonts/GFSNeohellenic-Regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
   @font-face { font-family: 'Geist'; src: url(/intro/fonts/Geist-Regular.woff2) format('woff2'); font-weight: 400; font-style: normal; font-display: block; }
-  #pcta { position: relative; z-index: 1; height: 100vh; min-height: 520px; box-sizing: border-box; color: rgba(232, 228, 222, 0.86); }
-  #pcta .cta-bg { position: absolute; inset: 0; pointer-events: none; }     /* (a later background interaction) */
+  #pcta { position: relative; z-index: 1; height: 100vh; height: 100svh; min-height: 520px; box-sizing: border-box; overflow: hidden; color: rgba(232, 228, 222, 0.86); }
+  #pcta .cta-bg { position: absolute; inset: 0; z-index: 0; isolation: isolate; pointer-events: none; }     /* the carved wall (cta-wall.js), when a page gives one */
+  #pcta .cta-bg canvas { z-index: 0 !important; }
+  #pcta > :not(.cta-bg) { z-index: 1; }
+  /* a very soft darkening under the centre text, so the email reads over the carving: no visible edge */
+  #pcta .cta-bg::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none;
+    background: radial-gradient(ellipse 46% 30% at 50% 50%, rgba(8, 7, 6, 0.55), rgba(8, 7, 6, 0.28) 55%, rgba(8, 7, 6, 0) 100%); }
   #pcta .cta-mail { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; padding: 0.2em 0.3em; border: 0;
     background: none; color: inherit; cursor: pointer; font: 400 clamp(30px, 3.3vw, 72px)/1.1 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif;
     text-transform: lowercase; letter-spacing: 0.01em; white-space: nowrap; -webkit-tap-highlight-color: transparent; transition: color .25s; }

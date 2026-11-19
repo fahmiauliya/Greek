@@ -16,7 +16,6 @@ import { createProjectDetail } from './project-detail.js';
 import { createProjectList } from './project-list.js';
 import { createRoomColumns } from './room-columns.js';
 import { createProjectCta } from './project-cta.js';
-import { createRoomScroll } from './room-scroll.js';
 import { TEST, REDUCED_MOTION } from '../core/hero-core.js';
 import { projectInfo } from '../projects/shell.js';
 
@@ -167,19 +166,6 @@ export function createProjectSwap() {
     onLanded: (p) => detail.show(p),
   });
   detail.setHandOff((p, hide) => list.close(p, cardOf(p), hide));
-  // the showcase's smoother, heavier scroll, resting on one project at a time (src/sections/room-scroll.js): its stops
-  // are each card's rest spot (its top at --htop) and the contact section at the end
-  const roomScroll = createRoomScroll({
-    minY: burnEnd,
-    blocked: () => !!detail.current || list.busy,
-    stops: () => {
-      const htop = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--htop')) || 0, y = window.scrollY;
-      const set = SETS.map(([key]) => setEl[key]).find((el) => !el.hidden);
-      const out = set ? [...set.children].map((c) => Math.round(c.getBoundingClientRect().top + y - htop)) : [];
-      out.push(Math.round(cta.el.getBoundingClientRect().top + y));
-      return out.filter((v) => v >= burnEnd() - 1).sort((a, b) => a - b);
-    },
-  });
   const prep = (e) => { const card = e.target.closest && e.target.closest('.card'); if (card) list.prepare(detail.project(card.parentElement.dataset.key, +card.dataset.n)); };
   panel.addEventListener('pointerover', prep); panel.addEventListener('focusin', prep);   // the page's picture, made ahead
   panel.addEventListener('click', (e) => {
@@ -257,7 +243,7 @@ export function createProjectSwap() {
       img.onload = () => { track.querySelector('#room').style.backgroundImage = `url(${ROOM_STONE})`; };
       img.src = ROOM_STONE;
     },
-    nav, columns, select, clearP, detail, list, cta, roomScroll,
+    nav, columns, select, clearP, detail, list, cta,
   };
   if (TEST) window.__room = api;
   return api;

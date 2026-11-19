@@ -342,6 +342,7 @@ PIT = PIT * (smoothstep(0.0, 0.004, EDGE) * (1 - SIDEM) + smoothstep(EB * px, EB
 CRK = CRK * smoothstep(-0.050, -0.006, EDGE)                         # cracks fade out just past the pot
 PIT = PIT * RISE; CRK = CRK * RISE                                   # v5-rise: the objects' pits and cracks rise with them
 CRK = CRK + more_cracks()                                           # v4: an old wall's cracks (seeded, tunable)
+if os.environ.get('SAVE_CRACKS'): np.save(os.path.join(OUT, 'cracks.npy'), CRK)   # (the showcase panels: their fracture map follows these)
 SHAPE = (HP + WALL + PIT + CRK).astype(F32)                          # the carved shape
 stone.LOOK['grime'] = env('STONE_GRIME', 0.45)                       # light dirt in the hollows, so the pot reads smooth
 stone.LOOK['tool'] = env('STONE_TOOL', 0.0)                          # no chisel lines on the honed wall
@@ -417,6 +418,7 @@ if MODE == 'column':                  # the column's box: its outline plus 64 px
     _c = _c if len(_c) else np.array([0, W - 2])           # (nothing carved: the whole frame)
     _x0 = int(_c[0]) // 2 * 2; _x1 = min(W, (int(_c[-1]) + 2) // 2 * 2)
     COLBOX = (_x0, 0, _x1, H) if os.environ.get('COLUMN') != 'room' else (0, 0, W, H)   # (the room: the whole frame)
+    if os.environ.get('COL_FULL'): COLBOX = (0, 0, W, H)   # (the contact section's tiling mural: the whole frame too)
 def write_png(path, arr, bits=8):
     """arr: H x W (grey) or H x W x 3, values 0..1."""
     if COLBOX: arr = arr[COLBOX[1]:COLBOX[3], COLBOX[0]:COLBOX[2]]

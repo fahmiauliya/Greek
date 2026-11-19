@@ -49,13 +49,14 @@ void main() {
 }`;
 // A card. While another opens (uSink 0 to 1) it sinks back into the stone: it darkens toward the room's tone and is
 // eaten away from its edges inward by a ragged, low-frequency front, the stone showing where it has gone; no fade.
-// On scroll (fahmi: one project at a time, shown through the open's smoke): away from the middle of the window a card
-// is wrapped in the same white layered smoke (a dark veil over the room, grey, a plaster-white core), and as it nears
-// the middle the smoke thins away through its lobes and the cover comes clear (uSmoke 1 to 0; scrolling back plays it
-// backward). The smoke churns with the scroll itself (uTime: the card's own progress), so at rest nothing moves.
+// On scroll (fahmi: one project at a time; the picture itself turns into smoke, no cloud over it): away from the middle
+// of the window a card's cover (and its title, letter by letter) is carried off along a curling flow into wisps of
+// its own colours, and as it nears the middle they gather back into the picture (uSmoke 1 to 0; scrolling back plays
+// it backward). The flow churns with the scroll itself (uTime: the card's own progress), so at rest nothing moves.
 const FRAG = `
 uniform sampler2D uImg;
 uniform float uHas, uSink, uSeed, uSmoke, uTime, uCloud;   // uCloud: the smoke's strength (a card's title: lighter)
+uniform float uFeat, uDisp;        // the smoke's lobe size and how far it carries at the end (CSS px): a card's, or a letter's
 uniform vec2 uSize;                // the card's size (CSS px)
 uniform vec4 uCrop;                // the part of the image shown: offset, scale (the open's image: the page's 4 : 3 cropped to its box)
 varying vec2 vUv;
@@ -63,6 +64,14 @@ float hash(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453);
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 float fbm2(vec2 p) { return 0.5 * vnoise(p) + 0.25 * vnoise(p * 2.02 + 17.1) + 0.0625; }
+// the flow's potential: a large slow layer and a smaller faster one, each churning at its own speed
+// (quintic: smooth enough that its curl has no creases along the noise's cells, which read as a ripple grid)
+// (its gradient exact, in the same pass: one noise lookup per layer instead of three for a finite difference)
+vec2 qgrad(vec2 p) { vec2 i = floor(p), f = fract(p);
+  vec2 u = f * f * f * (f * (f * 6.0 - 15.0) + 10.0), du = 30.0 * f * f * (f - 1.0) * (f - 1.0);
+  float a = hash(i), b = hash(i + vec2(1, 0)), c = hash(i + vec2(0, 1)), d = hash(i + vec2(1, 1)), k = a - b - c + d;
+  return du * vec2(b - a + k * u.y, c - a + k * u.x); }
+vec2 psiGrad(vec2 g, float t) { return 0.7 * qgrad(g * 0.7 + vec2(0.0, 0.25 * t)) + 0.64 * qgrad(g * 1.6 + vec2(5.2, 1.3) - vec2(0.55 * t, -0.3 * t)); }
 void main() {
   vec2 ib = step(vec2(0.0), vUv) * step(vUv, vec2(1.0));
   float inBox = ib.x * ib.y;                                         // 1 on the card, 0 in the smoke's margin
@@ -79,27 +88,54 @@ void main() {
     gl_FragColor = vec4(c * keep * ta, keep * ta);                       // premultiplied
     return;
   }
-  // the smoke: a cloud about the card (its reach a lobed front past the box), three advected layers as the open's
-  vec2 px = vUv * uSize, dc = px - 0.5 * uSize;
-  float S = min(uSize.x, uSize.y), t = uTime;
-  vec2 dd = abs(dc) - 0.5 * uSize;
-  float sd = length(max(dd, 0.0)) + min(max(dd.x, dd.y), 0.0);        // distance from the card's box (CSS px)
-  vec2 q = dc / (0.9 * S) + uSeed;
-  vec2 w = vec2(fbm2(q + vec2(0.0, 0.5 * t)), fbm2(q + vec2(5.2, 1.3) - vec2(0.4 * t, 0.0)));
-  float big = fbm2(q * 1.3 + 2.0 * w + vec2(0.2 * t, -0.15 * t)) - 0.3125;
-  float mid = fbm2(dc / 70.0 + 1.6 * w + vec2(-0.7 * t, 0.5 * t) + uSeed) - 0.3125;
-  float fine = vnoise(dc / 26.0 + 2.0 * w + vec2(-1.1 * t, 0.8 * t)) - 0.5;
-  float D = (0.1 * S - sd) / (0.85 * S) + 1.1 * big + 0.4 * mid + 0.05 * fine;   // depth into the cloud
-  // far off (uSmoke 1) only a thin drift; nearer it thickens into the cloud (0.5), then thins away through its lobes
-  // as the cover comes clear (0)
-  D -= 1.9 * abs(2.0 * uSmoke - 1.0);
-  float sa = smoothstep(-0.22, 0.5, D) * (1.0 - smoothstep(0.3 * S, 0.6 * S, sd)) * uCloud;   // a wide soft feather, gone before the quad's edge
-  float sm = 1.0 - exp(-2.4 * max(D + 0.08, 0.0));
-  float L = 0.5 * smoothstep(0.05, 0.6, sm) + 0.5 * smoothstep(0.5, 0.92, sm + 0.12 * mid);
-  vec3 tone = mix(vec3(0.085), vec3(232.0, 230.0, 231.0) / 255.0, L);
-  // the cover under it: dissolving into the smoke a little behind it, through the same lobes
-  float ia = inBox * (1.0 - smoothstep(-0.15, 0.15, 2.0 * uSmoke - 0.65 + 0.6 * (big + 0.5 * mid)));
-  gl_FragColor = vec4(c * ia * ta * (1.0 - sa) + tone * sa, ia * ta * (1.0 - sa) + sa);   // premultiplied
+  // the smoke (fahmi: one effect, the picture itself turning into smoke; no cloud over it, no fade): the cover (or a
+  // title's letters) is carried along a curling flow (curl noise, advected in four small steps so it curls rather than
+  // shifts), in its own colours, softening and paling toward a warm grey as it thins; its rectangle breaks into soft
+  // lobes and its thin parts go first, the dense ones last. Sized to the thing itself (uFeat: a card's lobes, or a
+  // letter's), so letters curl apart one by one. p 0: the plain picture (the branch above); 1: gone. Each layer churns
+  // at its own speed with the scroll (uTime).
+  float p = uSmoke, t = uTime, F = uFeat;
+  vec2 x = vUv * uSize;
+  float A = uDisp * p * sqrt(p);                                     // how far it has been carried (CSS px, ~p^1.5)
+  vec2 d0 = abs(x - 0.5 * uSize) - 0.5 * uSize;
+  if (max(d0.x, d0.y) > A + 2.0) discard;                            // (the margin nothing has reached yet: the flow moves under 1 px per px)
+  vec2 lastDir = vec2(0.0);
+  for (int i = 0; i < 3; i++) {
+    vec2 g = x / F + uSeed;
+    vec2 gr = psiGrad(g, t);
+    vec2 curl = vec2(gr.y, -gr.x);                                   // divergence-free: swirls, no sinks
+    vec2 dc = x - 0.5 * uSize;
+    vec2 v = curl * 0.45 + 0.35 * dc / (length(dc) + 0.5 * F);      // (leaning outward: it spills past the box)
+    v /= max(1.0, length(v));                                        // (under 1 px per px: see the discard above)
+    lastDir = v;
+    x -= v * (A / 3.0);
+  }
+  // the density front at the carried point: lobed, thin parts first (p rising eats into it)
+  vec2 gx = x / F + uSeed;
+  float dens = fbm2(gx * 0.8 + vec2(0.2 * t, -0.15 * t)) - 0.3125 + 0.5 * (fbm2(gx * 2.3 + vec2(-0.7 * t, 0.5 * t) + 3.1) - 0.3125);
+  float e = 1.0 - 1.6 * p + 1.1 * dens;               // (the last wisps linger to the end)
+  float keep = smoothstep(-0.05, 0.35, e);
+  // the rectangle's edge, at the carried point, broken into lobes as it goes (straight only at p 0)
+  vec2 dd = abs(x - 0.5 * uSize) - 0.5 * uSize;
+  float sd = length(max(dd, 0.0)) + min(max(dd.x, dd.y), 0.0);
+  float edge = 1.0 - smoothstep(-0.5 - 0.15 * F * p, 0.5, sd + 0.9 * F * p * (0.3 - dens));   // (lobes eaten inward)
+  // its colour: sampled where it came from, softened along the flow as it thins (four taps, dithered per pixel so they
+  // blur rather than repeat); only what lies on the picture counts (nothing smeared out from its edge)
+  vec2 sdir = lastDir / (length(lastDir) + 1e-3) * (0.11 * F * p);
+  float jit = hash(gl_FragCoord.xy) - 0.5;
+  vec3 col = vec3(0.0); float ca = 0.0;
+  for (int i = 0; i < 4; i++) {
+    vec2 u2 = (x + sdir * (float(i) - 1.5 + jit)) / uSize;
+    vec2 b2 = smoothstep(vec2(-0.5), vec2(0.5), u2 * uSize) * smoothstep(vec2(-0.5), vec2(0.5), (1.0 - u2) * uSize);
+    vec4 s2 = uHas > 0.5 ? texture2D(uImg, uCrop.xy + clamp(u2, 0.0, 1.0) * uCrop.zw) : vec4(vec3(27.0 / 255.0), 1.0);
+    float k2 = s2.a * b2.x * b2.y;
+    col += s2.rgb * k2; ca += k2;
+  }
+  col /= max(ca, 1e-4); ca /= 4.0;
+  float thin = 1.0 - smoothstep(0.0, 0.6, e);
+  col = mix(col, vec3(0.80, 0.78, 0.75), 0.4 * thin * p);           // paling toward a warm grey as it thins
+  float al = ca * keep * edge * uCloud;
+  gl_FragColor = vec4(col * al, al);                                 // premultiplied
 }`;
 
 // The open (fahmi's reference: white smoke, layered dark > grey > white). From the clicked card the smoke floods the whole window
@@ -205,7 +241,7 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
     if (!m) {
       m = new THREE.Mesh(geo, new THREE.ShaderMaterial({
         uniforms: { uRect: { value: new THREE.Vector4() }, uVW: { value: 1 }, uVH: { value: 1 }, uY0: { value: 1 }, uR: { value: 1 }, uG: { value: 0 }, uBendK: { value: 1 },
-          uImg: { value: blankTex }, uHas: { value: 0 }, uSink: { value: 0 }, uSeed: { value: Math.random() * 50 }, uSize: { value: new THREE.Vector2(1, 1) }, uCrop: { value: new THREE.Vector4(0, 0, 1, 1) }, uJelly: { value: new THREE.Vector2(0, 0) }, uPad: { value: 0 }, uSmoke: { value: 0 }, uTime: { value: 0 }, uCloud: { value: 1 } },
+          uImg: { value: blankTex }, uHas: { value: 0 }, uSink: { value: 0 }, uSeed: { value: Math.random() * 50 }, uSize: { value: new THREE.Vector2(1, 1) }, uCrop: { value: new THREE.Vector4(0, 0, 1, 1) }, uJelly: { value: new THREE.Vector2(0, 0) }, uPad: { value: 0 }, uSmoke: { value: 0 }, uTime: { value: 0 }, uCloud: { value: 1 }, uFeat: { value: 100 }, uDisp: { value: 0 } },
         vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false,
         transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
       m.frustumCulled = false; meshes.set(el, m); scene.add(m);
@@ -274,40 +310,59 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
     const off = (r.top - htop) / V.vh, sk = reducedMotion ? 0 : Math.min(1, Math.max(0, (Math.abs(off) - 0.2) / 0.7));
     return { off, u: sk * sk * (3 - 2 * sk) };
   };
-  function drawTxt(te, fixedSmoke, htop) {             // a card's title: out of the same smoke as its card, at the same time
-    const card = te.parentElement, cr = card.getBoundingClientRect(), r = te.getBoundingClientRect();
+  // The smoke trails the scroll a little (fahmi: a fast flick should still show it): each card's value eases toward
+  // its scroll-derived target (smokeOf) with a 0.12 s time constant (about 0.3 s to settle, no overshoot). Only the
+  // smoke lags: the cards and their titles sit exactly where the native scroll puts them. A frame loop only while some
+  // card's value is still on its way; nothing at rest.
+  const smokeV = new Map();                              // card element -> its smoke value now
+  let smokeT = 0, smokeRaf = 0;
+  if (TEST) window.__smoke = smokeV;                    // (tests: read the trail)
+  function smokeTick() { smokeRaf = 0; if (ready && !covered) draw(); }
+  const fontSizes = new Map();                          // (a title's font size: read once, again after a resize, its clamp() in vw)
+  const fontPx = (te) => { let v = fontSizes.get(te); if (!v) { v = parseFloat(getComputedStyle(te).fontSize) || 16; fontSizes.set(te, v); } return v; };
+  window.addEventListener('resize', () => fontSizes.clear(), { passive: true });
+  function drawTxt(te, s, off) {                       // a card's title: out of the same smoke as its card, at the same time
+    const r = te.getBoundingClientRect();
     if (!r.width || r.bottom < -200 || r.top > V.vh + 200) return;
     const tex = txtTexFor(te, Math.round(r.width), Math.round(r.height)); if (!tex) return;
-    const m = meshFor(te), u = m.material.uniforms, { off, u: sm } = smokeOf(cr, htop);
-    const pad = Math.round(0.6 * Math.min(r.width, r.height));
+    const m = meshFor(te), u = m.material.uniforms;
+    const fs = fontPx(te), pad = Math.round(1.6 * fs);   // (a letter's margin: its wisps drift past the line's box)
     m.visible = true;
     u.uBendK.value = 1; u.uRect.value.set(r.left, r.top, r.width, r.height); u.uVW.value = V.vw; u.uVH.value = V.vh; u.uY0.value = V.y0;
     u.uR.value = (V.vh / 2 - V.y0) / (TILT + (TILT_FAST - TILT) * goo.g); u.uG.value = goo.g;
     u.uSink.value = run && run.sink ? run.sink : 0; u.uSize.value.set(r.width, r.height); u.uImg.value = tex; u.uHas.value = 1;
-    const s = fixedSmoke === null ? sm : fixedSmoke;
-    u.uSmoke.value = s; u.uPad.value = s > 0 ? pad : 0; u.uTime.value = 1.1 * off + 7.0; u.uCloud.value = 0.55;
+    u.uSmoke.value = s; u.uPad.value = s > 0 ? pad : 0; u.uTime.value = 1.1 * off + 7.0; u.uCloud.value = 1;
+    u.uFeat.value = 0.9 * fs; u.uDisp.value = 2.2 * fs;   // (letter-sized curls, carried about a letter's height)
   }
   function draw() {
     if (!ready) return;
     for (const m of meshes.values()) m.visible = false;
     if (!covered) {
       const R = (V.vh / 2 - V.y0) / (TILT + (TILT_FAST - TILT) * goo.g);
-      let after = false;
+      let after = false, pending = false;
       const htop = cssPx('--htop');                    // (where a card rests: its smoke is clear there)
+      const now = performance.now(), dt = smokeT && now - smokeT < 100 ? (now - smokeT) / 1000 : 1 / 60;   // (after a rest: one frame's step)
+      const k = 1 - Math.exp(-dt / 0.12); smokeT = now;
       for (const { el, key, n } of cards()) {
-        for (const te of el.querySelectorAll('.ct')) drawTxt(te, el === shift.el ? 0 : null, htop);
-        if (el === shift.el) { after = true; continue; }   // (the card in the move is the page itself now)
         const r = el.getBoundingClientRect(), dy = 0;
-        const pad = Math.round(0.6 * Math.min(r.width, r.height));
+        const { off, u: target } = smokeOf(r, htop);
+        let sv = smokeV.get(el);
+        if (sv === undefined || reducedMotion) sv = target;   // (a card first seen: where it is)
+        else { sv += (target - sv) * k; if (Math.abs(target - sv) < 0.002) sv = target; else pending = true; }
+        smokeV.set(el, sv);
+        for (const te of el.querySelectorAll('.ct')) drawTxt(te, el === shift.el ? 0 : sv, off);
+        if (el === shift.el) { after = true; continue; }   // (the card in the move is the page itself now)
+        const pad = Math.round(0.2 * r.width);          // (the quad about 40% wider: the smoke drifts past the card)
         if (r.bottom + dy < -40 - pad || r.top + dy > V.vh + 40 + pad || !r.width) continue;
         const m = meshFor(el), u = m.material.uniforms, tex = texFor(detail.project(key, n), Math.round(r.width), Math.round(r.height));
         m.visible = true;
         u.uBendK.value = 1; u.uRect.value.set(r.left, r.top + dy, r.width, r.height); u.uVW.value = V.vw; u.uVH.value = V.vh; u.uY0.value = V.y0; u.uR.value = R; u.uG.value = goo.g;
         u.uSink.value = run && run.sink ? run.sink : 0; u.uSize.value.set(r.width, r.height);   // (sinking while another opens)
         u.uImg.value = tex || blankTex; u.uHas.value = tex ? 1 : 0;
-        const { off, u: sk } = smokeOf(r, htop);         // its smoke (see smokeOf)
-        u.uSmoke.value = sk; u.uPad.value = sk > 0 ? pad : 0; u.uTime.value = 1.1 * off; u.uCloud.value = 1;
+        u.uSmoke.value = sv; u.uPad.value = sv > 0 ? pad : 0; u.uTime.value = 1.1 * off; u.uCloud.value = 1;   // its smoke (trailing)
+        u.uFeat.value = 0.35 * Math.min(r.width, r.height); u.uDisp.value = 0.4 * r.width;   // (carried about a fifth of its width at the end)
       }
+      if (pending && !smokeRaf) smokeRaf = requestAnimationFrame(smokeTick);
     }
     renderer.render(scene, cam);
   }
