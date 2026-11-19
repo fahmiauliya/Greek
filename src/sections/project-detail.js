@@ -20,7 +20,7 @@
 //   live coded cover over the still (src/projects/island.jsx), and both are taken down again before the close
 //   paints its picture. Nothing of it runs once the page is closed.
 import { plaqueBarArt } from './game-nav.js';
-import { createBoing } from '../projects/boing.js';
+import { PLASTER, TILE, plasterTile } from '../projects/plaster.js';
 import { projectInfo, galleryShell, warm, coverPlace, preloadStills, stillImage, realSlugs, addStills } from '../projects/shell.js';
 
 const ROWS = ['even', 'wide-left', 'even', 'even', 'wide-right', 'even', 'even'];
@@ -30,12 +30,12 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   const style = document.createElement('style');
   style.textContent = `
   #pd { position: fixed; inset: 0; z-index: 40; overflow-y: auto; overscroll-behavior: contain;
-    background: linear-gradient(rgba(255, 255, 255, 0.08), rgba(255, 255, 255, 0.08)) fixed, #1b1b1b ${wall ? `url(${wall}) repeat-x fixed center top / auto 100vh` : ''};   /* the room's stone, ~18 levels lighter */
-    color: rgba(255, 255, 255, 0.6); font: 400 12px/16.8px 'Geist', system-ui, sans-serif; letter-spacing: -0.24px; }
+    background: rgb(${PLASTER.join(', ')}) var(--pd-plaster, none) repeat fixed 0 0 / ${TILE}px ${TILE}px;   /* the hero's light plaster (src/projects/plaster.js), fixed to the window as the room's stone was */
+    color: rgba(29, 27, 24, 0.62); font: 400 12px/16.8px 'Geist', system-ui, sans-serif; letter-spacing: -0.24px; }
   #pd[hidden] { display: none; }
   #pd.pd-closing, #pd.pd-closing * { visibility: hidden !important; pointer-events: none !important; }   /* closed, its pieces still being taken down */
-  #pd { scrollbar-width: thin; scrollbar-color: #2b2b2b transparent; }   /* a thin dark scrollbar: never a bright bar */
-  #pd::-webkit-scrollbar { width: 6px; } #pd::-webkit-scrollbar-track { background: transparent; } #pd::-webkit-scrollbar-thumb { background: #2b2b2b; border-radius: 3px; }
+  #pd { scrollbar-width: thin; scrollbar-color: #c4c1bd transparent; }   /* a thin light-grey scrollbar, on the plaster */
+  #pd::-webkit-scrollbar { width: 6px; } #pd::-webkit-scrollbar-track { background: transparent; } #pd::-webkit-scrollbar-thumb { background: #c4c1bd; border-radius: 3px; }
   html.pd-open { overflow: hidden; }
   html.pd-bar-on .gn-wrap, html.pd-bar-on .gn-box { visibility: hidden !important; }
   #pd-bar[hidden] { display: none; }
@@ -63,35 +63,35 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   #pd .pd-top { margin-top: var(--hgap, 8.2vh); padding: 0 4vw; }   /* the gallery: from 79.1% of the height, 4% sides, 2% gaps */
   #pd .pd-in { max-width: 1480px; margin: 0 auto; padding: 0 16px 16px; }
   #pd .pd-over { min-height: 883px; display: grid; grid-template-columns: 285px 542px 285px; justify-content: center; align-items: center; gap: 16px; }
-  #pd .pd-name { margin: 0; font: inherit; letter-spacing: 0.24px; color: rgba(255, 255, 255, 0.9); }
+  #pd .pd-name { margin: 0; font: inherit; letter-spacing: 0.24px; color: rgba(29, 27, 24, 0.92); }
   #pd .pd-tags { margin: 2px 0 28px; }
   #pd dl { margin: 0; }
-  #pd dl div { display: grid; grid-template-columns: 80px 1fr; gap: 20px; padding: 20px 0; border-top: 1px solid rgba(255, 255, 255, 0.1); }
+  #pd dl div { display: grid; grid-template-columns: 80px 1fr; gap: 20px; padding: 20px 0; border-top: 1px solid rgba(29, 27, 24, 0.12); }
   #pd dl div:first-child { border-top: 0; padding-top: 0; }
   #pd dt, #pd dd { margin: 0; }
   #pd .pd-icon { aspect-ratio: 542 / 475; position: relative; display: grid; place-items: center; }
   #pd .pd-icon::before { content: ''; position: absolute; width: 250px; aspect-ratio: 1; border-radius: 50%;
-    background: radial-gradient(circle, rgba(255, 255, 255, 0.2) 0.8px, transparent 1.3px) 0 0 / 7px 7px;
+    background: radial-gradient(circle, rgba(29, 27, 24, 0.2) 0.8px, transparent 1.3px) 0 0 / 7px 7px;
     -webkit-mask: radial-gradient(closest-side, #000 30%, transparent); mask: radial-gradient(closest-side, #000 30%, transparent); }
-  #pd .pd-icon i { position: relative; width: 100px; aspect-ratio: 1; border-radius: 50%; border: 1.5px solid rgba(255, 255, 255, 0.14); background: #1b1b1b; }
+  #pd .pd-icon i { position: relative; width: 100px; aspect-ratio: 1; border-radius: 50%; border: 1.5px solid rgba(29, 27, 24, 0.16); background: rgb(232, 230, 231); }
   #pd .pd-txt p { margin: 0 0 16px; }
-  #pd .pd-pill { display: inline-block; padding: 4px 12px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, 0.22); color: rgba(255, 255, 255, 0.75); text-decoration: none; }
-  #pd .pd-pill:hover, #pd .pd-pill:focus-visible { border-color: rgba(255, 255, 255, 0.5); color: #fff; outline: none; }
+  #pd .pd-pill { display: inline-block; padding: 4px 12px; border-radius: 14px; border: 1px solid rgba(29, 27, 24, 0.25); color: rgba(29, 27, 24, 0.78); text-decoration: none; }
+  #pd .pd-pill:hover, #pd .pd-pill:focus-visible { border-color: rgba(29, 27, 24, 0.55); color: #1d1b18; outline: none; }
   #pd .pd-txt .pd-pill { margin-top: 40px; }
   #pd .pd-gal { display: grid; gap: 2vw; }
   #pd .pd-row { display: grid; grid-template-columns: 1fr 1fr; gap: 2vw; }
   #pd .pd-row.wide-left, #pd .pd-row.wide-right { aspect-ratio: 1480 / 592; }
   #pd .pd-row.wide-left { grid-template-columns: 993fr 475fr; }
   #pd .pd-row.wide-right { grid-template-columns: 475fr 993fr; }
-  #pd .pd-tile { position: relative; box-sizing: border-box; border: 1.5px solid rgba(255, 255, 255, 0.14); }
+  #pd .pd-tile { position: relative; box-sizing: border-box; border: 1.5px solid rgba(29, 27, 24, 0.14); }
   #pd .pd-row.even .pd-tile { aspect-ratio: 734 / 585; }
-  #pd .pd-tile span { position: absolute; left: 14px; bottom: 12px; font-size: 12px; line-height: 1; color: rgba(255, 255, 255, 0.28); }
+  #pd .pd-tile span { position: absolute; left: 14px; bottom: 12px; font-size: 12px; line-height: 1; color: rgba(29, 27, 24, 0.3); }
   #pd .pd-end { padding: 120px 0 56px; display: grid; justify-items: center; gap: 28px; }
-  #pd .pd-talk { display: flex; align-items: center; gap: 16px; font-size: 14px; line-height: 19.6px; letter-spacing: 0; color: rgba(255, 255, 255, 0.75); }
+  #pd .pd-talk { display: flex; align-items: center; gap: 16px; font-size: 14px; line-height: 19.6px; letter-spacing: 0; color: rgba(29, 27, 24, 0.78); }
   #pd .pd-talk .pd-pill { font-size: 14px; padding: 6px 16px; border-radius: 17px; }
   #pd .pd-links { display: flex; gap: 20px; }
-  #pd .pd-links a { color: rgba(255, 255, 255, 0.45); text-decoration: none; }
-  #pd .pd-links a:hover, #pd .pd-links a:focus-visible { color: rgba(255, 255, 255, 0.85); outline: none; }
+  #pd .pd-links a { color: rgba(29, 27, 24, 0.5); text-decoration: none; }
+  #pd .pd-links a:hover, #pd .pd-links a:focus-visible { color: rgba(29, 27, 24, 0.9); outline: none; }
   @media (max-width: 759px) {
     #pd-bar { top: 2px; }
     #pd .pd-over { min-height: 0; grid-template-columns: minmax(0, 1fr); gap: 32px; padding: 88px 0 56px; }
@@ -108,7 +108,12 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   el.id = 'pd'; el.hidden = true;
   el.setAttribute('role', 'dialog'); el.setAttribute('aria-labelledby', 'pd-title');
   document.body.appendChild(el);
-  const boing = createBoing(el, { reducedMotion });       // the page's blocks on the room's gooey spring while it scrolls
+  // the plaster: made once, in idle time (its tile the CSS background and the open's picture's background)
+  let plaster = null;
+  (window.requestIdleCallback || setTimeout)(() => {
+    plaster = plasterTile();
+    plaster.toBlob((b) => { if (b) el.style.setProperty('--pd-plaster', `url(${URL.createObjectURL(b)})`); });
+  }, { timeout: 2000 });
   // the plaque sits outside the growing layer: it takes the tab plaque's place at once, for as long as it is open
   const bar = document.createElement('nav');
   bar.id = 'pd-bar'; bar.hidden = true; bar.setAttribute('aria-label', 'Project');
@@ -312,12 +317,8 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     if (!live) { renderPage(p); el.style.visibility = 'hidden'; el.hidden = false; el.scrollTop = 0; }
     if (cv.width !== Math.round(vw * dpr) || cv.height !== Math.round(vh * dpr)) { cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr); }   // (kept when the size is the same: no new 24 MB buffer per paint)
     const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    g.fillStyle = '#1b1b1b'; g.fillRect(0, 0, vw, vh);
-    if (wallImg.naturalWidth) {
-      const tw = wallImg.naturalWidth * vh / wallImg.naturalHeight; let x = (vw - tw) / 2; x -= Math.ceil(x / tw) * tw;
-      for (; x < vw; x += tw) g.drawImage(wallImg, x, 0, tw, vh);
-    }
-    g.fillStyle = 'rgba(255, 255, 255, 0.08)'; g.fillRect(0, 0, vw, vh);   // (the page's stone is lighter than the room's)
+    g.fillStyle = `rgb(${PLASTER.join(',')})`; g.fillRect(0, 0, vw, vh);   // the page's plaster, tiled from the window's top left as the CSS has it
+    if (plaster) for (let y = 0; y < vh; y += TILE) for (let x = 0; x < vw; x += TILE) g.drawImage(plaster, x, y, TILE, TILE);
     const box = (r, cs, bw) => {
       const rad = cs.borderTopLeftRadius.endsWith('%') ? r.width * parseFloat(cs.borderTopLeftRadius) / 100 : parseFloat(cs.borderTopLeftRadius) || 0;
       g.beginPath(); g.roundRect(r.left + bw / 2, r.top + bw / 2, r.width - bw, r.height - bw, Math.max(0, Math.min(rad - bw / 2, (r.height - bw) / 2)));
@@ -342,7 +343,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
         const bs = getComputedStyle(e, '::before'), D = parseFloat(bs.width), cx = r.left + r.width / 2, cy = r.top + r.height / 2, R = D / 2;
         for (let y = 3.5; y < D; y += 7) for (let x = 3.5; x < D; x += 7) {
           const q = Math.hypot(x - R, y - R) / R; if (q >= 1) continue;
-          g.fillStyle = `rgba(255,255,255,${(0.2 * Math.min(1, (1 - q) / 0.7)).toFixed(3)})`;
+          g.fillStyle = `rgba(29,27,24,${(0.2 * Math.min(1, (1 - q) / 0.7)).toFixed(3)})`;
           g.beginPath(); g.arc(cx - R + x, cy - R + y, 1.05, 0, 7); g.fill();
         }
       }
@@ -395,7 +396,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
 
   // ---------------------------------------------------------------- open and close (the strip plays the move)
   let cur = null, pushed = false, began = null, handOff = null;
-  const CLOSE_MS = 1150;                             // the close's reveal (project-list.js CLOSE_S, 1 s) and a little
+  const CLOSE_MS = 1350;                             // the close's reveal (project-list.js CLOSE_S, 1.2 s) and a little
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   function begin(p, { push = true } = {}) {          // the move starts: the plaque takes the tabs' place, the link updates
     began = p; renderBar(p); barOn(true); warmUp(p);
@@ -416,7 +417,6 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     if (el.hidden || !cur || el.classList.contains('pd-closing')) return;
     const p = cur; cur = null;
     if (live && live.ctl) live.ctl.stop();                            // nothing mounts or unmounts from here
-    boing.stop();                                                     // (the page as laid out, for the close's picture and hand-over)
     document.removeEventListener('keydown', onKey);
     barOn(false); bar.innerHTML = '';
     if (!fromHistory) {

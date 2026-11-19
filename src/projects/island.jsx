@@ -7,7 +7,7 @@
 // page's mount queue (shared/motion/mountQueue.ts): those on screen or within a screen below it first, the rest as
 // the page scrolls them that near. Each tile is a React root of its own, so the close can take them down one per
 // frame too, after its reveal (project-detail.js). Bifrost's 4 MB of artwork loads only when Bifrost opens.
-import { useLayoutEffect, useRef, useState } from 'react';
+import { startTransition, useLayoutEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { clearQueue, distanceFromScreen, enqueue, setFrozen } from './shared/motion/mountQueue';
@@ -47,8 +47,10 @@ function mountInto(slot, element) {
   if (still) host.dataset.hold = '';
   slot.appendChild(host);
   const root = createRoot(host);
-  flushSync(() => root.render(element));
-  for (const img of host.querySelectorAll('img')) img.decoding = 'async';
+  // rendered as a transition: React works on it in slices of a few ms between frames (a heavy tile no longer takes
+  // one long frame); the still shows until it has drawn
+  startTransition(() => root.render(element));
+  new MutationObserver((ms, o) => { for (const img of host.querySelectorAll('img')) img.decoding = 'async'; if (host.firstChild) o.disconnect(); }).observe(host, { childList: true });
   let mo = null, timer = 0, gone = false;
   const show = () => {
     if (gone || !still || still.style.visibility === 'hidden') return;
@@ -64,7 +66,9 @@ function mountInto(slot, element) {
     if (ready()) show();
     else { mo = new MutationObserver(() => { if (ready()) show(); }); mo.observe(host, { childList: true, subtree: true }); timer = setTimeout(show, 4000); }
   }
-  return () => { gone = true; if (mo) mo.disconnect(); clearTimeout(timer); root.unmount(); host.remove(); if (still) still.style.visibility = ''; };
+  const unmount = () => { gone = true; if (mo) mo.disconnect(); clearTimeout(timer); root.unmount(); host.remove(); if (still) still.style.visibility = ''; };
+  unmount.host = host;                               // (its first commit is in once host has a child)
+  return unmount;
 }
 
 // the live cover: the cover's scene at its design size, placed by place() (shell.js coverPlace: covering the box,
@@ -97,15 +101,19 @@ export function createLive({ parts, coverBox, size, place, panel, gallery, scrol
   mounted.push(() => { root.unmount(); box.remove(); });
 
   const waiting = new Map();                          // slot -> cancel (queued to mount)
+  let last = null;                                    // the last tile mounted: the next waits for its commit (one per frame)
   const io = new IntersectionObserver((entries) => {
     for (const e of entries) {
       const slot = e.target;
       if (!e.isIntersecting || waiting.has(slot)) continue;
-      waiting.set(slot, enqueue(() => {
+      const job = () => {
+        // a transition's commit isn't sliced: one tile's commit at a time, never two landing in the same frame
+        if (last && last.host.isConnected && !last.host.firstChild) { waiting.set(slot, enqueue(job, () => distanceFromScreen(slot))); return; }
         io.unobserve(slot);
         if (!slot.isConnected) return;
-        mounted.push(mountInto(slot, parts.tile(slot.dataset.tile)));
-      }, () => distanceFromScreen(slot)));
+        mounted.push(last = mountInto(slot, parts.tile(slot.dataset.tile)));
+      };
+      waiting.set(slot, enqueue(job, () => distanceFromScreen(slot)));
     }
   }, { root: scroller, rootMargin: '0px 0px 100% 0px' });   // on screen, or within a screen below it
   for (const slot of gallery.querySelectorAll('figure[data-tile]')) io.observe(slot);
