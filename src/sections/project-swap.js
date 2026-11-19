@@ -15,7 +15,10 @@ import { createGameNav } from './game-nav.js';
 import { createProjectDetail } from './project-detail.js';
 import { createProjectList } from './project-list.js';
 import { createRoomColumns } from './room-columns.js';
+import { createProjectCta } from './project-cta.js';
+import { createRoomScroll } from './room-scroll.js';
 import { TEST, REDUCED_MOTION } from '../core/hero-core.js';
+import { projectInfo } from '../projects/shell.js';
 
 const SETS = [['selected', 'Selected Project', 'selected-project'], ['recent', 'Recent Work', 'recent-work']];
 const N = 6;                                 // cards per set (Recent Work); Selected has the Personal Website's 8
@@ -81,10 +84,23 @@ export function createProjectSwap() {
   #room-panel.gl-on .set { gap: var(--cgap); }
   #room-panel.gl-on { padding-top: var(--htop); padding-bottom: calc(100vh - var(--htop) - var(--ch)); }
   #room-panel.gl-on .card span { color: transparent; }
+  /* one project per screen, the card centred (fahmi): its title in the space on one side and its category on the
+     other, swapping sides from one project to the next (title, card, category; category, card, title; ...), each
+     vertically centred on the card, 48 px from it and aligned toward it; drawn out of the card's own smoke
+     (project-list.js), transparent here */
+  #room .card .ct { position: absolute; top: 50%; bottom: auto; left: auto; right: auto; transform: translateY(-50%);
+    width: max(120px, calc((100vw - var(--cw)) / 2 - 48px - 5vw)); display: block; pointer-events: none; }
+  #room .card .ct-title { font: 400 clamp(28px, 2.9vw, 64px)/1.1 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; letter-spacing: 0.005em; color: rgba(232, 228, 222, 0.88); }
+  #room .card .ct-sub { font: 400 13px/1.45 'Geist', system-ui, sans-serif; letter-spacing: 0.02em; color: rgba(232, 228, 222, 0.5); }
+  #room .card:nth-child(odd) .ct-title, #room .card:nth-child(even) .ct-sub { right: calc(100% + 48px); text-align: right; }
+  #room .card:nth-child(odd) .ct-sub, #room .card:nth-child(even) .ct-title { left: calc(100% + 48px); text-align: left; }
+  #room-panel.gl-on .card .ct { color: transparent; }
   #room .card span { position: absolute; left: 14px; bottom: 12px; font: 400 11px/1 'Geist', system-ui, sans-serif; letter-spacing: 0.06em; color: rgba(255, 255, 255, 0.28); }
   @media (max-width: 699px) {
     #room { --gap: 24px; }
-    #room .set { grid-template-columns: var(--cw); }
+    #room .card .ct { transform: none; left: 0 !important; right: auto !important; width: 100%; text-align: left !important; }
+    #room .card .ct-title { top: auto; bottom: calc(100% + 14px); font-size: 26px; }
+    #room .card .ct-sub { top: calc(100% + 14px); }
   }
 `;
   document.head.appendChild(style);
@@ -93,7 +109,9 @@ export function createProjectSwap() {
   const track = document.createElement('div'); track.id = 'room-track';
   // placeholder cards: an outline and a faint name, so the two sets can be told apart until the real cards come
   const set = ([key, label, id], i) => `<div class="set set-${key}" data-key="${key}"${i ? ' hidden' : ''}>`
-    + Array.from({ length: COUNT[key] }, (_, k) => { const n = String(k + 1).padStart(2, '0'); return `<a class="card" href="#project/${key}-${n}" data-n="${k + 1}"><span>${label} · ${n}</span></a>`; }).join('') + '</div>';
+    + Array.from({ length: COUNT[key] }, (_, k) => { const n = String(k + 1).padStart(2, '0'); const info = projectInfo(`${key}-${n}`), title = info ? info.title : `${label} ${n}`, sub = info ? info.category || '' : '';
+      return `<a class="card" href="#project/${key}-${n}" data-n="${k + 1}"><span>${label} · ${n}</span>`
+        + `<span class="ct ct-title">${title}</span>${sub ? `<span class="ct ct-sub">${sub}</span>` : ''}</a>`; }).join('') + '</div>';
   track.innerHTML = `<div id="room"><div id="room-panel" role="tabpanel" aria-labelledby="tab-${SETS[0][2]}">${SETS.map(set).join('')}</div></div><div id="room-spacer"></div>`;
   document.body.appendChild(track);
   const panel = track.querySelector('#room-panel');
@@ -109,7 +127,9 @@ export function createProjectSwap() {
     const vw = window.innerWidth, vh = window.innerHeight, el = track.querySelector('#room'), root = document.documentElement.style;
     let cw = vw < 700 ? vw - 32 : Math.round(0.448 * vw); if ((vw - cw) % 2) cw -= 1;
     // the cards: the sketch's 2.08 : 1, made 20% taller (fahmi's ask), the cover showing more of its top and bottom
-    const ch = Math.round(cw / 2.08 * 1.2), htop = Math.round(0.291 * vh), gap = Math.round(0.049 * vh);
+    const ch = Math.round(cw / 2.08 * 1.2), htop = Math.round(0.291 * vh);
+    // one project per screen (fahmi): the gap is the rest of the window, so each card sits alone where the first one does
+    const gap = Math.max(Math.round(0.049 * vh), vh - ch);
     for (const t of [el.style, root]) { t.setProperty('--cw', cw + 'px'); t.setProperty('--ch', ch + 'px'); }
     // the open page's image: 15% wider than the card about the same centre, and 4 : 3 (as the other project images), so
     // the cover shows more of its top and bottom than the card's crop; the gallery moves down by the extra height,
@@ -124,6 +144,7 @@ export function createProjectSwap() {
   sizeCards();
   window.addEventListener('resize', sizeCards);                 // (before the columns' own resize: they read the cards)
   const roomEl = track.querySelector('#room');
+  const cta = createProjectCta({ parent: roomEl });     // the contact section after the last card (both tabs)
   const nav = createGameNav({ tabs: SETS, panelId: 'room-panel', onSelect: (key) => select(key) });
   // the two ruined columns at the window's edges (src/sections/room-columns.js): they rise with the nav
   const columns = createRoomColumns({ room: roomEl, cards: panel });
@@ -146,6 +167,19 @@ export function createProjectSwap() {
     onLanded: (p) => detail.show(p),
   });
   detail.setHandOff((p, hide) => list.close(p, cardOf(p), hide));
+  // the showcase's smoother, heavier scroll, resting on one project at a time (src/sections/room-scroll.js): its stops
+  // are each card's rest spot (its top at --htop) and the contact section at the end
+  const roomScroll = createRoomScroll({
+    minY: burnEnd,
+    blocked: () => !!detail.current || list.busy,
+    stops: () => {
+      const htop = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--htop')) || 0, y = window.scrollY;
+      const set = SETS.map(([key]) => setEl[key]).find((el) => !el.hidden);
+      const out = set ? [...set.children].map((c) => Math.round(c.getBoundingClientRect().top + y - htop)) : [];
+      out.push(Math.round(cta.el.getBoundingClientRect().top + y));
+      return out.filter((v) => v >= burnEnd() - 1).sort((a, b) => a - b);
+    },
+  });
   const prep = (e) => { const card = e.target.closest && e.target.closest('.card'); if (card) list.prepare(detail.project(card.parentElement.dataset.key, +card.dataset.n)); };
   panel.addEventListener('pointerover', prep); panel.addEventListener('focusin', prep);   // the page's picture, made ahead
   panel.addEventListener('click', (e) => {
@@ -223,7 +257,7 @@ export function createProjectSwap() {
       img.onload = () => { track.querySelector('#room').style.backgroundImage = `url(${ROOM_STONE})`; };
       img.src = ROOM_STONE;
     },
-    nav, columns, select, clearP, detail, list,
+    nav, columns, select, clearP, detail, list, cta, roomScroll,
   };
   if (TEST) window.__room = api;
   return api;

@@ -29,6 +29,7 @@ const VERT = `
 uniform vec4 uRect;                // the card's box: left, top, width, height (CSS px, from the window's top left)
 uniform float uVW, uVH, uY0, uR, uG, uBendK;
 uniform vec2 uJelly;               // the open's image only: its edges bowed out (+) or in (-), px: sides, top and bottom
+uniform float uPad;                // the room's cards: the quad reaches this far (CSS px) past the card, for its smoke
 varying vec2 vUv;
 vec3 bend(vec2 p) {                // flat in the middle third; beyond it, onto a cylinder curving away
   float yc = p.y - 0.5 * uVH, ay = abs(yc), Y = yc, Z = 0.0;
@@ -42,31 +43,66 @@ void main() {
   // following the mesh
   vec2 u = uv * 2.0 - 1.0;
   vec2 j = vec2(uJelly.x * (1.0 - u.y * u.y) * u.x, -uJelly.y * (1.0 - u.x * u.x) * u.y);
-  gl_Position = projectionMatrix * viewMatrix * vec4(bend(vec2(uRect.x + uv.x * uRect.z, uRect.y + (1.0 - uv.y) * uRect.w) + j), 1.0);
+  vec4 rc = uRect + vec4(-uPad, -uPad, 2.0 * uPad, 2.0 * uPad);
+  if (uPad > 0.0) vUv = (uv * rc.zw - uPad) / uRect.zw;            // (the card's own uv: outside 0-1 in the margin)
+  gl_Position = projectionMatrix * viewMatrix * vec4(bend(vec2(rc.x + uv.x * rc.z, rc.y + (1.0 - uv.y) * rc.w) + j), 1.0);
 }`;
 // A card. While another opens (uSink 0 to 1) it sinks back into the stone: it darkens toward the room's tone and is
 // eaten away from its edges inward by a ragged, low-frequency front, the stone showing where it has gone; no fade.
+// On scroll (fahmi: one project at a time, shown through the open's smoke): away from the middle of the window a card
+// is wrapped in the same white layered smoke (a dark veil over the room, grey, a plaster-white core), and as it nears
+// the middle the smoke thins away through its lobes and the cover comes clear (uSmoke 1 to 0; scrolling back plays it
+// backward). The smoke churns with the scroll itself (uTime: the card's own progress), so at rest nothing moves.
 const FRAG = `
 uniform sampler2D uImg;
-uniform float uHas, uSink, uSeed;
+uniform float uHas, uSink, uSeed, uSmoke, uTime, uCloud;   // uCloud: the smoke's strength (a card's title: lighter)
 uniform vec2 uSize;                // the card's size (CSS px)
 uniform vec4 uCrop;                // the part of the image shown: offset, scale (the open's image: the page's 4 : 3 cropped to its box)
 varying vec2 vUv;
 float hash(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+float fbm2(vec2 p) { return 0.5 * vnoise(p) + 0.25 * vnoise(p * 2.02 + 17.1) + 0.0625; }
 void main() {
-  vec3 c = uHas > 0.5 ? texture2D(uImg, uCrop.xy + vUv * uCrop.zw).rgb : vec3(27.0 / 255.0);
-  if (uSink <= 0.0) { gl_FragColor = vec4(c, 1.0); return; }
-  vec2 px = vUv * uSize;
-  float inset = min(min(px.x, uSize.x - px.x), min(px.y, uSize.y - px.y)) / (0.5 * min(uSize.x, uSize.y));   // 0 at the edge, 1 mid
-  float n = 0.7 * vnoise(px / 110.0 + uSeed) + 0.3 * vnoise(px / 48.0 + uSeed * 1.7);           // one soft, low-frequency front
-  float keep = smoothstep(-0.14, 0.14, inset + 0.3 * (n - 0.5) - 1.3 * uSink + 0.12);
-  c = mix(c, vec3(0.085), 0.8 * smoothstep(0.0, 0.8, uSink));          // darkening into the stone
-  gl_FragColor = vec4(c * keep, keep);                                 // premultiplied
+  vec2 ib = step(vec2(0.0), vUv) * step(vUv, vec2(1.0));
+  float inBox = ib.x * ib.y;                                         // 1 on the card, 0 in the smoke's margin
+  vec4 tx = uHas > 0.5 ? texture2D(uImg, uCrop.xy + clamp(vUv, 0.0, 1.0) * uCrop.zw) : vec4(vec3(27.0 / 255.0), 1.0);
+  vec3 c = tx.rgb; float ta = tx.a;                                  // (a title's picture has its own alpha; a cover's is 1)
+  if (uSmoke <= 0.0) {
+    if (inBox < 0.5) discard;
+    if (uSink <= 0.0) { gl_FragColor = vec4(c * ta, ta); return; }
+    vec2 px = vUv * uSize;
+    float inset = min(min(px.x, uSize.x - px.x), min(px.y, uSize.y - px.y)) / (0.5 * min(uSize.x, uSize.y));   // 0 at the edge, 1 mid
+    float n = 0.7 * vnoise(px / 110.0 + uSeed) + 0.3 * vnoise(px / 48.0 + uSeed * 1.7);           // one soft, low-frequency front
+    float keep = smoothstep(-0.14, 0.14, inset + 0.3 * (n - 0.5) - 1.3 * uSink + 0.12);
+    c = mix(c, vec3(0.085), 0.8 * smoothstep(0.0, 0.8, uSink));          // darkening into the stone
+    gl_FragColor = vec4(c * keep * ta, keep * ta);                       // premultiplied
+    return;
+  }
+  // the smoke: a cloud about the card (its reach a lobed front past the box), three advected layers as the open's
+  vec2 px = vUv * uSize, dc = px - 0.5 * uSize;
+  float S = min(uSize.x, uSize.y), t = uTime;
+  vec2 dd = abs(dc) - 0.5 * uSize;
+  float sd = length(max(dd, 0.0)) + min(max(dd.x, dd.y), 0.0);        // distance from the card's box (CSS px)
+  vec2 q = dc / (0.9 * S) + uSeed;
+  vec2 w = vec2(fbm2(q + vec2(0.0, 0.5 * t)), fbm2(q + vec2(5.2, 1.3) - vec2(0.4 * t, 0.0)));
+  float big = fbm2(q * 1.3 + 2.0 * w + vec2(0.2 * t, -0.15 * t)) - 0.3125;
+  float mid = fbm2(dc / 70.0 + 1.6 * w + vec2(-0.7 * t, 0.5 * t) + uSeed) - 0.3125;
+  float fine = vnoise(dc / 26.0 + 2.0 * w + vec2(-1.1 * t, 0.8 * t)) - 0.5;
+  float D = (0.1 * S - sd) / (0.85 * S) + 1.1 * big + 0.4 * mid + 0.05 * fine;   // depth into the cloud
+  // far off (uSmoke 1) only a thin drift; nearer it thickens into the cloud (0.5), then thins away through its lobes
+  // as the cover comes clear (0)
+  D -= 1.9 * abs(2.0 * uSmoke - 1.0);
+  float sa = smoothstep(-0.22, 0.5, D) * (1.0 - smoothstep(0.3 * S, 0.6 * S, sd)) * uCloud;   // a wide soft feather, gone before the quad's edge
+  float sm = 1.0 - exp(-2.4 * max(D + 0.08, 0.0));
+  float L = 0.5 * smoothstep(0.05, 0.6, sm) + 0.5 * smoothstep(0.5, 0.92, sm + 0.12 * mid);
+  vec3 tone = mix(vec3(0.085), vec3(232.0, 230.0, 231.0) / 255.0, L);
+  // the cover under it: dissolving into the smoke a little behind it, through the same lobes
+  float ia = inBox * (1.0 - smoothstep(-0.15, 0.15, 2.0 * uSmoke - 0.65 + 0.6 * (big + 0.5 * mid)));
+  gl_FragColor = vec4(c * ia * ta * (1.0 - sa) + tone * sa, ia * ta * (1.0 - sa) + sa);   // premultiplied
 }`;
 
-// The open (fahmi's reference: ink dropped in water). From the clicked card a near-black ink floods the whole window
+// The open (fahmi's reference: white smoke, layered dark > grey > white). From the clicked card the smoke floods the whole window
 // (uR: its reach from the image's box, a fast start that settles), its edge in large billowing lobes advected over
 // time with fine wisps streaking ahead, its core darker; the image rides above it (its own mesh). Then the ink draws
 // away (see main(): the plaster page's coming): it thins all over through big soft lobes, a little sooner in the middle, the last of it
@@ -79,7 +115,7 @@ const REVEAL_FRAG = `
 uniform sampler2D uPic;
 uniform vec4 uBox;                 // the image's box: left, top, width, height (CSS px)
 uniform float uR, uInk, uRise, uRiseY, uTime, uDpr, uDrawW, uDrawH, uVW, uVH;
-uniform float uBright, uRelief, uColour, uSwirl, uPageOut;   // the plaster page's coming: see main()
+uniform float uBright, uRelief, uColour, uPageOut, uFill;   // the plaster page's coming: see main()
 uniform vec3 uPlaster;
 float hash(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -106,29 +142,25 @@ void main() {
   float amp = 70.0 + min(uR * 0.35, 260.0);                          // big lobes from the first frame
   float f = uR + amp * (2.6 * big + 0.6 * mid);
   float e = (f - sd) / (0.8 * uR + 160.0);                           // depth into the smoke: 0 at its edge (deep, black, only near its source)
-  // fibres: strands along the flow at the edge, feathered at their tips
-  float al = rad, ac = atan(dc.y, dc.x) * 700.0 + 90.0 * w.y + 60.0 * mid;   // along the flow and across it (arc px), curved by the flow
-  float fib = vnoise(vec2(al / 130.0 - 0.9 * t, ac / 3.6 + 3.0 * w.x)) * 0.6 + vnoise(vec2(al / 60.0 - 1.3 * t, ac / 1.8 + 5.0 * w.y)) * 0.4;
   float bill = 1.0 - abs(2.0 * (big + 0.4375) - 1.0);                // rounded billows (cauliflower), from the large layer
-  float det = vnoise(dc / 34.0 + 2.0 * w + vec2(-0.55 * t, 0.42 * t)) - 0.5;   // fine detail on them (the fastest of the body)
-  float D = e + 0.4 * mid + 0.35 * (bill - 0.5) + 0.3 * big + 0.12 * det;   // density
-  float strand = smoothstep(0.42, 0.68, fib);                        // the strands themselves: fine, hair-like
-  float near = 1.0 - smoothstep(0.0, 0.35, D);                       // (the edge band: thin smoke)
-  // coverage: a crisp silhouette cut into hair-like strands along the flow (the strands reach out past the body, their
-  // tips feathered by the semi-transparent thin smoke just inside), no rim line
-  float cut = smoothstep(-0.02, 0.02, D - 0.05 + 0.2 * (strand - 0.5) * near);
-  float flood = cut * clamp(0.06 + D * 2.4, 0.0, 1.0) * uInk;       // (the tips from nearly clear: a feathered light fringe)
-  // shading: a normal from the density (rounded billows, lit from the upper left), mapped to the reference's levels:
-  // black core, a shaded dark-grey body, light wisps where it thins, a light fibrous fringe; light veils where it dips
-  float Dc = clamp(D, 0.0, 1.4);
-  vec3 nrm = normalize(vec3(-dFdx(Dc) * 220.0 / uDpr, dFdy(Dc) * 220.0 / uDpr, 1.0));   // (per CSS px: the billows' slopes)
-  float lit = dot(nrm, normalize(vec3(-0.5, 0.6, 0.62))) - 0.62;
-  float dn = clamp(D, 0.0, 1.0);
-  float g = 0.03 + 0.5 * pow(1.0 - dn, 1.4) + 0.2 * pow(1.0 - smoothstep(0.0, 0.16, dn), 2.0);   // (the thinnest, a light fringe)                        // core ~0.03, body ~0.15-0.3, wisps ~0.3-0.5, edge ~0.5-0.7
-  float body = smoothstep(0.25, 0.55, dn) * (1.0 - smoothstep(0.85, 1.1, D));
-  g *= 1.0 + 1.1 * lit * body;                                       // rounded billows: lit side lighter, creases darker
-  g += 0.08 * smoothstep(0.42, 0.22, mid + 0.3125) * body;           // veils: light catching thinner smoke inside
-  vec3 ink = vec3(clamp(g, 0.0, 0.8));
+  float fine = vnoise(dc / 34.0 + 2.0 * w + vec2(-0.55 * t, 0.42 * t)) - 0.5;   // fine fast wisps (low weight)
+  // density: three translucent layers, each advected at its own speed (large slow billows, medium churn, fine wisps)
+  float D = e + 0.4 * mid + 0.35 * (bill - 0.5) + 0.3 * big + 0.05 * fine;
+  // coverage: a wide soft feather, streaked faintly along the flow inside the feather only, so it melts into the room
+  float edge = 1.0 - smoothstep(0.0, 0.45, D);
+  float streak = vnoise(vec2(rad / 90.0 - 0.9 * t, atan(dc.y, dc.x) * 160.0 + 40.0 * w.y)) - 0.5;
+  float flood = smoothstep(-0.22, 0.5, D + 0.04 * streak * edge) * uInk;
+  flood = mix(flood, uInk, uFill);   // (the far corners: filled in before the hand-over, so the page takes over with no jump)
+  // tone (fahmi: a smooth layered gradient, dark > grey > white): the light the smoke holds builds up through its
+  // depth (Beer-Lambert: 1 - exp(-k depth)), read through two gently stacked soft bands (the second shifted by the
+  // medium layer, so they overlap unevenly, never as a contour): thin = a dark-grey veil over the room, thicker =
+  // grey, the dense middle = the plaster's white, where it already is the page
+  float sm = 1.0 - exp(-2.4 * max(D + 0.08, 0.0));
+  float L = 0.5 * smoothstep(0.05, 0.6, sm) + 0.5 * smoothstep(0.5, 0.92, sm + 0.12 * mid);
+  // depth: a soft self-shadow, a few percent darker where the large layer above-right of it is denser (one blurred tap)
+  float bigS = fbm3((q + vec2(0.12, -0.12)) * 1.1 + 2.2 * w + vec2(0.06 * t, -0.05 * t)) - 0.4375;
+  L *= 1.0 - 0.06 * smoothstep(0.0, 0.12, bigS - big) * smoothstep(0.1, 0.5, sm);
+  vec3 ink = mix(vec3(0.085), uPlaster, L);
   // drawing away: from the middle outward through the lobes; the edges' wisps go last
   // the page (its picture: painted from its own layout, without its image), the part below the image rising into place
   float lift = uRise * smoothstep(uRiseY, uRiseY + 90.0, p.y);
@@ -137,22 +169,20 @@ void main() {
   vec3 page = pic;
   // the content condensing out of the plaster: its shape first as white embossed relief (the picture's content, all
   // that isn't plaster, as a height), its colour then coming through where the dust has settled (a dissolve through the
-  // dust field, not a fade); round it, embossed swirls of the same advected smoke (thin branchy ridges of it) drift and
-  // sink flat. Lit from the top right as the hero's relief; exactly the picture once relief and swirls are 0 and the
+  // dust field, not a fade). Lit from the top right as the hero's relief; exactly the picture once relief is 0 and the
   // colour is in.
-  if (uRelief > 0.0 || uSwirl > 0.0 || uColour < 1.0) {
+  if (uRelief > 0.0 || uColour < 1.0) {
     float m = smoothstep(0.03, 0.14, length(pic - uPlaster));       // the content: anything not plaster
     float dust = fbm2(p / 140.0 + 1.3 * w - vec2(0.0, 0.25 * t));
-    float col = smoothstep(dust - 0.1, dust + 0.1, uColour * 1.4 - 0.2);
-    float ridge = 1.0 - smoothstep(0.0, 0.055, abs(big + 0.4375 - 0.5));   // the smoke's mid-level line: thin, branchy
-    float H = (m * uRelief + ridge * uSwirl) * 6.0;
+    float col = smoothstep(dust - 0.45, dust + 0.45, uColour * 1.9 - 0.45);   // (a soft, slow dissolve: no dark area flips at once)
+    float H = m * uRelief * 6.0;
     vec3 nrm = normalize(vec3(-dFdx(H), -dFdy(H), 1.0));             // (window y is up: the light's y is up too)
     vec3 L = normalize(vec3(0.55, 0.55, 0.63));
     float sh = 1.0 + 0.7 * (dot(nrm, L) - L.z);                      // 1 on the flat
     vec3 white = mix(pic, uPlaster, m);                              // the content's shape in white plaster
     page = mix(white, pic, col) * sh;
   }
-  // inside the ink: from near-black up through grey into the page (uBright); outside it: the room (open) or the page
+  // inside the smoke: from its white-grey shading into the page (uBright); outside it: the room (open) or the page
   // itself (the close, until its ink has the window: uPageOut)
   vec3 inside = mix(ink, page, uBright);
   float a = flood + (1.0 - flood) * uPageOut;
@@ -175,7 +205,7 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
     if (!m) {
       m = new THREE.Mesh(geo, new THREE.ShaderMaterial({
         uniforms: { uRect: { value: new THREE.Vector4() }, uVW: { value: 1 }, uVH: { value: 1 }, uY0: { value: 1 }, uR: { value: 1 }, uG: { value: 0 }, uBendK: { value: 1 },
-          uImg: { value: blankTex }, uHas: { value: 0 }, uSink: { value: 0 }, uSeed: { value: Math.random() * 50 }, uSize: { value: new THREE.Vector2(1, 1) }, uCrop: { value: new THREE.Vector4(0, 0, 1, 1) }, uJelly: { value: new THREE.Vector2(0, 0) } },
+          uImg: { value: blankTex }, uHas: { value: 0 }, uSink: { value: 0 }, uSeed: { value: Math.random() * 50 }, uSize: { value: new THREE.Vector2(1, 1) }, uCrop: { value: new THREE.Vector4(0, 0, 1, 1) }, uJelly: { value: new THREE.Vector2(0, 0) }, uPad: { value: 0 }, uSmoke: { value: 0 }, uTime: { value: 0 }, uCloud: { value: 1 } },
         vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false,
         transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
       m.frustumCulled = false; meshes.set(el, m); scene.add(m);
@@ -195,6 +225,36 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
     revealMesh.scale.set(V.vw, V.vh, 1);
     const u = revealMesh.material.uniforms; u.uVW.value = V.vw; u.uDpr.value = V.dpr; u.uDrawW.value = Math.round(V.vw * V.dpr); u.uDrawH.value = Math.round(V.vh * V.dpr);
   }
+  // A card's title or its category (the DOM's .ct, transparent there), painted as a picture with its own alpha at
+  // its box's size, in the DOM's fonts and places, so it can come out of (and melt into) the card's smoke
+  const txts = new Map();                                // the .ct element -> { tex, cv, key }
+  let fontsOk = false;
+  Promise.all([document.fonts.load("44px 'GFS Neohellenic'"), document.fonts.load("13px 'Geist'")]).catch(() => {}).then(() => { fontsOk = true; txts.forEach((t) => { t.key = ''; }); if (ready) draw(); });
+  function txtTexFor(el, w, h) {
+    if (!fontsOk || !w || !h) return null;
+    const key = `${w}x${h}@${V.dpr}`;
+    let t = txts.get(el);
+    if (t && t.key === key) return t.tex;
+    const cv = (t && t.cv) || document.createElement('canvas'), dpr = V.dpr;
+    cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    const cs = getComputedStyle(el), right = cs.textAlign === 'right' || cs.textAlign === 'end';
+    g.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; g.fillStyle = el.classList.contains('ct-sub') ? 'rgba(232, 228, 222, 0.5)' : 'rgba(232, 228, 222, 0.88)';
+    g.textBaseline = 'middle'; g.textAlign = right ? 'right' : 'left';
+    if ('letterSpacing' in g) g.letterSpacing = cs.letterSpacing;
+    const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2, x = right ? w : 0, lines = [];
+    let line = '';                                                     // (wrapped as the DOM wraps it, at its width)
+    for (const word of el.textContent.split(' ')) {
+      const tryL = line ? line + ' ' + word : word;
+      if (line && g.measureText(tryL).width > w + 0.5) { lines.push(line); line = word; } else line = tryL;
+    }
+    if (line) lines.push(line);
+    lines.forEach((l, i) => g.fillText(l, x, lh / 2 + i * lh));
+    if (!t) { const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.NoColorSpace; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; t = { tex, cv, key }; txts.set(el, t); }
+    else { t.tex.needsUpdate = true; t.key = key; }
+    t.key = key;
+    return t.tex;
+  }
   function texFor(p, w, h, src0) {                      // the card's picture: the page's own image at the card's size
     const src = detail.cardCover(src0 || p, w, h, V.dpr); if (!src) return null;
     let t = texs.get(p.slug);
@@ -208,21 +268,45 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
 
   // ---------------------------------------------------------------- drawing (scroll, resize, the swap's slide, a move)
   const shift = { el: null };                            // during a move: the card that became the page's image
+  // the smoke's progress for a card at r (where it rests: its top at htop): clear within 0.2 of a window of its rest
+  // spot; the cover breaks up from there and is hidden by 0.6, the cloud thickest about 0.55-0.65, a drift gone by 0.9
+  const smokeOf = (r, htop) => {
+    const off = (r.top - htop) / V.vh, sk = reducedMotion ? 0 : Math.min(1, Math.max(0, (Math.abs(off) - 0.2) / 0.7));
+    return { off, u: sk * sk * (3 - 2 * sk) };
+  };
+  function drawTxt(te, fixedSmoke, htop) {             // a card's title: out of the same smoke as its card, at the same time
+    const card = te.parentElement, cr = card.getBoundingClientRect(), r = te.getBoundingClientRect();
+    if (!r.width || r.bottom < -200 || r.top > V.vh + 200) return;
+    const tex = txtTexFor(te, Math.round(r.width), Math.round(r.height)); if (!tex) return;
+    const m = meshFor(te), u = m.material.uniforms, { off, u: sm } = smokeOf(cr, htop);
+    const pad = Math.round(0.6 * Math.min(r.width, r.height));
+    m.visible = true;
+    u.uBendK.value = 1; u.uRect.value.set(r.left, r.top, r.width, r.height); u.uVW.value = V.vw; u.uVH.value = V.vh; u.uY0.value = V.y0;
+    u.uR.value = (V.vh / 2 - V.y0) / (TILT + (TILT_FAST - TILT) * goo.g); u.uG.value = goo.g;
+    u.uSink.value = run && run.sink ? run.sink : 0; u.uSize.value.set(r.width, r.height); u.uImg.value = tex; u.uHas.value = 1;
+    const s = fixedSmoke === null ? sm : fixedSmoke;
+    u.uSmoke.value = s; u.uPad.value = s > 0 ? pad : 0; u.uTime.value = 1.1 * off + 7.0; u.uCloud.value = 0.55;
+  }
   function draw() {
     if (!ready) return;
     for (const m of meshes.values()) m.visible = false;
     if (!covered) {
       const R = (V.vh / 2 - V.y0) / (TILT + (TILT_FAST - TILT) * goo.g);
       let after = false;
+      const htop = cssPx('--htop');                    // (where a card rests: its smoke is clear there)
       for (const { el, key, n } of cards()) {
+        for (const te of el.querySelectorAll('.ct')) drawTxt(te, el === shift.el ? 0 : null, htop);
         if (el === shift.el) { after = true; continue; }   // (the card in the move is the page itself now)
         const r = el.getBoundingClientRect(), dy = 0;
-        if (r.bottom + dy < -40 || r.top + dy > V.vh + 40 || !r.width) continue;
+        const pad = Math.round(0.6 * Math.min(r.width, r.height));
+        if (r.bottom + dy < -40 - pad || r.top + dy > V.vh + 40 + pad || !r.width) continue;
         const m = meshFor(el), u = m.material.uniforms, tex = texFor(detail.project(key, n), Math.round(r.width), Math.round(r.height));
         m.visible = true;
         u.uBendK.value = 1; u.uRect.value.set(r.left, r.top + dy, r.width, r.height); u.uVW.value = V.vw; u.uVH.value = V.vh; u.uY0.value = V.y0; u.uR.value = R; u.uG.value = goo.g;
         u.uSink.value = run && run.sink ? run.sink : 0; u.uSize.value.set(r.width, r.height);   // (sinking while another opens)
         u.uImg.value = tex || blankTex; u.uHas.value = tex ? 1 : 0;
+        const { off, u: sk } = smokeOf(r, htop);         // its smoke (see smokeOf)
+        u.uSmoke.value = sk; u.uPad.value = sk > 0 ? pad : 0; u.uTime.value = 1.1 * off; u.uCloud.value = 1;
       }
     }
     renderer.render(scene, cam);
@@ -279,21 +363,21 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
   // as soft wisps (0.2 to 1 s), thinning to nothing at the very end (no ring left round the card); the other cards rise
   // back out of the stone in its last half.
   function curves(s) {
-    // Something always moves. The open (1.6 s): the other cards sink, the ink blooms to full black and the image grows
-    // (the jelly springing back), as before (0 to 0.45 s); the black brightens through grey into the plaster page (0.4
-    // to 1.1 s); its content condenses out of the plaster, white relief first, then its colour where the dust settles,
-    // embossed swirls drifting round it and sinking flat (0.6 to 1.5 s); all flat and in colour at the hand-over.
-    // The close (1.2 s): the content melts back into the plaster as swirls (0 to 0.5 s) while the ink floods over the
-    // page from the card (0 to 0.36 s) and the image shrinks back (the jelly bowing in); then the ink draws back into
-    // the card over the room (0.38 to 1.2 s), the other cards rising out of the stone as it lands.
+    // Something always moves. The open (1.6 s): the other cards sink, the white smoke blooms out of the card over the
+    // dark room and the image grows (the jelly springing back) (0 to 0.45 s); the smoke's grey layers even out into the
+    // flat plaster page (0.3 to 1 s); its content condenses out of the plaster, white relief first, then its colour
+    // where the dust settles (0.6 to 1.5 s); all flat and in colour at the hand-over.
+    // The close (1.2 s): the content melts back into the plaster (0 to 0.35 s) while the page turns back into the
+    // smoke's soft layers (0 to 0.4 s) and the image shrinks back (the jelly bowing in); then the smoke draws back
+    // into the card over the room (0.38 to 1.2 s), the other cards rising out of the stone as it lands.
     const sw = (a, b, c, d) => sine((s - a) / b) * (1 - sine((s - c) / d));   // up, then down (a bump)
-    if (run.dir > 0) return { glide: sine(s / 0.28), sink: sine(s / 0.19), R: sine(s / 0.3), ink: sine(s / 0.06), pageOut: 0,
-      bright: sine((s - 0.25) / 0.44), relief: sw(0.4, 0.16, 0.68, 0.32), colour: sine((s - 0.56) / 0.44), swirl: sw(0.36, 0.2, 0.64, 0.36),
+    if (run.dir > 0) return { glide: sine(s / 0.28), sink: sine(s / 0.19), R: sine(s / 0.3), ink: sine(s / 0.06), pageOut: 0, fill: sine((s - 0.4) / 0.42),
+      bright: sine((s - 0.2) / 0.4), relief: sw(0.4, 0.16, 0.68, 0.32), colour: sine((s - 0.34) / 0.62),
       rise: 28 * (1 - outCubic((s - 0.44) / 0.56)) };   // (all ending at the hand-over itself: no still frames before it)
     const flooding = s < 0.32;                           // (the ink has the window by then: the page behind it becomes the room)
     return { glide: 1 - sine((s - 0.1) / 0.45), sink: 1 - sine((s - 0.4) / 0.55), ink: sine(s / 0.06) * (1 - sine((s - 0.85) / 0.15)),
-      R: flooding ? sine(s / 0.3) : 1 - outCubic((s - 0.32) / 0.68), pageOut: flooding ? 1 : 0, bright: 0,   // (its edge comes in fast at first: the room soon shows)
-      relief: sw(0, 0.1, 0.16, 0.22), colour: 1 - sine(s / 0.2), swirl: sw(0, 0.12, 0.2, 0.24), rise: 28 * sine(s / 0.3) };
+      R: flooding ? sine(s / 0.3) : 1 - outCubic((s - 0.32) / 0.68), pageOut: flooding ? 1 : 0, fill: flooding ? 1 : 1 - sine((s - 0.32) / 0.35), bright: 1 - sine((s - 0.04) / 0.3),   // (the page turning back into the white smoke's shading)   // (its edge comes in fast at first: the room soon shows)
+      relief: sw(0, 0.1, 0.16, 0.22), colour: 1 - sine(s / 0.2), rise: 28 * sine(s / 0.3) };
   }
   function frame(s) {                                   // s: the move's elapsed share, 0 to 1 (an open or a close)
     const { c, spot } = run, cv = curves(s);
@@ -302,7 +386,7 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
     const box = new THREE.Vector4(spot.left + (c.left - spot.left) * k, spot.top + (c.top - spot.top) * k, spot.width + (c.width - spot.width) * k, spot.height + (c.height - spot.height) * k);
     const ru = revealMesh.material.uniforms;
     ru.uBox.value.copy(box); ru.uR.value = cv.R * run.rmax; ru.uInk.value = cv.ink; ru.uTime.value = run.el || 0;
-    ru.uBright.value = cv.bright; ru.uRelief.value = cv.relief; ru.uColour.value = cv.colour; ru.uSwirl.value = cv.swirl; ru.uPageOut.value = cv.pageOut;
+    ru.uBright.value = cv.bright; ru.uRelief.value = cv.relief; ru.uColour.value = cv.colour; ru.uPageOut.value = cv.pageOut; ru.uFill.value = cv.fill;
     ru.uRise.value = cv.rise; ru.uRiseY.value = spot.top + spot.height; ru.uVH.value = V.vh;
     const iu = imgMesh.material.uniforms;
     // the page's image throughout, cropped to the box's shape (centred, as the card's own crop is): the card's crop at
@@ -327,7 +411,7 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
     iu.uJelly.value.set(flat ? 0 : Math.max(-60, Math.min(60, J.x)), flat ? 0 : Math.max(-80, Math.min(80, J.y)));
     if (TRACE) TRACE.push({ t: Math.round(performance.now() - run.t0), dir: run.dir, s: +s.toFixed(4), x: +box.x.toFixed(2), y: +box.y.toFixed(2), w: +box.z.toFixed(2), h: +box.w.toFixed(2),
       bend: +iu.uJelly.value.y.toFixed(3), bendX: +iu.uJelly.value.x.toFixed(3), ink: +(cv.R * cv.ink).toFixed(4), bright: +cv.bright.toFixed(4),
-      relief: +cv.relief.toFixed(4), colour: +cv.colour.toFixed(4), swirl: +cv.swirl.toFixed(4), pageOut: cv.pageOut, rise: +cv.rise.toFixed(3), sink: +cv.sink.toFixed(4) });
+      relief: +cv.relief.toFixed(4), colour: +cv.colour.toFixed(4), pageOut: cv.pageOut, fill: +cv.fill.toFixed(4), rise: +cv.rise.toFixed(3), sink: +cv.sink.toFixed(4) });
     for (const u of [iu]) { u.uVW.value = V.vw; u.uVH.value = V.vh; u.uY0.value = V.y0; u.uR.value = (V.vh / 2 - V.y0) / TILT; u.uG.value = 0; }
     draw();
   }
@@ -406,7 +490,7 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
     revealMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({
       uniforms: { uPic: { value: blankTex }, uBox: { value: new THREE.Vector4() }, uR: { value: 0 }, uTime: { value: 0 }, uVW: { value: 1 }, uVH: { value: 1 }, uDpr: { value: 1 }, uDrawW: { value: 1 }, uDrawH: { value: 1 },
         uInk: { value: 0 }, uRise: { value: 0 }, uRiseY: { value: 0 },
-        uBright: { value: 0 }, uRelief: { value: 0 }, uColour: { value: 1 }, uSwirl: { value: 0 }, uPageOut: { value: 0 }, uPlaster: { value: new THREE.Vector3(232 / 255, 230 / 255, 231 / 255) } },
+        uBright: { value: 0 }, uRelief: { value: 0 }, uColour: { value: 1 }, uPageOut: { value: 0 }, uFill: { value: 0 }, uPlaster: { value: new THREE.Vector3(232 / 255, 230 / 255, 231 / 255) } },
       vertexShader: REVEAL_VERT, fragmentShader: REVEAL_FRAG, transparent: true, depthTest: false, depthWrite: false,
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
     revealMesh.frustumCulled = false; revealMesh.renderOrder = 10; revealMesh.visible = false; scene.add(revealMesh);
