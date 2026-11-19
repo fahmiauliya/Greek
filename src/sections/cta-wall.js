@@ -20,8 +20,11 @@ import { TEST, REDUCED_MOTION } from '../core/hero-core.js';
 const DIR = '/cta-wall/';
 const DARK = 0.13;                                   // (the room columns' levels: the hero's x 0.13 for the dark stone)
 export const CTA_WALL = {
+  hover: false,                                      // the cursor's torch, fracture and thin-film (off: only the drift, a fixed light)
+  keyDir: [0.4, 0.58, 0.71], keyPower: 0.5,          // the fixed light when hover is off: upper right (the faces read best)
+  keyDiffuse: 0.4, keyEnv: 0.18,                     // (hover off) its soft share, and how much of the cave light stays
   speed: [36, 56],                                   // CSS px/s: the wall moves up and to the left
-  tileScale: 1.15,                                   // CSS px per map px (the tile repeats every 4710 CSS px)
+  tileScale: 0.8,                                    // CSS px per map px (the 6144 tile repeats every 4915 CSS px)
   dprMax: 1.5,
   metalGain: 3.3 * DARK * 1.9, rough: 0.42, glint: 0.16, glintGain: 2.8, film: 1.1, exposure: 0.85, stoneLevel: 0.42,
   envDark: 0.08 * DARK * 0.6, envLight: 0.24 * DARK * 0.6, envKey: 0.22 * DARK * 0.6,
@@ -65,9 +68,13 @@ export function createCtaWall({ section, bg }) {
     if (loading || loaded) return;
     loading = true;
     try {
-      const [m, colorMap, shapeMap, aux, frac, fracLin, pieces] = await Promise.all([
-        fetch(DIR + 'mural.json').then((r) => r.json()), bitmapTex(DIR + 'mural.webp'), bitmapTex(DIR + 'mural-shape.webp'),
-        bitmapTex(DIR + 'mural-aux.webp'), bitmapTex(DIR + 'mural-fracture.webp', true), bitmapTex(DIR + 'mural-fracture.webp', 'lin'), bitmapTex(DIR + 'mural-pieces.webp', true)]);
+      const blank = () => { const t = new THREE.DataTexture(new Uint8Array(4), 1, 1); t.needsUpdate = true; return t; };
+      const m = await fetch(DIR + 'mural.json').then((r) => r.json());
+      const files = m.files || { shape: 'mural-shape.webp', aux: 'mural-aux.webp' };
+      const [colorMap, shapeMap, aux, frac, fracLin, pieces] = await Promise.all([
+        bitmapTex(DIR + 'mural.webp'), bitmapTex(DIR + files.shape), bitmapTex(DIR + files.aux),
+        ...(T.hover ? [bitmapTex(DIR + 'mural-fracture.webp', true), bitmapTex(DIR + 'mural-fracture.webp', 'lin'), bitmapTex(DIR + 'mural-pieces.webp', true)]
+          : [blank(), blank(), blank()])]);   // (hover off: the fracture maps are never fetched)
       meta = m;
       renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false });
       uniforms = {
@@ -80,6 +87,7 @@ export function createCtaWall({ section, bg }) {
         glintGain: { value: T.glintGain }, envDark: { value: T.envDark }, envLight: { value: T.envLight }, envKey: { value: T.envKey },
         exposure: { value: T.exposure }, stoneLevel: { value: T.stoneLevel }, reach0: { value: T.reach0 }, reach1: { value: T.reach1 }, drift: { value: T.drift },
         tilt: { value: T.tilt }, gapLight: { value: T.gapLight }, beamLight: { value: T.beamLight }, film: { value: T.film },
+        fixedKey: { value: T.hover ? 0 : 1 }, keyDiffuse: { value: T.hover ? 0.05 : T.keyDiffuse }, keyEnv: { value: T.hover ? 1 : T.keyEnv }, keyDir: { value: new THREE.Vector3(...T.keyDir).normalize() },
         torchColor: { value: new THREE.Vector3(1, 1, 1) }, gapColor: { value: new THREE.Vector3(1.0, 0.9, 0.76) },
       };
       const mat = new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false });
@@ -107,7 +115,7 @@ export function createCtaWall({ section, bg }) {
     const r = section.getBoundingClientRect(); rect = r;
     const u = uniforms;
     const tx = torch ? torch[0] : T.restTorch[0] * r.width, ty = torch ? torch[1] : T.restTorch[1] * r.height;
-    const power = T.restPower + (T.torchPower - T.restPower) * hover;
+    const power = T.hover ? T.restPower + (T.torchPower - T.restPower) * hover : T.keyPower;
     u.torch.value.set(tx, ty, T.torchHeight, power);
     u.cursor.value.set(cursor[0] - r.left, cursor[1] - r.top);
     u.offset.value.set(offset[0], offset[1]); u.hover.value = hover; u.time.value = time;
@@ -146,7 +154,7 @@ export function createCtaWall({ section, bg }) {
   }).observe(section);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
   window.addEventListener('resize', () => { if (loaded) { layout(); draw(); } }, { passive: true });
-  if (FINE && MOVE) {
+  if (T.hover && FINE && MOVE) {
     window.addEventListener('pointermove', (e) => {
       if (e.pointerType && e.pointerType !== 'mouse') return;
       cursor = [e.clientX, e.clientY];
@@ -158,6 +166,7 @@ export function createCtaWall({ section, bg }) {
     window.addEventListener('blur', () => { inside = false; wake(); });
   }
   const api = { setOffset(x, y) { offset = [x, y]; draw(); },   // (tests: a still of any part of the mural)
+    set(k, v) { if (k === 'keyPower') T.keyPower = v; else if (uniforms[k].value.set) uniforms[k].value.set(...v); else uniforms[k].value = v; draw(); },
     get state() { return { loaded, inView, raf: !!raf, hover, frames: stats.frames, offset: offset.slice() }; } };
   if (TEST) window.__ctaWall = api;
   return api;

@@ -1,7 +1,8 @@
 # The contact section's mural web files from its bake (bake_mural.sh: a frame of tile + margin, wrapped): the margin is
 # crossfaded back over the tile's start in both axes, so every map repeats with no seam, then:
-#   mural-shape.webp      the polished surface the metal shows (x right, y up, z out), TILE px, lossy q SHAPE_Q
-#   mural-aux.webp        R = height (8-bit), G = fold, B = mask, TILE px, lossy q AUX_Q
+#   mural-shape.avif      the polished surface the metal shows (x right, y up, z out), TILE px, AVIF 4:4:4 q SHAPE_Q
+#   mural-aux.avif        R = height (8-bit), G = fold, B = mask, TILE px, AVIF 4:4:4 q AUX_Q
+#                         (AVIF: the 6144 tile's dense carving costs 14 MB as webp; FMT=webp writes the old .webp)
 #   mural.webp            the stone's colour, TILE/2 px, lossy q COL_Q (the open wall between the metal)
 #   mural-fracture.webp   where the wall splits round the cursor, FR px, lossless (exact; read with nearest sampling):
 #                         R = the crack lines, G, B = the piece's two random numbers, A = the distance to the nearest
@@ -32,13 +33,23 @@ shape = seam(rd(f'{B}/shape.png'))
 h16 = seam(rd(f'{B}/height.png') / 65535); fold = seam(rd(f'{B}/fold.png')); mask = seam(rd(f'{B}/mask.png'))
 col = seam(rd(f'{B}/plaster.jpg'))
 q = lambda k, d: int(env(k, d))
-Image.fromarray(shape.round().clip(0, 255).astype(np.uint8), 'RGB').save(f'{OUT}/mural-shape.webp', quality=q('SHAPE_Q', 72), method=6)
-aux = np.dstack([h16 * 255, fold, mask]).round().clip(0, 255).astype(np.uint8)
-Image.fromarray(aux, 'RGB').save(f'{OUT}/mural-aux.webp', quality=q('AUX_Q', 78), method=6)
+FMT = os.environ.get('FMT', 'avif')
+def save(a, name, qk, qd_avif, qd_webp):
+    im = Image.fromarray(a.round().clip(0, 255).astype(np.uint8), 'RGB')
+    if FMT == 'avif': im.save(f'{OUT}/{name}.avif', 'AVIF', quality=q(qk, qd_avif), speed=4, subsampling='4:4:4')
+    else: im.save(f'{OUT}/{name}.webp', quality=q(qk, qd_webp), method=6)
+    return f'{name}.{FMT}'
+FILES = {'shape': save(shape, 'mural-shape', 'SHAPE_Q', 36, 72)}
+aux = np.dstack([h16 * 255, fold, mask])
+FILES['aux'] = save(aux, 'mural-aux', 'AUX_Q', 44, 78)
 Image.fromarray(col.round().clip(0, 255).astype(np.uint8), 'RGB').resize((T // 2, T // 2), Image.LANCZOS).save(f'{OUT}/mural.webp', quality=q('COL_Q', 76), method=6)
 
 # ---------------------------------------------------------------- the fracture map (tiles)
 FR = int(env('FR', T // 2)); sc = FR / T
+if env('SKIP_FR', 0):                                     # (keep the fracture maps already written for this tile)
+    j = json.load(open(f'{OUT}/mural.json'))
+    j.update({'tile': T, 'heightMin': rj['heightMin'], 'heightScale': rj['heightScale'], 'frameUnitsWide': 2.0 * T / wj['frame_w'], 'files': FILES})
+    json.dump(j, open(f'{OUT}/mural.json', 'w')); print(j); raise SystemExit
 rng = np.random.default_rng(int(env('FR_SEED', 3)))
 crk = seam(np.load(f'{B}/cracks.npy').astype(np.float32))
 crk = np.asarray(Image.fromarray(crk).resize((FR, FR), Image.BILINEAR))
@@ -92,7 +103,7 @@ Image.fromarray(fr, 'RGBA').save(f'{OUT}/mural-fracture.webp', lossless=True, qu
 pc = np.dstack([seeds[seed_of, 0] / FR * 255, seeds[seed_of, 1] / FR * 255, np.zeros((FR, FR))]).round().clip(0, 255).astype(np.uint8)
 Image.fromarray(pc, 'RGB').save(f'{OUT}/mural-pieces.webp', lossless=True, quality=100, method=6, exact=True)
 json.dump({'tile': T, 'heightMin': rj['heightMin'], 'heightScale': rj['heightScale'], 'frameUnitsWide': 2.0 * T / wj['frame_w'],
-           'frWidth': FR, 'frDmax': DMAX, 'pieces': int(len(seeds))}, open(f'{OUT}/mural.json', 'w'))
+           'frWidth': FR, 'frDmax': DMAX, 'pieces': int(len(seeds)), 'files': FILES}, open(f'{OUT}/mural.json', 'w'))
 tot = 0
 for f in sorted(os.listdir(OUT)):
     if f.startswith('mural'): sz = os.path.getsize(f'{OUT}/{f}'); tot += sz; print(f, sz)

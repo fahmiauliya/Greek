@@ -15,6 +15,9 @@
     uniform float torchFar, metalGain, rough, glint, glintGain, envDark, envLight, envKey, exposure, stoneLevel;
     uniform float reach0, reach1, drift, tilt, gapLight, beamLight, film;
     uniform vec3 torchColor, gapColor;
+    uniform float fixedKey;              // 1: no torch (hover off): a fixed raking light from keyDir, strength torch.w
+    uniform vec3 keyDir;
+    uniform float keyDiffuse, keyEnv;    // the light's soft (diffuse) share, the cave light kept (1, 0.05 with the torch)
 
     varying vec2 vUv;
 
@@ -76,6 +79,7 @@
       float d = length(Lv.xy);
       vec3 L = normalize(Lv);
       float fall = (torch.z * torch.z) / dot(Lv, Lv) * (1.0 - smoothstep(torchFar * 0.55, torchFar, d)) * torch.w;
+      if (fixedKey > 0.5) { L = keyDir; fall = torch.w; d = 1e6; }       // (d: no thin-film without the torch)
       vec3 light = torchColor * fall;
       float ndlm = max(dot(nm, L), 0.0);
       vec3 R = reflect(-V, nm);
@@ -83,7 +87,7 @@
       float ndh = max(dot(nm, Hv), 0.0);
       float spec = (lobe(ndh, rough) * 0.10 + lobe(ndh, glint) * 0.02 * glintGain) * ndlm;
       vec3 silver = vec3(0.90, 0.92, 0.95);
-      vec3 metal = silver * (vec3(cave(R)) + metalGain * light * (spec + 0.05 * ndlm));
+      vec3 metal = silver * (vec3(cave(R)) * keyEnv + metalGain * light * (spec + keyDiffuse * ndlm));
       // thin-film glints on the raised edges, only inside the torch's reach
       float ridge = clamp((ax.r - texture2D(aux, uv, 4.0).r) * 9.0, 0.0, 1.0);
       float inTorch = 1.0 - smoothstep(torchFar * 0.25, torchFar * 0.6, d);
