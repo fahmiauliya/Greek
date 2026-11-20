@@ -11,7 +11,7 @@
 #              faceted floor
 #   corners    some carvings lose a corner: a leaf tip, a petal, a crest, a coin's rim broken off to a rough stump
 # Returns the new height and mask, and `broken` (0..1: the fresh broken faces, rougher and duller than the carved ones).
-import math
+import math, os
 import numpy as np
 from scipy.spatial import cKDTree
 from scipy.ndimage import gaussian_filter, zoom
@@ -96,7 +96,7 @@ def fracture(HT, MK, seed=3, log=print, keep=None):
     # ---------------------------------------------------------------- the cracks along the plate edges
     a, b = np.minimum(i1, i2), np.maximum(i1, i2)
     hh = hash2(a.astype(F32), b.astype(F32))
-    width = np.where(hh < 0.24, 6 + 14 * hash2(a.astype(F32), b.astype(F32), 1), np.where(hh < 0.42, 2.2 + 2.5 * hash2(a.astype(F32), b.astype(F32), 2), 0.0)).astype(F32)
+    width = np.where(hh < float(os.environ.get("CRACK_MAIN", 0.13)), 6 + 14 * hash2(a.astype(F32), b.astype(F32), 1), np.where(hh < 0.42, 2.2 + 2.5 * hash2(a.astype(F32), b.astype(F32), 2), 0.0)).astype(F32)
     lo = loose[a] | loose[b]
     width = np.where(lo, np.maximum(width, 9 + 6 * hash2(a.astype(F32), b.astype(F32), 3)), width)
     # where the neighbours differ in height (a break across a carving) the crack always opens a little

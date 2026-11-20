@@ -19,7 +19,7 @@
     uniform float keyPower, ambient, exposure, albedo, veinLevel, sheen, rough, shadowSoft, pomScale;
     uniform float envDark, envLight, envKey, metalKey, mRough, glint, mDiff, carveTint, fill;   // the carvings, the fill light
     uniform vec2 cursor;                 // CSS px (y down)
-    uniform float hover, fringe, fringeR, fringeW;
+    uniform float hover, fringe, fringeR, fringeW, crackWhite, hairWhite;
     uniform float steps;                 // parallax steps (fewer on small screens)
     varying vec2 vUv;
 
@@ -55,7 +55,7 @@
       // parallax occlusion: step down from the top of the relief along the view ray (tile y runs down: -Vt.y)
       float hr = hMax - hMin;
       // (the depth eases off toward the column's edges, where the view grazes it: no smearing there)
-      vec2 dTex = vec2(Vt.x, -Vt.y) / max(Vt.z, 0.2) * hr * pomScale * mix(0.2, 1.0, smoothstep(0.84, 0.99, N.z));
+      vec2 dTex = vec2(Vt.x, -Vt.y) / max(Vt.z, 0.2) * hr * pomScale * mix(0.15, 1.0, smoothstep(0.45, 0.97, N.z));
       vec2 uv0 = tex / tile;
       float layer = 1.0, hit = 1.0;
       vec2 prevUV = uv0 + dTex / tile, uv = prevUV;
@@ -136,9 +136,15 @@
       float carved = smoothstep(0.25, 0.65, tn.g);
       vec3 col = mix(marble, metal, carved);
       // the column's own roundness: the sides turn away from the light and the eye
-      col *= mix(0.72, 1.0, smoothstep(0.82, 1.0, N.z));                     // (a wide, even gradient, both sides)
+      col *= mix(0.06, 1.0, smoothstep(0.42, 1.0, N.z));                     // (the pillar's roundness: both sides turn away into the dark)
       col = tonemap(col * exposure);
       vec3 outc = toDisplay(col);
+      // the breaks show fresh pale stone (crack walls, chips, broken corners), lit by the same light, never pure
+      // white; fine white hairline fissures branch off the real cracks (aux B), low contrast
+      float lit0 = 0.55 + 0.45 * max(dot(Nw, Ld), 0.0) * sh;
+      float wall = smoothstep(0.08, 0.45, 1.0 - normalize(nm).z);                   // (the steep broken walls and lips only: thin)
+      outc = mix(outc, vec3(0.60, 0.59, 0.57) * lit0 * mix(0.35, 1.0, occ), clamp(smoothstep(0.45, 0.9, broken) * wall * crackWhite, 0.0, 1.0));
+      outc = mix(outc, vec3(0.62, 0.61, 0.59) * lit0, clamp(ax.b * hairWhite, 0.0, 1.0));
 
       // hover: rainbow dispersion fringes along the steep edges near the cursor
       vec2 toC = cp - cursor;
@@ -160,7 +166,8 @@
         float grey = min(acc.r, min(acc.g, acc.b));
         acc = max(acc - grey * 0.9, 0.0);                                     // only the colour: no white
         float lit = 0.35 + 0.65 * max(dot(Nw, V), 0.0);
-        outc += acc * fringe * near * lit;
+        float lower = 0.35 + 0.65 * smoothstep(-0.1, 0.6, -normalize(nm).y);     // (mostly the lower rims)
+        outc += acc * fringe * near * lit * lower;
       }
       gl_FragColor = vec4(outc, 1.0);
     }

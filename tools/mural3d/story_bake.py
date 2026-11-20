@@ -85,6 +85,7 @@ Hf = HT + (env('SURF', 0.4) * (1 - inside) + inside) * st['height'] / k       # 
 MHF = HT + st['damage'] / k                                                    # the polished carving with its damage
 SHP = MHF + env('METAL_GRAIN', 0.25) * st['surface'] / k                      # what the carvings show (the hero's shape)
 tone, fresh = st['tone'], np.maximum(st['fresh'], BROKEN)
+CRACKS = gaussian_filter(BROKEN, 1.0, mode='wrap')        # (kept for the hairlines below)
 del st, inside, BROKEN
 # the fold (the hero's crease shade): cavities of the polished carving at ~6 and ~30 stone px
 sp = REF / 4096 * float(os.environ['STONE_SIZE'])
@@ -96,7 +97,7 @@ del SHP
 
 # ---------------------------------------------------------------- marble veins: zero lines of smooth noise, warped
 rng = np.random.default_rng(int(env('VEIN_SEED', 5)))
-Hs, Ws = H, W; H, W = H // 2, W // 2           # (the veins at half size)
+Hs, Ws = H, W                                   # (the hairlines at full size)
 fy = np.fft.fftfreq(H).astype(F32)[:, None]; fx = np.fft.rfftfreq(W).astype(F32)[None, :]; fr = np.sqrt(fx * fx + fy * fy); fr[0, 0] = 1e-6
 def noise(lam, width=0.5, angle=None, narrow=0.0):
     f0 = 1.0 / lam; filt = np.exp(-0.5 * (np.log2(fr / f0) / width) ** 2)
@@ -116,14 +117,12 @@ def warp(n, amt, lam):
 def dist(n):                                    # texels to the field's zero line: veins of even width
     gy = (np.roll(n, -1, 0) - np.roll(n, 1, 0)) * 0.5; gx = (np.roll(n, -1, 1) - np.roll(n, 1, 1)) * 0.5
     return np.abs(n) / (np.sqrt(gx * gx + gy * gy) + 1e-6)
-db = dist(warp(noise(1200, 0.5, angle=28, narrow=6), 30, 450))           # the long main veins, crinkled
-# (only a faint, soft tone now: a broad band along each vein, no bright lines)
-veins = (0.6 * np.exp(-(db / 14) ** 2) + 0.4 * np.exp(-(db / 4) ** 2)) * np.clip(0.5 + 0.6 * noise(750), 0.12, 1)
-veins += 0.35 * np.exp(-(dist(warp(noise(550, 0.5, angle=-40, narrow=5), 20, 250)) / 6) ** 2) * np.clip(0.1 + 0.5 * noise(400), 0, 1)
-veins = up(np.clip(veins, 0, 1)) if False else np.clip(veins, 0, 1).astype(F32)
-H, W = Hs, Ws
-veins = zoom(veins, 2, order=1, mode='grid-wrap')[:H, :W].astype(F32)
-del db
+# fine white hairline fissures: thin zero lines of warped noise, branching, only near the real cracks (they follow
+# them off the breaks, low contrast); the B channel (no more veins over the whole wall)
+nearc = np.clip(gaussian_filter(CRACKS, 22, mode='wrap') * 9, 0, 1)
+hair = np.exp(-(dist(warp(noise(260, 0.6), 30, 160)) / 0.7) ** 2) + 0.7 * np.exp(-(dist(warp(noise(120, 0.6), 14, 80)) / 0.55) ** 2)
+veins = np.clip(hair * nearc * np.clip(0.4 + 0.6 * noise(300), 0, 1), 0, 1).astype(F32)
+del hair, nearc, CRACKS
 log('veins')
 
 # ---------------------------------------------------------------- normals, occlusion

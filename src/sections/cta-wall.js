@@ -14,8 +14,9 @@
 //   baked occlusion, dark marble with light veins and a satin sheen; kept dark so the email reads.
 // - Speeds: fahmi's reference, measured on an 1800-wide window: 36 CSS px/s round and 56 up; on any other width the
 //   same share of the window per second (the column is sized to the window).
-// - Hover (CTA_WALL.hover): within ~220 px of the cursor, thin rainbow dispersion fringes along the silhouettes and
-//   petal rims, eased in, gone ~1 s after the cursor leaves. Nothing else changes.
+// - Hover (CTA_WALL.hover): only while the cursor moves (its speed sets the strength), within ~200 px of it, a thin,
+//   soft iridescent refraction along the carved edges and lower rims; it fades ~0.5 s after the cursor stops or
+//   leaves. Nothing on the flat wall.
 // - The maps load only when the section is within a screen of the window (never at page load), decoded off the main
 //   thread; small windows and phones get the half-size set. Frames run only while the section is in view and the tab
 //   is visible. Phones and touch screens: the drift, no hover, DPR 1.5 at most. Reduced motion: the still wall.
@@ -27,14 +28,16 @@ const DIR = '/cta-wall/';
 export const CTA_WALL = {
   hover: true,                                       // the rainbow fringes near the cursor
   speed: [36, 56], refWidth: 1800,                   // CSS px/s on an 1800-wide window (round, up)
-  camD: 12.0, edgeAngle: 34,                         // camera distance (radii); the column's angle at the window's edges
+  camD: 12.0, edgeAngle: 65,                         // camera distance (radii); the column's angle at the window's edges
   portrait: 1.4,                                     // (narrow windows: the column fits max(width, 1.4 x height))
-  light: [-0.6, 0.64, 0.3], keyPower: 2.6, ambient: 0.04, exposure: 0.27, albedo: 0.014, veinLevel: 0.6,
+  light: [-0.6, 0.64, 0.3], keyPower: 2.6, ambient: 0.04, exposure: 0.15, albedo: 0.014, veinLevel: 0.0,
   sheen: 1.0, rough: 0.3, shadowSoft: 0.1, pomScale: 0.4, steps: 20,
   envDark: 0.03, envLight: 0.32, envKey: 0.35, metalKey: 3.2, mRough: 0.3, glint: 0.35, mDiff: 0.12, carveTint: 0.17, fill: 0.18,
   microW: 1.0, ridgeGain: 0.8, specGain: 0.4,                      // the hero's hover detail on the carvings: its grain, the edge term   // the silver carvings
-  fringe: 1.3, fringeR: 220, fringeW: 1.4,          // fringe strength, reach (CSS px), the bands' spacing (texels)
-  rise: 0.35, fall: 1.0, cursorLag: 10.0,
+  fringe: 0.6, fringeR: 210, fringeW: 1.2,          // fringe strength, reach (CSS px), the bands' spacing (texels)
+  moveFull: 450,                                     // CSS px/s of cursor speed for the full refraction (it shows only while moving)
+  crackWhite: 0.6, hairWhite: 0.3,                   // the fresh pale stone in the breaks, the fine white hairlines
+  rise: 0.1, fall: 0.5, cursorLag: 10.0,
   dprMax: 1.5, smallBelow: 1100,                     // (device px across below which the half-size maps load)
 };
 const VERT = `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy * 2.0 - 1.0, 0.0, 1.0); }`;
@@ -46,6 +49,7 @@ export function createCtaWall({ section, bg }) {
   let renderer = null, scene = null, cam = null, uniforms = null, meta = null;
   let loading = false, loaded = false, inView = false, raf = 0, last = 0;
   let turn = 0, drift = 0, hover = 0, cursor = [-1e4, -1e4], eased = null, inside = false, rect = null;
+  let speed = 0, lastMove = null;                    // the cursor's speed (CSS px/s): the refraction follows it
   const stats = { frames: 0, ms: 0 };
 
   const canvas = document.createElement('canvas');
@@ -95,6 +99,7 @@ export function createCtaWall({ section, bg }) {
         mRough: { value: T.mRough }, glint: { value: T.glint }, mDiff: { value: T.mDiff }, carveTint: { value: T.carveTint }, fill: { value: T.fill },
         cursor: { value: new THREE.Vector2(-1e4, -1e4) }, hover: { value: 0 },
         fringe: { value: T.fringe }, fringeR: { value: T.fringeR }, fringeW: { value: T.fringeW },
+        crackWhite: { value: T.crackWhite }, hairWhite: { value: T.hairWhite },
       };
       const mat = new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false });
       scene = new THREE.Scene(); cam = new THREE.Camera();
@@ -150,7 +155,8 @@ export function createCtaWall({ section, bg }) {
       turn = (turn + r / W * 2 * Math.PI * dt) % (2 * Math.PI);
       drift = (drift + r * (meta.vslope || T.speed[1] / T.speed[0]) * dt) % H;   // (vslope: 4 tiles down per turn)
     }
-    const target = inside ? 1 : 0;
+    speed *= Math.exp(-dt * 10);                       // (eases off within ~0.2 s once the cursor stops)
+    const target = inside && speed > 40 ? Math.min(1, speed / T.moveFull) : 0;
     hover = target > hover ? Math.min(1, hover + dt / T.rise) : Math.max(0, hover - dt / T.fall);
     if (inside) {
       const r = rect || section.getBoundingClientRect(), cx = cursor[0] - r.left, cy = cursor[1] - r.top;
@@ -159,7 +165,7 @@ export function createCtaWall({ section, bg }) {
       eased[0] += (cx - eased[0]) * k; eased[1] += (cy - eased[1]) * k;
     } else if (hover === 0) eased = null;
     draw();
-    if (MOVE || hover > 0 || inside) raf = requestAnimationFrame(tick); else last = 0;
+    if (MOVE || hover > 0 || speed > 1) raf = requestAnimationFrame(tick); else last = 0;
   }
   function wake() { if (!raf && inView && !document.hidden && loaded) raf = requestAnimationFrame(tick); }
 
@@ -175,6 +181,9 @@ export function createCtaWall({ section, bg }) {
   if (T.hover && FINE && MOVE) {
     window.addEventListener('pointermove', (e) => {
       if (e.pointerType && e.pointerType !== 'mouse') return;
+      const now = performance.now();
+      if (lastMove) { const dtm = Math.max(8, now - lastMove[2]); speed = Math.max(speed, Math.hypot(e.clientX - lastMove[0], e.clientY - lastMove[1]) / dtm * 1000); }
+      lastMove = [e.clientX, e.clientY, now];
       cursor = [e.clientX, e.clientY];
       const r = section.getBoundingClientRect(); rect = r;
       inside = e.clientX >= r.left && e.clientX < r.right && e.clientY >= r.top && e.clientY < r.bottom;
