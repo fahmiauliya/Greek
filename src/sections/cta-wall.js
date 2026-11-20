@@ -29,9 +29,10 @@ export const CTA_WALL = {
   speed: [36, 56], refWidth: 1800,                   // CSS px/s on an 1800-wide window (round, up)
   camD: 12.0, edgeAngle: 34,                         // camera distance (radii); the column's angle at the window's edges
   portrait: 1.4,                                     // (narrow windows: the column fits max(width, 1.4 x height))
-  light: [-0.6, 0.64, 0.3], keyPower: 2.6, ambient: 0.04, exposure: 0.34, albedo: 0.014, veinLevel: 0.6,
-  sheen: 1.0, rough: 0.3, shadowSoft: 0.1, pomScale: 0.65, steps: 12,
-  envDark: 0.03, envLight: 0.32, envKey: 0.35, metalKey: 3.2, mRough: 0.42, glint: 0.12, mDiff: 0.22, carveTint: 0.17, fill: 0.18,   // the silver carvings
+  light: [-0.6, 0.64, 0.3], keyPower: 2.6, ambient: 0.04, exposure: 0.27, albedo: 0.014, veinLevel: 0.6,
+  sheen: 1.0, rough: 0.3, shadowSoft: 0.1, pomScale: 0.4, steps: 20,
+  envDark: 0.03, envLight: 0.32, envKey: 0.35, metalKey: 3.2, mRough: 0.3, glint: 0.35, mDiff: 0.12, carveTint: 0.17, fill: 0.18,
+  microW: 1.0, ridgeGain: 0.8, specGain: 0.4,                      // the hero's hover detail on the carvings: its grain, the edge term   // the silver carvings
   fringe: 1.3, fringeR: 220, fringeW: 1.4,          // fringe strength, reach (CSS px), the bands' spacing (texels)
   rise: 0.35, fall: 1.0, cursorLag: 10.0,
   dprMax: 1.5, smallBelow: 1100,                     // (device px across below which the half-size maps load)
@@ -75,12 +76,13 @@ export function createCtaWall({ section, bg }) {
       const dev = section.clientWidth * Math.min(window.devicePixelRatio || 1, T.dprMax);
       const small = dev < T.smallBelow || !FINE || renderer.capabilities.maxTextureSize < m.tile[0];
       const files = small ? m.small : m.files;
-      const [normalMap, auxMap, toneMap] = await Promise.all([
-        bitmapTex(DIR + files.normal, small), bitmapTex(DIR + files.aux, small), bitmapTex(DIR + files.tone, true)]);
+      const [normalMap, auxMap, toneMap, microMap] = await Promise.all([
+        bitmapTex(DIR + files.normal, small), bitmapTex(DIR + files.aux, small), bitmapTex(DIR + files.tone, true), bitmapTex(DIR + (m.micro || 'story-micro.webp'), true)]);
       meta = m;
       const e = T.edgeAngle * Math.PI / 180;
       uniforms = {
-        normalMap: { value: normalMap }, auxMap: { value: auxMap }, toneMap: { value: toneMap },
+        normalMap: { value: normalMap }, auxMap: { value: auxMap }, toneMap: { value: toneMap }, microMap: { value: microMap },
+        microSp: { value: m.microStonePx || 0.44 }, microGain: { value: m.microGain || 6 }, microW: { value: T.microW }, ridgeGain: { value: T.ridgeGain }, specGain: { value: T.specGain },
         view: { value: new THREE.Vector2(1, 1) }, tile: { value: new THREE.Vector2(m.tile[0], m.tile[1]) },
         phi: { value: 0 }, vOff: { value: 0 },
         camD: { value: T.camD }, camF: { value: (T.camD - Math.cos(e)) / Math.sin(e) }, scaleS: { value: 1 },

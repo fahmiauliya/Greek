@@ -7,7 +7,8 @@
     // dark marble with its light veins and a satin sheen. Near the cursor (hover), thin rainbow dispersion fringes run
     // along the silhouettes and petal rims.
     precision highp float;
-    uniform sampler2D normalMap, auxMap, toneMap;
+    uniform sampler2D normalMap, auxMap, toneMap, microMap;
+    uniform float microSp, microGain, microW, ridgeGain, specGain;   // the hero's stone grain on the carvings (stone px per texel)
     uniform vec2 view;                   // the canvas, CSS px
     uniform vec2 tile;                   // the tile, texels
     uniform float phi;                   // the column's turn (radians)
@@ -59,7 +60,7 @@
       float layer = 1.0, hit = 1.0;
       vec2 prevUV = uv0 + dTex / tile, uv = prevUV;
       float prevH = hAt(prevUV), prevL = 1.0;
-      for (int i = 1; i <= 16; i++) {
+      for (int i = 1; i <= 24; i++) {
         if (float(i) > steps) break;
         float L = 1.0 - float(i) / steps;
         vec2 u2 = uv0 + dTex * L / tile;
@@ -78,6 +79,15 @@
       vec3 nm = texture2D(normalMap, uv).xyz * 2.0 - 1.0;
       vec3 ax = texture2D(auxMap, uv).rgb;                                    // height, occlusion, veins
       vec3 tn = texture2D(toneMap, uv).rgb;                                   // tone, carving, fresh
+      // the carvings get the hero's hover detail: the polished carving with its damage (the shape map), the hero's
+      // weathered grain at the hero's size on screen (the micro tile, one stone px ~0.63 CSS px), and the edge term
+      // (height against its neighbourhood: raised edges and worn tops catch the light, pits stay dark)
+      float carvedE = smoothstep(0.25, 0.65, tn.g);
+      vec2 mt = (texture2D(microMap, tex / (microSp * 1024.0)).xy * 2.0 - 1.0) / microGain;
+      nm.xy += mt * microW * carvedE;
+      vec2 e6 = 6.0 / tile;
+      float hAround = 0.25 * (hAt(uv + vec2(e6.x, 0.0)) + hAt(uv - vec2(e6.x, 0.0)) + hAt(uv + vec2(0.0, e6.y)) + hAt(uv - vec2(0.0, e6.y)));
+      float ridge = clamp((ax.r - hAround) * (hMax - hMin) * 0.2, -1.0, 1.0);
       vec3 Nw = normalize(T * nm.x + B * nm.y + N * nm.z);
       // the fixed light, in the surface frame, and soft shadows marched toward it over the height map
       vec3 Ld = normalize(lightDir);
@@ -118,7 +128,11 @@
       float specM = (lobe(ndh, mr) + glint * (1.0 - broken) * lobe(ndh, 0.14)) * ndl * sh;
       float specF = lobe(max(dot(Nw, normalize(Fd + V)), 0.0), mr) * ndf * fill;
       vec3 silver = vec3(0.90, 0.92, 0.95) * carveTint * mix(1.0, 0.6, broken);   // (carveTint: dark stone, gunmetal at most)
-      vec3 metal = silver * (cave * occ + metalKey * (specM + specF + mDiff * (ndl * sh + fill * ndf))) * mix(0.25, 1.0, occ);
+      // a dark body (carveTint) under the hero metal's own highlights: the broad GGX lobe and the crisp glints stay
+      // silver-white, so every edge, chip and grain catches the light as on the hero's hover, while the mass stays dark
+      float rdg = 1.0 + ridgeGain * clamp(ridge, -0.6, 1.0);                     // (raised edges brighter, pits darker)
+      vec3 metal = silver * (cave * occ + metalKey * mDiff * (ndl * sh + fill * ndf)) * mix(0.3, 1.0, occ) * rdg;
+      metal += vec3(0.90, 0.92, 0.95) * mix(1.0, 0.45, broken) * specGain * metalKey * (specM + specF) * mix(0.3, 1.0, occ) * rdg;
       float carved = smoothstep(0.25, 0.65, tn.g);
       vec3 col = mix(marble, metal, carved);
       // the column's own roundness: the sides turn away from the light and the eye

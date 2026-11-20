@@ -3,8 +3,8 @@
   10240,
   3984
  ],
- "heightMin": -26.09534454345703,
- "heightMax": 106.55403900146484,
+ "heightMin": -26.147932052612305,
+ "heightMax": 106.53987884521484,
  "vslope": 1.55625,
  "scenes": [
   {
@@ -109,9 +109,12 @@
   "aux": "story-aux.avif",
   "tone": "story-tone.avif"
  },
+ "micro": "story-micro.webp",
+ "microStonePx": 0.43875000000000003,
  "small": {
   "normal": "story-normal-s.avif",
   "aux": "story-aux-s.avif",
   "tone": "story-tone-s.avif"
- }
+ },
+ "microGain": 6.0
 }
