@@ -71,7 +71,10 @@ class Field:
         """A round tube along a polyline pts (n, 2): radius r and centre height z per point (scalars ok); flat < 1
         squashes its section. rings: grooves every `rings` units along it (segments, scales)."""
         P = np.asarray(pts, F32); n = len(P)
-        r = np.broadcast_to(np.asarray(r, F32), (n,)); z = np.broadcast_to(np.asarray(z, F32), (n,))
+        def per_point(v):                                                    # (a few values: spread along the tube)
+            v = np.atleast_1d(np.asarray(v, F32))
+            return np.broadcast_to(v, (n,)) if v.size in (1, n) else np.interp(np.linspace(0, 1, n), np.linspace(0, 1, v.size), v).astype(F32)
+        r = per_point(r); z = per_point(z)
         seg = np.hypot(*(P[1:] - P[:-1]).T); acc = np.r_[0, np.cumsum(seg)]
         for i in range(n - 1):
             a, b = P[i], P[i + 1]; rm = max(r[i], r[i + 1]) + 1

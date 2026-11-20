@@ -495,3 +495,238 @@ ANALYTIC = {'sun': sun, 'swan': swan, 'lyre': lyre, 'bust_apollo': lambda: bust(
             'olive_sprig': lambda: (lambda f: (olive_spray(f, 0, 0, -0.2, 220, 16, seed=23), f)[1])(Field(-40, -120, 270, 110, seed=23)),
             'hoplite': hoplite, 'olive_tree': olive_tree, 'owl': owl, 'snake': snake, 'basket': basket, 'coins': coins,
             'amphora': amphora, 'dove': dove, 'broad_leaf': broad_leaf, 'dragonfly': dragonfly, 'bee': bee, 'column': column}
+
+# ------------------------------------------------------------------------------------------------ v4: more people, animals, coins
+def drape_body(f, x0, x1, y0, y1, z0, h, pleat=8.0, sway=0.0):
+    """A long draped garment (peplos / chiton): a rounded column of cloth, vertical pleats, flaring to the hem."""
+    def g(X, Y):
+        t = np.clip((Y - y0) / (y1 - y0), 0, 1)
+        cx = 0.5 * (x0 + x1) + sway * t * t
+        hw = 0.5 * (x1 - x0) * (0.8 + 0.35 * t)
+        u = (X - cx) / hw; ins = (np.abs(u) < 1) & (Y > y0) & (Y < y1)
+        z = z0 + h * np.sqrt(np.clip(1 - u * u, 0, 1))
+        c = np.cos((X - cx) / pleat * math.pi + 0.6 * np.sin(Y / 40))
+        z = z + 0.18 * h * ((0.5 + 0.5 * c) ** 0.6 - 0.8 * np.exp(-((c + 1) / 0.15) ** 2)) * (0.4 + 0.6 * t)
+        return np.where(ins, z, 0)
+    f.fn((x0 - 40, y0, x1 + 40, y1), g)
+
+def small_head(f, cx, cy, r, z0, look=1, hair='bun'):
+    """A small head turned in profile (a slot-free placeholder at this size): skull, a hint of brow and nose, hair."""
+    f.egg(cx, cy, r, r * 1.15, r * 1.1, z0, p=0.55)
+    f.egg(cx + look * r * 0.85, cy + r * 0.1, r * 0.22, r * 0.3, r * 0.4, z0 + r * 0.6)          # nose / brow
+    if hair == 'bun':
+        f.egg(cx - look * r * 0.75, cy - r * 0.35, r * 0.55, r * 0.5, r * 0.9, z0 + r * 0.4)
+        f.scallops((cx - r * 1.4, cy - r * 1.3, cx + r * 1.2, cy + r * 0.2), lambda X, Y: np.hypot((X - cx) / r, (Y - cy + r * 0.3) / r) < 1.05, r * 0.32, 0.6, r * 0.12)
+    else:                                                                    # curls
+        for k in range(10):
+            a = math.pi + math.pi * (k + 0.5) / 10
+            f.egg(cx + r * 0.95 * math.cos(a), cy + r * 1.05 * math.sin(a), r * 0.28, r * 0.28, r * 0.45, z0 + r * 0.8)
+
+def kneeling_warrior():
+    """A warrior kneeling behind his round shield (a rosette boss), spear upright, crested helmet, facing left."""
+    f = Field(-200, -360, 200, 160, seed=31)
+    f.tube([(70, -340), (60, 130)], 4.5, [50, 40]); f.leaf(70, -340, -math.pi / 2 - 0.03, 50, 18, 52, rib=0.5)
+    f.tube([(-8, 34), (-34, 112)], [21, 17], 24); f.tube([(-34, 112), (-118, 104)], [16, 10], 20); f.egg(-136, 98, 16, 9, 10, 14)   # the knee down
+    f.egg(-30, 110, 15, 14, 10, 30)
+    f.tube([(12, 30), (78, 20)], [22, 17], 30); f.tube([(78, 20), (84, 112)], [17, 11], 30); f.egg(104, 120, 18, 9, 10, 26)    # the leg up
+    f.egg(78, 20, 15, 14, 10, 40)
+    f.egg(10, -50, 44, 64, 26, 12, p=0.6)
+    for k in range(7): f.tube([(-30 + 10 * k, 18), (-28 + 11 * k, 62)], 6, 32, flat=0.7)
+    f.tube([(36, -100), (58, -64), (64, -20)], [16, 13, 11], [44, 50, 54]); f.egg(64, -20, 14, 13, 14, 52)
+    # the shield, in front, its rim and a rosette boss
+    f.egg(-40, -10, 100, 100, 22, 36, p=0.5); f.ring(-40, -10, 93, 8, 52)
+    for k in range(12):
+        a = 2 * math.pi * k / 12
+        f.leaf(-40 + 8 * math.cos(a), -10 + 8 * math.sin(a), a, 46, 18, 56, tilt=-0.2, cup=0.6, rib=0.4, round_tip=0.6)
+    f.egg(-40, -10, 14, 14, 14, 66)
+    # the helmet, crest swept back over the shoulders (his face hidden: he looks over the shield)
+    f.egg(6, -158, 40, 46, 40, 30, p=0.55); f.egg(-14, -132, 22, 30, 32, 30, ang=0.2)
+    f.egg(-16, -152, 11, 4.5, -14, mode='add', p=1.0); f.tube([(-30, -164), (-32, -124)], 5, 58)
+    f.tube(catmull([(-30, -194), (0, -212), (40, -204), (62, -180)], 10), 7, 66)
+    for k in range(26):
+        t = k / 25; p0 = np.array([-30 + 92 * t, -194 - 18 * math.sin(math.pi * t)])
+        P_ = catmull([p0, p0 + (8, -16), p0 + (40 + 20 * t, -18), p0 + (70 + 20 * t, 10 + 20 * t), p0 + (84 + 14 * t, 50 + 40 * t)], 6)
+        f.tube(P_, np.linspace(6, 2.2, len(P_)), np.linspace(74, 46, len(P_)))
+    return f
+
+def olive_picker():
+    """A woman in a peplos reaching up to pick olives, a basket on her hip, her head turned up to the branch."""
+    f = Field(-150, -440, 170, 250, seed=32)
+    drape_body(f, -62, 62, -120, 240, 8, 30, pleat=9, sway=10)
+    f.egg(0, -70, 52, 66, 20, 26, p=0.6)                                     # the bodice, a fold belt
+    f.tube(catmull([(-50, -40), (0, -30), (50, -40)], 8), 5, 50)
+    small_head(f, 6, -170, 30, 30, look=1, hair='bun')
+    f.egg(0, -128, 16, 22, 30, 30)                                           # the neck
+    f.tube(catmull([(30, -120), (54, -190), (70, -262)], 8), [14, 11, 9], [48, 52, 56]); f.egg(72, -268, 11, 12, 12, 56)
+    olive_spray(f, 76, -270, -1.35, 180, 46, seed=33)
+    f.tube(catmull([(-34, -118), (-70, -60), (-64, -10)], 8), [13, 11, 9], [46, 50, 54])
+    # the basket on her hip
+    def bk(X, Y):
+        e2 = ((X + 86) / 60) ** 2 + ((Y - 10) / 40) ** 2
+        z = 30 + 26 * np.sqrt(np.clip(1 - e2, 0, 1)) + 3 * np.maximum(np.sin(((Y - 10) / 9) % 1 * math.pi), 0) + 2 * np.cos((X + 86) / 9 * math.pi + np.floor((Y - 10) / 9) * math.pi)
+        return np.where((e2 < 1) & (Y > -10), z, 0)
+    f.fn((-150, -12, -20, 52), bk)
+    f.tube(catmull([(-146, -8), (-86, -20), (-26, -8)], 8), 6, 60)
+    for k in range(5): f.egg(-120 + 16 * k, -14 - 4 * (k % 2), 8, 10, 10, 58)                 # olives heaped in it
+    for x in (-24, 24): f.egg(x, 236, 18, 8, 8, 10)
+    return f
+
+def youth_amphora():
+    """A youth walking right, an amphora on his shoulder, a short cloak flying behind, curls on his small head."""
+    f = Field(-200, -420, 170, 230, seed=34)
+    def cloak(X, Y):
+        u, v = rot(X + 70, Y + 60, 0.5); e2 = (u / 50) ** 2 + (v / 110) ** 2
+        return np.where(e2 < 1, 6 + 18 * np.sqrt(np.clip(1 - e2, 0, 1)) + 5 * np.cos(u / 7 + v / 50), 0)
+    f.fn((-200, -200, 40, 80), cloak)
+    for (hip, knee, ank, toe, z) in (((-8, 40), (-44, 112), (-82, 190), (-56, 204), 22), ((14, 40), (52, 112), (56, 196), (90, 204), 30)):
+        f.tube([hip, knee], [22, 16], z + 6); f.tube([knee, ank], [16, 10], z + 4); f.tube([ank, toe], [10, 7], z + 2, flat=0.8)
+    f.egg(0, 20, 40, 34, 26, 16)                                             # the hips
+    f.egg(4, -50, 46, 70, 34, 14, p=0.6)                                     # the torso, its muscles
+    f.egg(-12, -60, 14, 20, 6, mode='add'); f.egg(18, -60, 14, 20, 6, mode='add')
+    f.egg(6, -128, 16, 20, 30, 30)
+    small_head(f, 10, -168, 28, 30, look=1, hair='curls')
+    # the amphora on his left shoulder, tilted back, held by both hands
+    a0 = -0.6; ca, sa = math.cos(a0), math.sin(a0)
+    T_ = lambda p: (-30 + p[0] * ca - p[1] * sa, -230 + p[0] * sa + p[1] * ca)
+    for (yy, rr) in ((-70, 14), (-40, 16), (-10, 40), (30, 52), (70, 40), (100, 16)):
+        pass
+    prof = catmull([(-100, 16), (-80, 14), (-60, 18), (-40, 40), (0, 52), (40, 44), (80, 22), (96, 14), (104, 20)], 6)
+    for (yy, rr) in prof[::2]:
+        cx_, cy_ = T_((0, yy)); f.egg(cx_, cy_, rr, rr * 0.6, rr * 0.8, 50, ang=a0)
+    for sg in (-1, 1):
+        h = [T_((sg * 14, -72)), T_((sg * 44, -78)), T_((sg * 44, -40)), T_((sg * 30, -30))]
+        f.tube(catmull(h, 6), 6, 76)
+    f.tube(catmull([(32, -100), (40, -160), (10, -214)], 8), [15, 12, 10], [50, 56, 64]); f.egg(8, -218, 12, 12, 12, 64)
+    f.tube(catmull([(-22, -100), (-58, -150), (-62, -196)], 8), [14, 12, 10], [46, 54, 66]); f.egg(-62, -200, 12, 12, 12, 66)
+    return f
+
+def horse_head():
+    """A horse's head and neck looking left: cheek, long face to the muzzle, eye, flared nostril, pricked ears, a
+    plaited mane down the neck, a bridle with a disc."""
+    f = Field(-200, -200, 180, 230, seed=35)
+    f.tube(catmull([(60, 200), (40, 100), (10, 20), (-10, -40)], 8), np.linspace(70, 52, 31), np.linspace(30, 44, 31))  # the neck
+    f.tube([(-10, -40), (-150, 40)], [50, 26], [52, 46])                     # the face to the muzzle
+    f.egg(-10, -10, 54, 50, 26, 40)                                          # the cheek
+    f.egg(-160, 46, 26, 24, 16, 46)                                          # the muzzle
+    f.egg(-170, 38, 7, 5, -6, mode='add', p=1.0)                             # nostril
+    f.egg(-150, 64, 20, 6, -5, mode='add', p=1.0)                            # the mouth line
+    f.egg(-40, -36, 10, 8, 10, mode='add'); f.ring(-40, -36, 11, 2.5, 92)    # the eye
+    for k in range(2): f.leaf(0 + 12 * k, -70, -math.pi / 2 - 0.25 + 0.2 * k, 52, 22, 56, tilt=0.25, cup=0.7, rib=0.6)   # ears
+    for k in range(16):                                                      # the mane: wavy locks falling down the neck
+        x, y = 40 + 5 * k, -56 + 15 * k
+        P_ = catmull([(x, y), (x + 22, y + 6), (x + 34, y + 22), (x + 30, y + 40)], 6)
+        f.tube(P_ + np.c_[np.zeros(len(P_)), 3 * np.sin(np.arange(len(P_)) + k)], np.linspace(9, 4, len(P_)), np.linspace(62, 56, len(P_)))
+    f.tube([(-90, 10), (-10, -40)], 4, 98); f.tube([(-100, 46), (-40, 34)], 4, 92); f.egg(-50, 20, 13, 13, 8, 92); f.ring(-50, 20, 13, 2.5, 100)
+    return f
+
+def lion():
+    """A lion walking right: a lean body, a heavy curled mane round his head, four legs with paws, a tufted tail."""
+    f = Field(-260, -170, 280, 150, seed=36)
+    tail = catmull([(-130, -10), (-190, -40), (-230, 10), (-210, 60)], 8)
+    f.tube(tail, np.linspace(7, 4, len(tail)), 24); f.egg(-206, 66, 14, 18, 14, 26)
+    for (x0, x1, z) in ((-90, -110, 18), (80, 100, 18), (-60, -50, 30), (100, 118, 30)):     # legs (far, then near)
+        f.tube([(x0, 20), (x1 + 6, 80), (x1, 128)], [20, 13, 11], z); f.egg(x1 + 8, 132, 15, 9, 10, z)
+    f.egg(0, 0, 130, 52, 36, 12, p=0.6)                                      # the body, ribs
+    for k in range(34):                                                      # the mane: curled locks round the head
+        a = 2 * math.pi * k / 34; r_ = 58 + 8 * (k % 2)
+        cx_, cy_ = 140 + r_ * math.cos(a) * 0.9, -40 + r_ * math.sin(a)
+        th = np.linspace(0, 2 * math.pi * 1.2, 20); rr = 11 * np.exp(-th / 7)
+        f.tube(np.c_[cx_ + rr * np.cos(th + a), cy_ + rr * np.sin(th + a)], np.linspace(7, 3, 20), 46)
+    f.egg(152, -36, 40, 42, 40, 32)                                          # the face, muzzle, nose, eye
+    f.egg(184, -20, 18, 16, 16, 58); f.egg(194, -30, 7, 5, 5, mode='add')
+    f.egg(160, -52, 7, 5, -5, mode='add', p=1.0)
+    return f
+
+def eagle():
+    """Zeus's eagle, wings spread and raised, head turned in profile, a fanned tail, talons."""
+    f = Field(-260, -220, 260, 200, seed=37)
+    for sg in (-1, 1):
+        for k in range(10):                                                  # primaries, fanned up and out
+            f.leaf(sg * 30, -20, -math.pi / 2 + sg * (0.55 + 0.11 * k), 150 + 10 * k - 6 * abs(k - 5), 28, 14 + k * 0.6, tilt=0.08, round_tip=0.8, rib=0.3, curl=0.2)
+        for k in range(8):                                                   # coverts over them
+            f.leaf(sg * 26, -22, -math.pi / 2 + sg * (0.6 + 0.12 * k), 80 + 4 * k, 26, 34, tilt=0.1, round_tip=0.9, rib=0.2)
+    f.egg(0, 10, 44, 80, 46, 10, p=0.55)
+    f.scallops((-44, -60, 44, 90), lambda X, Y: np.hypot(X / 42, (Y - 10) / 78) < 1, 12, 0.0, 3.2)
+    for k in range(7): f.leaf(-18 + 6 * k, 80, math.pi / 2 + (k - 3) * 0.13, 70, 20, 24, tilt=-0.1, round_tip=0.9, rib=0.25)
+    f.egg(10, -84, 30, 26, 36, 30)                                           # the head, turned right
+    f.leaf(34, -86, 0.3, 30, 14, 56, tilt=-0.4, rib=0.0); f.egg(18, -90, 5, 5, 6, mode='add')
+    for sg in (-1, 1):
+        for k in range(3): f.tube([(sg * 14 + 6 * (k - 1), 80), (sg * 18 + 9 * (k - 1), 108)], [5, 3], 40)
+    return f
+
+def dove_perched():
+    """A dove at rest facing left, wing folded in scalloped rows, a fanned tail down."""
+    f = Field(-110, -80, 120, 70, seed=38)
+    f.egg(0, 0, 70, 34, 34, 6, ang=0.15, p=0.55)
+    f.egg(10, -4, 52, 26, 40, 6, ang=0.15); f.scallops((-50, -34, 70, 26), lambda X, Y: np.hypot((X - 10) / 50, (Y + 4) / 25) < 1, 10, 0.15, 3)
+    for k in range(5): f.leaf(60, 14, 0.5 + 0.12 * (k - 2), 50, 16, 20, tilt=0.05, round_tip=0.9, rib=0.25)
+    f.egg(-62, -24, 22, 20, 30, 10); f.leaf(-80, -22, math.pi + 0.15, 18, 8, 34, rib=0.0); f.egg(-66, -30, 3, 3, 5, mode='add')
+    return f
+
+def krater():
+    """A bell krater: a wide mixing bowl on a stem foot, a wave band, two upturned handles."""
+    f = Field(-150, -130, 150, 140, seed=39)
+    prof = catmull([(-120, 120), (-110, 116), (-80, 104), (-30, 88), (20, 74), (60, 52), (86, 26), (96, 22), (110, 40), (124, 44)], 8)
+    ys, rs = prof[:, 0], prof[:, 1]
+    def body(X, Y):
+        R = np.interp(Y, ys, rs); ins = (np.abs(X) < R) & (Y > -120) & (Y < 124)
+        q = np.clip(1 - (X / (R + 1e-6)) ** 2, 0, 1); ang = np.arcsin(np.clip(X / (R + 1e-6), -1, 1))
+        z = 10 + 0.8 * R * np.sqrt(q)
+        wave = (Y > -70) & (Y < -40); ph = ang * 9
+        z = z + 4 * wave * np.exp(-(((Y + 55) / 6 - np.sin(ph * 3)) ** 2))
+        for yr in (-112, -80, 96): z = z + 4 * np.exp(-((Y - yr) / 3) ** 2)
+        return np.where(ins, z, 0)
+    f.fn((-125, -122, 125, 126), body)
+    for sg in (-1, 1):
+        f.tube(catmull([(sg * 70, -30), (sg * 120, -50), (sg * 130, -86), (sg * 104, -84)], 8), 7, 60)
+    return f
+
+def coin(motif):
+    f = Field(-46, -46, 46, 46, seed=40)
+    coin_on(f, 0, 0, 42, 0.0, 0.0, motif, 6)
+    if motif == 'athena':                                                    # her helmeted head in profile
+        f.egg(4, 4, 15, 18, 8, 14, mode='max'); f.tube(catmull([(-6, -14), (6, -24), (20, -22), (26, -10)], 6), 3.5, 22)
+        f.egg(18, 8, 4, 5, 4, 22)
+    return f
+
+def wreath():
+    f = Field(-140, -140, 140, 140, seed=41)
+    for k in range(28):
+        a = 2 * math.pi * k / 28
+        for sg in (-1, 1):
+            f.leaf(100 * math.cos(a), 100 * math.sin(a), a + math.pi / 2 + sg * 0.55, 44, 16, 14 + 3 * (k % 2), tilt=0.06, cup=0.4, rib=0.5, veins=4)
+    f.ring(0, 0, 100, 5, 12)
+    f.tube([(-30, 96), (-50, 130)], 4, 14); f.tube([(30, 96), (50, 130)], 4, 14)                  # the ribbon ends
+    return f
+
+def grapes():
+    f = Field(-90, -90, 90, 140, seed=42)
+    r = np.random.default_rng(42)
+    f.leaf(0, -20, -math.pi / 2 - 0.4, 80, 70, 10, h=18, cup=0.8, rib=0.5, veins=5, wave=0.3)
+    f.tube(catmull([(0, -10), (20, -40), (40, -50), (50, -36)], 6), 3, 22)
+    for k in range(26):
+        row = int(math.sqrt(k * 2)); x = r.normal(0, 18 - row * 2); y = row * 18
+        f.egg(x, y, 12, 12, 16, 16 + 4 * r.uniform())
+    return f
+
+ANALYTIC.update({'kneeling_warrior': kneeling_warrior, 'olive_picker': olive_picker, 'youth_amphora': youth_amphora,
+                 'horse_head': horse_head, 'lion': lion, 'eagle': eagle, 'dove_perched': dove_perched, 'krater': krater,
+                 'coin_owl': lambda: coin('owl'), 'coin_lyre': lambda: coin('lyre'), 'coin_athena': lambda: coin('athena'),
+                 'wreath': wreath, 'grapes': grapes})
+
+def ionic_shaft(L=560, seed=0):
+    """A tall fluted Ionic shaft standing on a moulded base (its capital is a separate part, set on top), a hairline
+    crack across one drum. Origin at the top middle."""
+    f = Field(-110, -10, 110, L + 60, seed=50 + seed)
+    r0 = 64
+    def sh(X, Y):
+        R = r0 * (1 - 0.06 * (1 - Y / L)); ins = (np.abs(X) < R) & (Y > 0) & (Y < L)
+        q = np.clip(1 - (X / R) ** 2, 0, 1); ang = np.arcsin(np.clip(X / R, -1, 1))
+        z = 12 + 0.9 * R * np.sqrt(q) - 6 * (0.5 + 0.5 * np.cos(ang * 22)) ** 1.5 * q ** 0.3
+        for yd in (L * 0.33, L * 0.66): z = z - 3 * np.exp(-((Y - yd) / 1.5) ** 2)
+        return np.where(ins, z, 0)
+    f.fn((-r0, 0, r0, L), sh)
+    for (y, r, z) in ((L + 4, 9, 30), (L + 22, 10, 28), (L + 40, 8, 24)): f.tube([(-86 + (y - L) * 0.3, y), (86 - (y - L) * 0.3, y)], r, z)
+    f.tube([(-70, 6), (70, 6)], 6, 40)
+    return f
+ANALYTIC['ionic_shaft'] = ionic_shaft

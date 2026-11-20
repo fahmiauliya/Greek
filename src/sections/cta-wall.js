@@ -3,9 +3,12 @@
 // drifts up. The story runs once round the column, in order: Apollo at dawn (bust, laurel, lyre, swans, the rayed
 // sun), the warrior (a hoplite walking from the laurel to the olive), Athena's grove (Athena, her olive tree, the owl,
 // the snake), the offering (owl and lyre coins spilling from a basket, an amphora, a dove), the garden (peonies,
-// acanthus, dragonflies, bees, a broken column on a meander plinth); then Apollo again. Each scene is one crowded
-// cluster with open veined marble between (tools/mural3d: story_parts.py, story_meshes.py -> story_compose.py ->
-// story_bake.py -> public/cta-wall/story*).
+// acanthus, dragonflies, bees, a broken column on a meander plinth); then Apollo again. The story is staged three
+// times round the column with different casts (the kneeling warrior and a horse, an olive picker, a youth with an
+// amphora, a lion, an eagle...), each scene framed by an Ionic column, and deep acanthus, olive and laurel scrolls
+// run on between them; the slab is broken into plates: real cracks, chips, broken corners, loose lifted plates
+// (tools/mural3d: story_parts.py, story_meshes.py -> story_compose.py -> story_bake.py (story_fracture.py) ->
+// public/cta-wall/story*). The carvings are dark stone with a satin sheen, the wall dark marble.
 // - The look (cta-column.frag.glsl): a perspective camera on the column (the middle moves ~25% faster than the
 //   edges), parallax depth through the height map, a FIXED raking light from the upper left with soft shadows, the
 //   baked occlusion, dark marble with light veins and a satin sheen; kept dark so the email reads.
@@ -26,8 +29,9 @@ export const CTA_WALL = {
   speed: [36, 56], refWidth: 1800,                   // CSS px/s on an 1800-wide window (round, up)
   camD: 12.0, edgeAngle: 34,                         // camera distance (radii); the column's angle at the window's edges
   portrait: 1.4,                                     // (narrow windows: the column fits max(width, 1.4 x height))
-  light: [-0.6, 0.64, 0.3], keyPower: 2.6, ambient: 0.04, exposure: 0.5, albedo: 0.014, veinLevel: 0.55,
+  light: [-0.6, 0.64, 0.3], keyPower: 2.6, ambient: 0.04, exposure: 0.34, albedo: 0.014, veinLevel: 0.6,
   sheen: 1.0, rough: 0.3, shadowSoft: 0.1, pomScale: 0.65, steps: 12,
+  envDark: 0.03, envLight: 0.32, envKey: 0.35, metalKey: 3.2, mRough: 0.42, glint: 0.12, mDiff: 0.22, carveTint: 0.17, fill: 0.18,   // the silver carvings
   fringe: 1.3, fringeR: 220, fringeW: 1.4,          // fringe strength, reach (CSS px), the bands' spacing (texels)
   rise: 0.35, fall: 1.0, cursorLag: 10.0,
   dprMax: 1.5, smallBelow: 1100,                     // (device px across below which the half-size maps load)
@@ -85,6 +89,8 @@ export function createCtaWall({ section, bg }) {
         keyPower: { value: T.keyPower }, ambient: { value: T.ambient }, exposure: { value: T.exposure }, albedo: { value: T.albedo },
         veinLevel: { value: T.veinLevel }, sheen: { value: T.sheen }, rough: { value: T.rough }, shadowSoft: { value: T.shadowSoft },
         pomScale: { value: T.pomScale }, steps: { value: T.steps },
+        envDark: { value: T.envDark }, envLight: { value: T.envLight }, envKey: { value: T.envKey }, metalKey: { value: T.metalKey },
+        mRough: { value: T.mRough }, glint: { value: T.glint }, mDiff: { value: T.mDiff }, carveTint: { value: T.carveTint }, fill: { value: T.fill },
         cursor: { value: new THREE.Vector2(-1e4, -1e4) }, hover: { value: 0 },
         fringe: { value: T.fringe }, fringeR: { value: T.fringeR }, fringeW: { value: T.fringeW },
       };

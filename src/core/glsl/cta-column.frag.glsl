@@ -16,6 +16,7 @@
     uniform float hMin, hMax;            // the height range (texels)
     uniform vec3 lightDir;               // the fixed light (world: x right, y up, z toward the camera)
     uniform float keyPower, ambient, exposure, albedo, veinLevel, sheen, rough, shadowSoft, pomScale;
+    uniform float envDark, envLight, envKey, metalKey, mRough, glint, mDiff, carveTint, fill;   // the carvings, the fill light
     uniform vec2 cursor;                 // CSS px (y down)
     uniform float hover, fringe, fringeR, fringeW;
     uniform float steps;                 // parallax steps (fewer on small screens)
@@ -52,7 +53,8 @@
       vec3 Vt = vec3(dot(V, T), dot(V, B), dot(V, N));
       // parallax occlusion: step down from the top of the relief along the view ray (tile y runs down: -Vt.y)
       float hr = hMax - hMin;
-      vec2 dTex = vec2(Vt.x, -Vt.y) / max(Vt.z, 0.2) * hr * pomScale;        // the shift at full height (texels)
+      // (the depth eases off toward the column's edges, where the view grazes it: no smearing there)
+      vec2 dTex = vec2(Vt.x, -Vt.y) / max(Vt.z, 0.2) * hr * pomScale * mix(0.2, 1.0, smoothstep(0.84, 0.99, N.z));
       vec2 uv0 = tex / tile;
       float layer = 1.0, hit = 1.0;
       vec2 prevUV = uv0 + dTex / tile, uv = prevUV;
@@ -97,18 +99,30 @@
       vec3 H = normalize(Ld + V);
       float ndh = max(dot(Nw, H), 0.0), ndv = max(dot(Nw, V), 0.0);
       float fres = 0.04 + 0.96 * pow(1.0 - ndv, 5.0);
-      // dark marble: near black, its tone, light veins (stronger on the open wall), worn tops a little paler
+      // the wall: dark marble, near black, its tone, the veins only a faint tone (no bright lines)
       float tone = 0.75 + 0.5 * tn.r;
-      float vein = ax.b * mix(1.0, 0.7, tn.g);
-      vec3 base = vec3(albedo) * tone * vec3(1.0, 0.985, 0.96) * (1.0 + 0.6 * tn.b);
-      vec3 alb = mix(base, vec3(0.30, 0.295, 0.285), clamp(vein * veinLevel, 0.0, 1.0));
       float occ = ax.g;
-      vec3 col = alb * (ambient * occ * (0.55 + 0.45 * Nw.y * 0.5 + 0.225) + keyPower * ndl * sh * mix(0.6, 1.0, occ));
-      float spec = lobe(ndh, rough) * fres * ndl * sh * keyPower;
-      col += vec3(sheen * spec);
-      col += vec3(0.015 * sheen) * fres * occ;                                  // a faint satin glow at grazing angles
+      float broken = tn.b;
+      vec3 base = vec3(albedo) * tone * vec3(1.0, 0.985, 0.96);
+      vec3 alb = base * (1.0 + veinLevel * ax.b);
+      // a soft fill from the right (no shadows), so the side turning away from the key isn't a black cut
+      vec3 Fd = normalize(vec3(0.75, 0.15, 0.6)); float ndf = max(dot(Nw, Fd), 0.0);
+      vec3 marble = alb * (ambient * occ * (0.775 + 0.225 * Nw.y) + keyPower * ndl * sh * mix(0.6, 1.0, occ) + fill * keyPower * ndf * occ);
+      float rgh = mix(rough, 0.8, broken);
+      marble += vec3(sheen * (1.0 - 0.8 * broken)) * (lobe(ndh, rgh) * fres * ndl * sh * keyPower + 0.015 * fres * occ);
+      // the carvings: the hero's grey metal at rest (silver over a dark cave, a broad GGX lobe and crisp glints,
+      // pewter between, dark hollows): polished on the carved faces, duller and rougher on the broken ones
+      vec3 R = reflect(-V, Nw);
+      float cave = mix(envDark, envLight, smoothstep(-0.3, 0.9, R.y)) + envKey * pow(max(dot(R, normalize(vec3(-0.55, 0.62, 0.55))), 0.0), 4.0);
+      float mr = mix(mRough, 0.75, broken);
+      float specM = (lobe(ndh, mr) + glint * (1.0 - broken) * lobe(ndh, 0.14)) * ndl * sh;
+      float specF = lobe(max(dot(Nw, normalize(Fd + V)), 0.0), mr) * ndf * fill;
+      vec3 silver = vec3(0.90, 0.92, 0.95) * carveTint * mix(1.0, 0.6, broken);   // (carveTint: dark stone, gunmetal at most)
+      vec3 metal = silver * (cave * occ + metalKey * (specM + specF + mDiff * (ndl * sh + fill * ndf))) * mix(0.25, 1.0, occ);
+      float carved = smoothstep(0.25, 0.65, tn.g);
+      vec3 col = mix(marble, metal, carved);
       // the column's own roundness: the sides turn away from the light and the eye
-      col *= mix(0.7, 1.0, smoothstep(0.55, 0.95, N.z));
+      col *= mix(0.72, 1.0, smoothstep(0.82, 1.0, N.z));                     // (a wide, even gradient, both sides)
       col = tonemap(col * exposure);
       vec3 outc = toDisplay(col);
 

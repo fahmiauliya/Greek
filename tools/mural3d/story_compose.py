@@ -39,8 +39,14 @@ def merge(h, m, X0, Y0, z=0.0):
     blk = HT[np.ix_(ys, xs)]; HT[np.ix_(ys, xs)] = np.maximum(blk, val)
     mb = MK[np.ix_(ys, xs)]; MK[np.ix_(ys, xs)] = np.maximum(mb, m)
 
+STAGE = {'cx': 0.0, 'cy': 0.0, 'mir': False, 'swap': {}, 'gs': 1.0}   # a staging: its centre, mirrored?, part swaps, scale
+
 def place(name, x, y, ang=0.0, s=1.0, mirror=False, z=0.0, zs=1.0, tag=None):
     """A part at (x, y) (its anchor), turned ang (radians, clockwise on screen), scaled s, mirrored, raised z."""
+    name = STAGE['swap'].get(name, name)
+    g = STAGE['gs']
+    if g != 1.0: x, y, s, z = STAGE['cx'] + (x - STAGE['cx']) * g, STAGE['cy'] + (y - STAGE['cy']) * g, s * g, z * g
+    if STAGE['mir']: x, ang, mirror = 2 * STAGE['cx'] - x, -ang, not mirror
     h, m, (ox, oy) = sprite(name)
     sh, sw = h.shape
     corners = np.array([[ox, oy], [ox + sw, oy], [ox, oy + sh], [ox + sw, oy + sh]], float)
@@ -65,6 +71,9 @@ def place(name, x, y, ang=0.0, s=1.0, mirror=False, z=0.0, zs=1.0, tag=None):
 
 def stem(pts, r0, r1, z0, z1, tag=None):
     """A stem drawn straight onto the wall (pts in tile texels)."""
+    g = STAGE['gs']
+    pts = [(STAGE['cx'] + (a - STAGE['cx']) * g, STAGE['cy'] + (b - STAGE['cy']) * g) for a, b in pts]; r0, r1, z0, z1 = r0 * g, r1 * g, z0 * g, z1 * g
+    if STAGE['mir']: pts = [(2 * STAGE['cx'] - a, b) for a, b in pts]
     P = catmull(pts, 12)
     x0, y0 = P.min(0) - r0 - 2; x1, y1 = P.max(0) + r0 + 2
     f = Field(x0, y0, x1, y1, ss=2)
@@ -75,9 +84,9 @@ def stem(pts, r0, r1, z0, z1, tag=None):
 def on_line(s):
     return (s * W) % W, (s * 4 * H) % H
 
-S0 = env('S0', 0.1)
+S0 = env('S0', 0.03)
 def scene(i):
-    return on_line(S0 + i / 5)
+    return on_line(S0 + i / NSLOT)
 
 def apollo(cx, cy):
     t = 'apollo'
@@ -141,22 +150,150 @@ def garden(cx, cy):
     place('bee', cx - 20, cy - 260, ang=0.4, s=1.1, z=40, tag=t)
     place('bee', cx + 260, cy - 80, ang=-0.8, s=1.0, z=40, tag=t)
 
+# ---------------------------------------------------------------- the other stagings (different casts and poses)
+def apollo_b(cx, cy):
+    t = 'apollo'
+    place('wreath', cx - 120, cy - 120, s=1.1, z=4, tag=t)
+    place('lyre', cx - 120, cy - 40, ang=-0.12, s=1.05, z=14, tag=t)
+    place('eagle', cx + 300, cy - 160, s=0.9, z=10, tag=t)
+    place('swan', cx - 480, cy + 200, s=1.05, z=6, tag=t)
+    place('sun', cx + 380, cy + 160, s=0.85, z=2, tag=t)
+    place('youth_amphora', cx + 80, cy + 70, s=0.9, mirror=True, z=16, tag=t)
+    place('laurel_b', cx - 420, cy - 220, ang=0.2, s=1.0, mirror=True, z=2, tag=t)
+
+def warrior_b(cx, cy):
+    t = 'warrior'
+    place('horse_head', cx - 330, cy - 40, s=1.05, z=4, tag=t)
+    place('kneeling_warrior', cx + 40, cy + 20, s=1.05, z=10, tag=t)
+    place('laurel', cx + 280, cy - 260, ang=-0.4, s=0.9, z=2, tag=t)
+    place('olive_sprig', cx + 380, cy + 120, ang=0.4, s=1.2, z=2, tag=t)
+    place('coin_athena', cx + 300, cy + 280, s=1.2, z=12, tag=t)
+
+def athena_b(cx, cy):
+    t = 'athena'
+    place('olive_tree', cx + 200, cy + 380, s=0.85, mirror=True, z=0, tag=t)
+    place('olive_picker', cx - 200, cy + 30, s=1.0, z=16, tag=t)
+    place('owl', cx + 360, cy - 120, s=0.75, z=30, tag=t)
+    place('dove_perched', cx + 60, cy - 250, s=1.0, z=34, tag=t)
+    place('coin_owl', cx - 430, cy + 260, s=1.2, z=10, tag=t)
+
+def offering_b(cx, cy):
+    t = 'offering'
+    place('krater', cx - 60, cy + 40, s=1.15, z=10, tag=t)
+    place('grapes', cx - 270, cy - 140, s=1.2, z=8, tag=t)
+    place('grapes', cx + 200, cy - 170, s=1.0, mirror=True, z=8, tag=t)
+    place('coins', cx + 90, cy + 170, s=1.0, z=22, tag=t)
+    place('dove', cx + 300, cy - 20, s=0.9, z=20, tag=t)
+    place('basket', cx - 350, cy + 160, s=0.9, z=6, tag=t)
+
+def garden_b(cx, cy):
+    t = 'garden'
+    place('lion', cx - 60, cy + 120, s=1.0, z=8, tag=t)
+    place('peony4', cx - 330, cy - 120, s=1.0, z=20, tag=t)
+    place('peony5', cx + 260, cy - 160, s=1.0, ang=1.3, z=20, tag=t)
+    place('acanthus3', cx - 520, cy + 60, ang=-0.4, s=1.0, z=6, tag=t)
+    place('acanthus4', cx + 360, cy + 40, ang=0.3, s=1.0, mirror=True, z=6, tag=t)
+    place('rosette0', cx + 20, cy - 220, s=1.0, z=16, tag=t)
+    place('dragonfly', cx + 120, cy - 330, ang=0.4, s=0.9, z=30, tag=t)
+    place('bee', cx - 160, cy - 300, ang=-0.3, s=1.1, z=30, tag=t)
+
 SCENES = [apollo, warrior, athena, offering, garden]
-for i, fn in enumerate(SCENES):
-    cx, cy = scene(i); fn(cx, cy)
-    LAYOUT.setdefault('scenes', []).append({'name': fn.__name__, 's': S0 + i / 5, 'x': cx, 'y': cy})
-    print('[%5.1fs] scene %d %s at %.0f, %.0f' % (time.time() - t0, i + 1, fn.__name__, cx, cy), flush=True)
-# the strays, half way between scenes: a small group each (sprigs crossing, an insect, a coin or a bud), leading on
-STRAYS = [  # (part, dx, dy, ang, s, mirror)
-    [('laurel_b', -260, -40, 0.5, 0.85, False), ('olive_sprig', 80, 60, -0.3, 1.0, False), ('bee', 260, -120, 0.6, 1.1, False), ('laurel', -40, 260, 0.2, 0.6, True)],
-    [('olive_sprig', -240, -60, 0.4, 1.1, False), ('olive_sprig', 40, 80, -0.5, 1.0, True), ('dragonfly', 230, -160, -0.3, 0.95, False), ('bud0', -60, -240, -1.0, 0.9, False)],
-    [('olive_sprig', -200, 40, 0.2, 1.15, False), ('coins', 40, 160, 0.0, 0.5, False), ('bee', 280, -60, -0.5, 1.0, False), ('laurel_b', 0, -230, -0.2, 0.7, False)],
-    [('broad_leaf', -220, 0, 2.8, 0.75, False), ('bud0', -60, -160, -0.9, 1.0, False), ('dragonfly', 200, 120, 0.7, 0.85, True), ('olive_sprig', 120, -200, -0.4, 0.9, False)],
-    [('acanthus2', -240, 40, 0.3, 0.7, False), ('laurel', 40, -120, -0.3, 0.6, False), ('bee', 250, 140, 0.9, 1.0, False), ('dragonfly', -40, 250, -0.6, 0.8, False)]]
-for i, items in enumerate(STRAYS):
-    x, y = on_line(S0 + (i + 0.5) / 5)
-    for (name, dx, dy, a, s, mi) in items:
-        place(name, x + dx, y + dy, ang=a, s=s, mirror=mi, z=6, tag='stray')
+ALT = [apollo_b, warrior_b, athena_b, offering_b, garden_b]
+GS = env('GS', 0.7)                                # (fahmi: zoom out 30%)
+NSLOT = int(env('NSLOT', 15))                      # three stagings of the story per turn
+SWAP2 = {'peony0': 'peony3', 'peony3': 'peony0', 'acanthus0': 'acanthus1', 'acanthus1': 'acanthus0', 'laurel': 'laurel_b', 'laurel_b': 'laurel'}
+SWAP3 = {'peony0': 'peony5', 'peony1': 'peony4', 'acanthus0': 'acanthus5', 'acanthus1': 'acanthus3', 'bud0': 'bud2', 'owl': 'owl', 'dove': 'dove_perched'}
+SLOTS = []
+for k in range(NSLOT):
+    sc, ps = k % 5, (k // 5) % 3
+    fn = [SCENES, ALT, SCENES][ps][sc]
+    cx, cy = scene(k)
+    STAGE.update(cx=cx, cy=cy, gs=GS, mir=(ps == 2), swap={0: {}, 1: SWAP2, 2: SWAP3}[ps])
+    # an Ionic column frames the scene (left or right, alternating), its capital on top, sometimes broken off
+    side = -1 if k % 2 else 1
+    colx, coly = cx + side * 690, cy - 330
+    if k % 3 == 2:
+        place('column', colx, cy + 200, s=1.0, z=0, tag='frame')                  # the broken one
+    else:
+        place('ionic_shaft', colx, coly, s=1.0, z=0, tag='frame')
+        place('capital', colx, coly - 6, s=1.0, z=8, tag='frame')
+    fn(cx, cy)
+    SLOTS.append((cx, cy))
+    LAYOUT.setdefault('scenes', []).append({'name': fn.__name__ + ('' if ps == 0 else str(ps + 1)), 's': S0 + k / NSLOT, 'x': cx, 'y': cy})
+    print('[%5.1fs] slot %d %s at %.0f, %.0f' % (time.time() - t0, k + 1, fn.__name__, cx, cy), flush=True)
+STAGE.update(mir=False, swap={}, gs=1.0)
+
+# ---------------------------------------------------------------- the scrolls: continuous vines through and between the scenes
+rng2 = np.random.default_rng(int(env('VSEED', 17)))
+# the figures keep a clear margin: no frond lands on them (vines pass behind, fronds grow round them)
+from scipy.ndimage import binary_dilation
+KEEPG = binary_dilation(MK[::16, ::16] > 0.3, iterations=3)
+def kept(x, y): return KEEPG[int(y % H) // 16 % KEEPG.shape[0], int(x % W) // 16 % KEEPG.shape[1]]
+FRONDS = ['acanthus%d' % i for i in range(6)]
+ENDS = ['rosette0', 'rosette1', 'bud0', 'bud1', 'bud2', 'peony4', 'peony5', 'coin_owl', 'coin_lyre', 'coin_athena', 'medallion']
+def vine(pts, z0, leaf_s=(0.45, 0.62), every=(0.3, 0.42), end=True, r0=7.0):
+    """A scroll stem through pts (tile texels) ending in a spiral volute, acanthus fronds alternating along it
+    (rising off the stem and curling over), sprigs among them, a bloom, bud, rosette or coin at its end."""
+    P_ = catmull(pts, 10)
+    # the volute at the end: a tightening spiral
+    d = P_[-1] - P_[-4]; a = math.atan2(d[1], d[0]); sg = 1 if rng2.uniform() < 0.5 else -1
+    th = np.linspace(0, 2 * math.pi * 1.25, 40); R = 46 * np.exp(-th / 4.2)
+    cxv, cyv = P_[-1][0] - sg * 46 * math.sin(a), P_[-1][1] + sg * 46 * math.cos(a)
+    spiral = np.c_[cxv + R * np.cos(a - sg * math.pi / 2 + sg * th), cyv + R * np.sin(a - sg * math.pi / 2 + sg * th)]
+    P_ = np.vstack([P_, spiral])
+    seg = np.hypot(*(np.diff(P_, axis=0)).T); acc = np.r_[0, np.cumsum(seg)]; Ltot = acc[-1]
+    x0, y0 = P_.min(0) - 20; x1, y1 = P_.max(0) + 20
+    f = Field(x0, y0, x1, y1, ss=2)
+    f.tube(P_, np.linspace(r0, r0 * 0.4, len(P_)), np.linspace(z0 + 6, z0 + 10, len(P_)))
+    h, m = f.sprite(); merge(h, m, f.x0, f.y0)
+    sd = 1 if rng2.uniform() < 0.5 else -1
+    sp = rng2.uniform(20, 60)
+    while sp < Ltot * 0.82:
+        i = int(np.searchsorted(acc, sp)); i = min(i, len(P_) - 2)
+        dd = P_[i + 1] - P_[i - 1 if i else i]; hd = math.atan2(dd[1], dd[0])
+        q = sp / Ltot; s_ = rng2.uniform(*leaf_s) * (1.1 - 0.45 * q)
+        fa = hd + sd * 0.55; tipx, tipy = P_[i][0] + math.cos(fa) * 360 * s_ * 0.6, P_[i][1] + math.sin(fa) * 360 * s_ * 0.6
+        if kept(tipx, tipy) or kept(P_[i][0], P_[i][1]): sd = -sd; sp += 360 * s_ * 0.3; continue
+        if rng2.uniform() < 0.8:
+            place(FRONDS[int(rng2.integers(len(FRONDS)))], P_[i][0], P_[i][1], ang=hd + sd * rng2.uniform(0.35, 0.7), s=s_, mirror=(sd > 0), z=z0 + rng2.uniform(0, 4), tag='vine')
+        else:
+            place(['olive_sprig', 'laurel_b', 'laurel'][int(rng2.integers(3))], P_[i][0], P_[i][1], ang=hd + sd * 0.5, s=s_ * 1.6, mirror=(sd < 0), z=z0 + 2, tag='vine')
+        sd = -sd; sp += 360 * s_ * rng2.uniform(*every)
+    if end and not kept(cxv, cyv):
+        place(ENDS[int(rng2.integers(len(ENDS)))], cxv, cyv, ang=rng2.uniform(0, 6.28), s=rng2.uniform(0.7, 1.0), z=z0 + 14, tag='vine')
+
+# the main vines: from each scene to the next along the view's line, winding either side of it
+for k in range(NSLOT):
+    (ax, ay), (bx, by) = SLOTS[k], SLOTS[(k + 1) % NSLOT]
+    bx = ax + ((bx - ax + W / 2) % W - W / 2); by = ay + ((by - ay + H / 2) % H - H / 2)
+    nx, ny = -(by - ay), (bx - ax); nl = math.hypot(nx, ny); nx, ny = nx / nl, ny / nl
+    for sgn in (-1, 1):
+        pts = [(ax + t_ * (bx - ax) + sgn * nx * (260 + 140 * math.sin(t_ * 6.28 + k)), ay + t_ * (by - ay) + sgn * ny * (260 + 140 * math.sin(t_ * 6.28 + k)))
+               for t_ in np.linspace(0.05, 0.95, 7)]
+        vine(pts, z0=2, end=True)
+print('[%5.1fs] main vines' % (time.time() - t0), flush=True)
+
+# filler scrolls: S-scrolls grown into the emptiest open wall until the carving covers COVER of the tile
+from scipy.ndimage import distance_transform_edt
+CELL = 16
+def emptiest():
+    occ = MK[::CELL, ::CELL] > 0.3
+    g = np.tile(occ, (3, 3)); d = distance_transform_edt(~g)[occ.shape[0]:2 * occ.shape[0], occ.shape[1]:2 * occ.shape[1]]
+    cand = np.argwhere(d >= d.max() - 1.5); j, i = cand[int(rng2.integers(len(cand)))]
+    return i * CELL, j * CELL, d.max() * CELL
+COVER = env('COVER', 0.72)
+n_sc = 0
+while (MK > 0.3).mean() < COVER and n_sc < int(env('MAX_SCROLLS', 600)):
+    x, y, dmax = emptiest()
+    if dmax < 70: break
+    a = rng2.uniform(0, 2 * math.pi); L = float(np.clip(dmax * rng2.uniform(2.2, 3.2), 260, 900)); sgn = 1 if rng2.uniform() < 0.5 else -1
+    pts = []; px, py = x - math.cos(a) * L * 0.4, y - math.sin(a) * L * 0.4
+    for i in range(7):
+        q = i / 6; a += sgn * (0.35 if q < 0.5 else -0.55); px += math.cos(a) * L / 6; py += math.sin(a) * L / 6; pts.append((px, py))
+    vine([(x - math.cos(a) * L * 0.4, y - math.sin(a) * L * 0.4)] + pts, z0=rng2.uniform(0, 4), r0=7.0)
+    n_sc += 1
+    if n_sc % 25 == 0: print('[%5.1fs] scrolls %d, cover %.3f' % (time.time() - t0, n_sc, (MK > 0.3).mean()), flush=True)
+print('[%5.1fs] scrolls %d, cover %.3f' % (time.time() - t0, n_sc, (MK > 0.3).mean()), flush=True)
 
 print('[%5.1fs] placed %d pieces; relief %.1f%%, zmax %.0f' % (time.time() - t0, len(LAYOUT['pieces']), 100 * float((MK > 0.5).mean()), HT.max()), flush=True)
 np.save(os.path.join(WORK, 'story-height.npy'), HT); np.save(os.path.join(WORK, 'story-mask.npy'), MK.astype(np.float16))

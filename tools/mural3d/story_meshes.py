@@ -52,15 +52,27 @@ def render_sprite(name, ob, pad=6, spp=8):
     bpy.data.objects.remove(ob)
     print('[%5.1fs] %s %dx%d zmax %.0f' % (time.time() - t0, name, w, h, hgt.max()), flush=True)
 
+ONLY = os.environ.get('ONLY_V4')
 rng = np.random.default_rng(31)
-for i in range(4):
+for i in range(0 if ONLY else 4):
     ob = P.peony('peony%d' % i, R=135, rings=5, petals=int(rng.integers(6, 8)), zc=74, seed=900 + i)
     render_sprite('peony%d' % i, ob)
-for i in range(3):
+for i in range(0 if ONLY else 3):
     ob = P.acanthus_leaf('acanthus%d' % i, L=360, aspect=rng.uniform(2.6, 3.0), lobes=int(rng.integers(5, 7)), teeth=4,
                          H=30, curl=rng.uniform(0.7, 0.95), bend=rng.uniform(0.3, 0.55), seed=950 + i, rise=0.3)
     render_sprite('acanthus%d' % i, ob)
-render_sprite('capital', P.capital('capital', w=230))
-for i in range(2):
+if not ONLY: render_sprite('capital', P.capital('capital', w=230))
+for i in range(0 if ONLY else 2):
     render_sprite('bud%d' % i, P.bud('bud%d' % i, L=100, seed=980 + i))
+# v4: more fronds (tighter curls), smaller peonies, rosettes, a medallion, a bud
+for i in range(3, 6):
+    ob = P.acanthus_leaf('acanthus%d' % i, L=300, aspect=rng.uniform(2.4, 2.9), lobes=int(rng.integers(5, 7)), teeth=4,
+                         H=30, curl=rng.uniform(0.9, 1.1), bend=rng.uniform(0.45, 0.7), seed=960 + i, rise=0.35)
+    render_sprite('acanthus%d' % i, ob)
+for i in range(4, 6):
+    render_sprite('peony%d' % i, P.peony('peony%d' % i, R=95, rings=4, petals=int(rng.integers(6, 8)), zc=62, seed=910 + i))
+for i in range(2):
+    render_sprite('rosette%d' % i, P.daisy('rosette%d' % i, R=60, petals=int(rng.integers(14, 20)), zc=30, seed=930 + i))
+render_sprite('medallion', P.medallion('medallion', R=100, seed=940))
+render_sprite('bud2', P.bud('bud2', L=110, seed=985))
 print('done', round(time.time() - t0, 1))
