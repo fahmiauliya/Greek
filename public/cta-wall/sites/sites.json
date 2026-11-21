@@ -1,0 +1,44 @@
+{
+ "sites": [
+  {
+   "name": "A",
+   "u0": 496,
+   "v0": 268,
+   "w": 720,
+   "h": 560,
+   "scene": 0,
+   "glb": "sites/site-A.glb",
+   "mask": "sites/site-A-mask.png"
+  },
+  {
+   "name": "B",
+   "u0": 1936,
+   "v0": 888,
+   "w": 720,
+   "h": 560,
+   "scene": 1,
+   "glb": "sites/site-B.glb",
+   "mask": "sites/site-B-mask.png"
+  },
+  {
+   "name": "C",
+   "u0": 3944,
+   "v0": 852,
+   "w": 720,
+   "h": 560,
+   "scene": 2,
+   "glb": "sites/site-C.glb",
+   "mask": "sites/site-C-mask.png"
+  },
+  {
+   "name": "D",
+   "u0": 5412,
+   "v0": 820,
+   "w": 720,
+   "h": 560,
+   "scene": 3,
+   "glb": "sites/site-D.glb",
+   "mask": "sites/site-D-mask.png"
+  }
+ ]
+}

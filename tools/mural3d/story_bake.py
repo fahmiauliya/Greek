@@ -50,6 +50,7 @@ for hd in LAY.get('heads') or []:
     xs = np.arange(int(hd['cx'] - hd['w'] * 0.6), int(hd['cx'] + hd['w'] * 0.6)) % W
     KEEP[np.ix_(ys, xs)] = True
 HT, MK, BROKEN, FINFO = fracture(HT, MK, seed=int(env('FRACTURE_SEED', 3)), log=log, keep=KEEP)
+OPENMAP = FINFO.pop('open')
 del KEEP
 
 # ---------------------------------------------------------------- the stone (frame units: a 2-unit frame of REF texels)
@@ -165,6 +166,9 @@ def save_set(sfx, step):
     Image.fromarray(np.dstack([u8(tn), u8(mk), u8(fr_)]), 'RGB').save(os.path.join(OUT, f'story-tone{sfx}.avif'), 'AVIF', quality=int(env('TONE_Q', 34)), speed=4, subsampling='4:4:4')
     log('saved set', sfx or 'full')
 save_set('', 1)
+# the opening map for the hover (half size, lossless: read with nearest sampling)
+Image.fromarray(np.round(OPENMAP * 255).clip(0, 255).astype(np.uint8), 'RGB').save(os.path.join(OUT, 'story-open.webp'), lossless=True, quality=100, method=6, exact=True)
+del OPENMAP
 # the micro detail: the hero's weathered stone surface (grain, pores, mid texture) on a 1024 px tile that repeats, one
 # stone px per tile px; the shader lays it over the carvings at the hero's scale on screen (~0.63 CSS px per stone px)
 stone.LOOK['size'] = 1.0
@@ -179,7 +183,7 @@ save_set('-s', 2)
 meta = {'tile': [W, H], 'heightMin': hmin, 'heightMax': hmax, 'vslope': LAY['vslope'], 'scenes': LAY.get('scenes'),
         'heads': LAY.get('heads'), 'relief': LAY.get('relief'), 'fracture': FINFO,
         'files': {'normal': 'story-normal.avif', 'aux': 'story-aux.avif', 'tone': 'story-tone.avif'},
-        'micro': 'story-micro.webp', 'microGain': env('MICRO_GAIN', 6.0), 'microStonePx': float(REF / 4096 * float(os.environ['STONE_SIZE'])),
+        'open': 'story-open.webp', 'micro': 'story-micro.webp', 'microGain': env('MICRO_GAIN', 6.0), 'microStonePx': float(REF / 4096 * float(os.environ['STONE_SIZE'])),
         'small': {'normal': 'story-normal-s.avif', 'aux': 'story-aux-s.avif', 'tone': 'story-tone-s.avif'}}
 json.dump(meta, open(os.path.join(OUT, 'story.json'), 'w'), indent=1)
 tot = 0

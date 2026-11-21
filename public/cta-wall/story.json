@@ -3,8 +3,8 @@
   8192,
   1152
  ],
- "heightMin": -29.208860397338867,
- "heightMax": 75.17035675048828,
+ "heightMin": -32.4086799621582,
+ "heightMax": 77.21759796142578,
  "vslope": 1.5555555555555556,
  "scenes": [
   {
@@ -42,13 +42,15 @@
  "relief": 0.27510865529378253,
  "fracture": {
   "plates": 196,
-  "loose": 20
+  "loose": 20,
+  "units": 21
  },
  "files": {
   "normal": "story-normal.avif",
   "aux": "story-aux.avif",
   "tone": "story-tone.avif"
  },
+ "open": "story-open.webp",
  "micro": "story-micro.webp",
  "microGain": 6.0,
  "microStonePx": 0.43875000000000003,

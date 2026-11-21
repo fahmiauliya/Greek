@@ -23,10 +23,15 @@
 import * as THREE from 'three';
 import FRAG from '../core/glsl/cta-column.frag.glsl?raw';
 import { TEST, REDUCED_MOTION } from '../core/hero-core.js';
+import { createPillar3D } from './cta-pillar3d.js';
 
 const DIR = '/cta-wall/';
 export const CTA_WALL = {
-  hover: true,                                       // the rainbow fringes near the cursor
+  hover: true,                                       // the cursor's light and the opening cracks (while it moves)
+  pillar3d: true,                                    // desktops: the real 3D pillar (cta-pillar3d.js); phones: the ray-traced one
+  depthPx: 60, openPx3d: 16, lightPow3d: 12,
+  siteR: 420, siteOpen: 1.0, siteOpenS: 1.1, siteCloseS: 0.8,
+  wheelGain: 10, wheelEscape: 600,                   // (the wheel at the page's end: texels/s per px; px of scrolling up that returns to the page)                        // the fracture sites: how far round the cursor (CSS px) they open, how far of their planned path         // (texels: the broken walls' depth; CSS px: how far the pieces part)
   speed: [36, 56], refWidth: 1800,                   // CSS px/s on an 1800-wide window (round, up)
   camD: 12.0, edgeAngle: 65,                         // camera distance (radii); the column's angle at the window's edges
   portrait: 1.4,                                     // (narrow windows: the column fits max(width, 1.4 x height))
@@ -35,9 +40,10 @@ export const CTA_WALL = {
   envDark: 0.03, envLight: 0.32, envKey: 0.35, metalKey: 3.2, mRough: 0.3, glint: 0.35, mDiff: 0.12, carveTint: 0.17, fill: 0.18,
   microW: 1.0, ridgeGain: 0.8, specGain: 0.4,                      // the hero's hover detail on the carvings: its grain, the edge term   // the silver carvings
   fringe: 0.6, fringeR: 210, fringeW: 1.2,          // fringe strength, reach (CSS px), the bands' spacing (texels)
-  moveFull: 450,                                     // CSS px/s of cursor speed for the full refraction (it shows only while moving)
-  crackWhite: 0.6, hairWhite: 0.3,                   // the fresh pale stone in the breaks, the fine white hairlines
-  rise: 0.1, fall: 0.5, cursorLag: 10.0,
+  moveFull: 300,                                     // CSS px/s of cursor speed for the full refraction (it shows only while moving)
+  crackWhite: 0.6, hairWhite: 0.3,
+  openPx: 5, openR: 330, lightR: 160, lightZ: 120, lightPow: 3.5, filmGain: 1.0, glow: 1.0, glowColor: [1.0, 0.72, 0.42],   // (CSS px)                  // the fresh pale stone in the breaks, the fine white hairlines
+  rise: 0.15, fall: 0.6, cursorLag: 10.0,
   dprMax: 1.5, smallBelow: 1100,                     // (device px across below which the half-size maps load)
 };
 const VERT = `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy * 2.0 - 1.0, 0.0, 1.0); }`;
@@ -49,7 +55,8 @@ export function createCtaWall({ section, bg }) {
   let renderer = null, scene = null, cam = null, uniforms = null, meta = null;
   let loading = false, loaded = false, inView = false, raf = 0, last = 0;
   let turn = 0, drift = 0, hover = 0, cursor = [-1e4, -1e4], eased = null, inside = false, rect = null;
-  let speed = 0, lastMove = null;                    // the cursor's speed (CSS px/s): the refraction follows it
+  let speed = 0, lastMove = null, pillar = null, lastDt = 1 / 60, paused = false;
+  let scrubVel = 0, lastWheel = -1e9, upAccum = 0, siteNow = '';   // the wheel turns the pillar at the page's end                    // the cursor's speed (CSS px/s): the refraction follows it
   const stats = { frames: 0, ms: 0 };
 
   const canvas = document.createElement('canvas');
@@ -80,9 +87,14 @@ export function createCtaWall({ section, bg }) {
       const dev = section.clientWidth * Math.min(window.devicePixelRatio || 1, T.dprMax);
       const small = dev < T.smallBelow || !FINE || renderer.capabilities.maxTextureSize < m.tile[0];
       const files = small ? m.small : m.files;
-      const [normalMap, auxMap, toneMap, microMap] = await Promise.all([
-        bitmapTex(DIR + files.normal, small), bitmapTex(DIR + files.aux, small), bitmapTex(DIR + files.tone, true), bitmapTex(DIR + (m.micro || 'story-micro.webp'), true)]);
+      const nearestTex = (url) => bitmapTex(url, false).then((t) => { t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; });
+      const [normalMap, auxMap, toneMap, microMap, openMap] = await Promise.all([
+        bitmapTex(DIR + files.normal, small), bitmapTex(DIR + files.aux, small), bitmapTex(DIR + files.tone, true), bitmapTex(DIR + (m.micro || 'story-micro.webp'), true), nearestTex(DIR + (m.open || 'story-open.webp'))]);
       meta = m;
+      if (T.pillar3d && !small && MOVE) {
+        try { pillar = await createPillar3D({ renderer, meta: m, maps: { normalMap, auxMap, toneMap, microMap, openMap }, T, DIR }); }
+        catch (err) { console.warn('cta wall: the 3D pillar could not start, using the lighter ray-traced pillar instead:', err); pillar = null; }
+      }
       const e = T.edgeAngle * Math.PI / 180;
       uniforms = {
         normalMap: { value: normalMap }, auxMap: { value: auxMap }, toneMap: { value: toneMap }, microMap: { value: microMap },
@@ -99,7 +111,9 @@ export function createCtaWall({ section, bg }) {
         mRough: { value: T.mRough }, glint: { value: T.glint }, mDiff: { value: T.mDiff }, carveTint: { value: T.carveTint }, fill: { value: T.fill },
         cursor: { value: new THREE.Vector2(-1e4, -1e4) }, hover: { value: 0 },
         fringe: { value: T.fringe }, fringeR: { value: T.fringeR }, fringeW: { value: T.fringeW },
-        crackWhite: { value: T.crackWhite }, hairWhite: { value: T.hairWhite },
+        crackWhite: { value: T.crackWhite }, hairWhite: { value: T.hairWhite }, openMap: { value: openMap },
+        openPx: { value: 1 }, openR: { value: 1 }, lightR: { value: 1 }, lightZ: { value: 1 }, lightPow: { value: T.lightPow }, filmGain: { value: T.filmGain },
+        glow: { value: T.glow }, glowColor: { value: new THREE.Vector3(...T.glowColor) },
       };
       const mat = new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false });
       scene = new THREE.Scene(); cam = new THREE.Camera();
@@ -124,6 +138,10 @@ export function createCtaWall({ section, bg }) {
     uniforms.view.value.set(w, h);
     uniforms.scaleS.value = Math.max(w, T.portrait * h) / 2;
     uniforms.steps.value = w * h < 600000 ? 8 : T.steps;
+    // the hover's sizes, from CSS px: texels (the opening) and column radii (the light), at the column's middle
+    const radiusCss = uniforms.scaleS.value * uniforms.camF.value / (T.camD - 1), cssPerTex = 2 * Math.PI * radiusCss / meta.tile[0];
+    uniforms.openPx.value = T.openPx / cssPerTex; uniforms.openR.value = T.openR / cssPerTex;
+    uniforms.lightR.value = T.lightR / radiusCss; uniforms.lightZ.value = T.lightZ / radiusCss;
   }
 
   function draw() {
@@ -134,7 +152,11 @@ export function createCtaWall({ section, bg }) {
     u.phi.value = turn; u.vOff.value = drift; u.hover.value = hover;
     const c = eased || [-1e4, -1e4];
     u.cursor.value.set(c[0], c[1]);
-    renderer.render(scene, cam);
+    if (pillar) {
+      const w = section.clientWidth, h = section.clientHeight, radiusCss = u.scaleS.value * u.camF.value / (T.camD - 1);
+      pillar.render({ w, h, scaleS: u.scaleS.value, camF: u.camF.value, camD: T.camD, phi: turn, vOff: drift, hover, cursor: eased, dt: lastDt,
+        css: { perTex: 2 * Math.PI * radiusCss / meta.tile[0], perR: radiusCss } });
+    } else renderer.render(scene, cam);
     stats.frames++; stats.ms = performance.now() - t0;
   }
 
@@ -149,14 +171,32 @@ export function createCtaWall({ section, bg }) {
   function tick(now) {
     raf = 0;
     if (!inView || document.hidden || !loaded) { last = 0; return; }
-    const dt = Math.min(0.05, Math.max(0.001, (now - (last || now)) / 1000)); last = now;
-    if (MOVE) {
+    const dt = Math.min(0.05, Math.max(0.001, (now - (last || now)) / 1000)); last = now; lastDt = dt;
+    // the wheel: the pillar turns and rises along its path (both ways, with a little inertia); the slow drift waits
+    // ~3 s after the last wheel input
+    if (Math.abs(scrubVel) > 0.5) {
+      const W = meta.tile[0], H = meta.tile[1], dtex = scrubVel * dt;
+      turn = ((turn + dtex / W * 2 * Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI);
+      drift = ((drift + dtex * (meta.vslope || T.speed[1] / T.speed[0])) % H + H) % H;
+      scrubVel *= Math.exp(-dt * 5);
+    } else scrubVel = 0;
+    if (pillar && pillar.debug && pillar.debug.sites) {        // (which planned fracture site is in front: logged once each)
+      const W = meta.tile[0], H = meta.tile[1], cu = turn / (2 * Math.PI) * W;
+      let best = '', bd = 1e9;
+      for (const st of pillar.debug.sites) {
+        let dx = st.u0 + st.w / 2 - cu; dx -= W * Math.round(dx / W); let dy = st.v0 + st.h / 2 - drift; dy -= H * Math.round(dy / H);
+        const d = Math.hypot(dx, dy); if (d < bd) { bd = d; best = st.name; }
+      }
+      if (bd < 600 && best !== siteNow) { siteNow = best; console.info('cta wall: fracture site ' + best + ' in front'); }
+      else if (bd >= 600) siteNow = '';
+    }
+    if (MOVE && !paused && performance.now() - lastWheel > 3000) {
       const W = meta.tile[0], H = meta.tile[1], r = texRate();
       turn = (turn + r / W * 2 * Math.PI * dt) % (2 * Math.PI);
       drift = (drift + r * (meta.vslope || T.speed[1] / T.speed[0]) * dt) % H;   // (vslope: 4 tiles down per turn)
     }
     speed *= Math.exp(-dt * 10);                       // (eases off within ~0.2 s once the cursor stops)
-    const target = inside && speed > 40 ? Math.min(1, speed / T.moveFull) : 0;
+    const target = inside && speed > 40 ? 0.6 + 0.4 * Math.min(1, speed / T.moveFull) : 0;   // (clear even when slow)
     hover = target > hover ? Math.min(1, hover + dt / T.rise) : Math.max(0, hover - dt / T.fall);
     if (inside) {
       const r = rect || section.getBoundingClientRect(), cx = cursor[0] - r.left, cy = cursor[1] - r.top;
@@ -165,7 +205,7 @@ export function createCtaWall({ section, bg }) {
       eased[0] += (cx - eased[0]) * k; eased[1] += (cy - eased[1]) * k;
     } else if (hover === 0) eased = null;
     draw();
-    if (MOVE || hover > 0 || speed > 1) raf = requestAnimationFrame(tick); else last = 0;
+    if (MOVE || hover > 0 || speed > 1 || scrubVel) raf = requestAnimationFrame(tick); else last = 0;
   }
   function wake() { if (!raf && inView && !document.hidden && loaded) raf = requestAnimationFrame(tick); }
 
@@ -178,6 +218,17 @@ export function createCtaWall({ section, bg }) {
   }).observe(section);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
   window.addEventListener('resize', () => { if (loaded) { layout(); draw(); } }, { passive: true });
+  if (MOVE) {
+    window.addEventListener('wheel', (e) => {
+      if (!loaded) return;
+      const r = section.getBoundingClientRect();
+      if (!(r.top <= 2 && r.bottom >= window.innerHeight - 2)) { upAccum = 0; return; }   // (only once the section fills the window)
+      if (e.deltaY < 0) { upAccum += -e.deltaY; if (upAccum > T.wheelEscape) return; }  // (scrolling on up: back to the page)
+      else upAccum = 0;
+      e.preventDefault();
+      scrubVel += e.deltaY * T.wheelGain; lastWheel = performance.now(); wake();
+    }, { passive: false });
+  }
   if (T.hover && FINE && MOVE) {
     window.addEventListener('pointermove', (e) => {
       if (e.pointerType && e.pointerType !== 'mouse') return;
@@ -199,7 +250,11 @@ export function createCtaWall({ section, bg }) {
     set(k, v) { if (uniforms[k].value && uniforms[k].value.set) uniforms[k].value.set(...v); else uniforms[k].value = v; draw(); },
     hoverAt(x, y, amt = 1) { eased = [x, y]; hover = amt; draw(); },
     draw,
-    get state() { return { loaded, inView, raf: !!raf, hover, frames: stats.frames, ms: stats.ms, turn, drift, small: !!(meta && uniforms.normalMap.value.image.width < meta.tile[0]) }; },
+    get pillar() { return pillar && pillar.info; },
+    get pillarDebug() { return pillar && pillar.debug; },
+    get site() { return siteNow; },
+    pause(on) { paused = !!on; },                      // (tests: hold the turn and the rise)
+    get state() { return { loaded, inView, raf: !!raf, hover, frames: stats.frames, ms: stats.ms, turn, drift, small: !!(meta && uniforms && uniforms.normalMap.value.image.width < meta.tile[0]) }; },
   };
   if (TEST) window.__ctaWall = api;
   return api;

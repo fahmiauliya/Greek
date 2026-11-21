@@ -96,12 +96,36 @@ def fracture(HT, MK, seed=3, log=print, keep=None):
     # ---------------------------------------------------------------- the cracks along the plate edges
     a, b = np.minimum(i1, i2), np.maximum(i1, i2)
     hh = hash2(a.astype(F32), b.astype(F32))
-    width = np.where(hh < float(os.environ.get("CRACK_MAIN", 0.13)), 6 + 14 * hash2(a.astype(F32), b.astype(F32), 1), np.where(hh < 0.42, 2.2 + 2.5 * hash2(a.astype(F32), b.astype(F32), 2), 0.0)).astype(F32)
+    width = np.where(hh < float(os.environ.get("CRACK_MAIN", 0.08)), 6 + 14 * hash2(a.astype(F32), b.astype(F32), 1), np.where(hh < 0.42, 2.2 + 2.5 * hash2(a.astype(F32), b.astype(F32), 2), 0.0)).astype(F32)
     lo = loose[a] | loose[b]
     width = np.where(lo, np.maximum(width, 9 + 6 * hash2(a.astype(F32), b.astype(F32), 3)), width)
     # where the neighbours differ in height (a break across a carving) the crack always opens a little
     width = np.where((np.abs(step[a] - step[b]) > 2.5) & (np.maximum(carved[a], carved[b]) > 0.05), np.maximum(width, 3.5), width)
-    del a, b, hh
+    # the units that can open on hover: plates merged across the closed edges and thin branches, so only the big
+    # cracks separate them (fahmi: only at the big cracks)
+    closed = (width < 6) & (edge < 3)              # (closed and thin branch edges: only the BIG cracks separate units)
+    pairs = np.unique((a[closed].astype(np.int64) * n + b[closed]))
+    par = np.arange(n)
+    def find(x):
+        while par[x] != x: par[x] = par[par[x]]; x = par[x]
+        return x
+    for pr in pairs:
+        ra, rb = find(int(pr // n)), find(int(pr % n))
+        if ra != rb: par[rb] = ra
+    root = np.array([find(i) for i in range(n)])
+    unit = root[i1]
+    del a, b, hh, closed, pairs
+    # no code cracks on the planned fracture sites (Blender breaks them for real) nor ~48 texels round them
+    try:
+        import json as _j
+        _sites = _j.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'sites.json')))['sites']
+    except Exception: _sites = []
+    if _sites:
+        _quiet = np.zeros((H, W), F32)
+        for _s in _sites:
+            ys_ = np.arange(_s['v0'] - 48, _s['v0'] + _s['h'] + 48) % H; xs_ = np.arange(_s['u0'] - 48, _s['u0'] + _s['w'] + 48) % W
+            _quiet[np.ix_(ys_, xs_)] = 1
+        width = np.where(_quiet > 0, 0.0, width).astype(F32)
     chipn = periodic_noise((H, W), 48, rng)
     hw = 0.5 * width * (1 + 0.7 * np.clip(chipn - 0.3, 0, None) ** 1.3)             # scalloped, chipped lips
     t = np.clip(1 - edge / (hw + 1e-6), 0, 1)                                 # 1 on the line .. 0 at the lip
@@ -116,6 +140,48 @@ def fracture(HT, MK, seed=3, log=print, keep=None):
     del t
     Hn = Hc; del Hc
     log('fracture: cracks')
+
+    # ---------------------------------------------------------------- the structural fractures (these open on hover)
+    # long, continuous cracks running down and across the pillar (on the shaft and the band alike), wandering and
+    # zig-zagging, with a branch or two each; ~3-5 cross a screen. Carved like the big cracks; each keeps its own id
+    # and the side of it every px is on, for the page to cut its 3D mesh along them.
+    NL = int(os.environ.get('LONG_CRACKS', 0))
+    LD = np.full((H, W), 1e9, F32); LID = np.zeros((H, W), np.uint8); LSD = np.zeros((H, W), np.int8); LWD = np.zeros((H, W), F32)
+    def walk(p, a, L, step=6.0):
+        pts = [p.copy()]
+        for _ in range(int(L / step)):
+            a += rng.normal(0, 0.09); p = p + step * np.array([math.cos(a), math.sin(a)]) + rng.normal(0, 1.2, 2); pts.append(p.copy())
+        return np.array(pts)
+    lines = []
+    for c in range(NL):
+        p0 = np.array([(c + rng.uniform(0.2, 0.8)) * W / NL, rng.uniform(0, H)])
+        a0 = math.pi / 2 + rng.normal(0, 0.45)                       # mostly down the pillar, leaning
+        P = walk(p0, a0, rng.uniform(1100, 1900)); lines.append((P, rng.uniform(9, 15)))
+        for _ in range(int(rng.integers(1, 3))):                       # branches off it
+            k = int(rng.integers(len(P) // 5, 4 * len(P) // 5)); d_ = P[min(k + 1, len(P) - 1)] - P[k]
+            lines.append((walk(P[k].copy(), math.atan2(d_[1], d_[0]) + rng.choice([-1, 1]) * rng.uniform(0.5, 0.9), rng.uniform(250, 650)), rng.uniform(6, 10)))
+    for lid, (P, wmax) in enumerate(lines, start=1):
+        n_ = len(P)
+        for i in range(n_ - 1):
+            a, b = P[i], P[i + 1]; taper = min(1.0, i / 12.0, (n_ - 1 - i) / 12.0)
+            wl = wmax * (0.35 + 0.65 * taper); R = wl / 2 + 34
+            x0, x1 = int(min(a[0], b[0]) - R), int(max(a[0], b[0]) + R) + 1; y0, y1 = int(min(a[1], b[1]) - R), int(max(a[1], b[1]) + R) + 1
+            xs, ys = np.arange(x0, x1), np.arange(y0, y1)
+            X, Y = np.meshgrid(xs.astype(F32), ys.astype(F32)); e = b - a; L2 = float(e @ e) + 1e-9
+            tt = np.clip(((X - a[0]) * e[0] + (Y - a[1]) * e[1]) / L2, 0, 1)
+            dd = np.hypot(X - a[0] - tt * e[0], Y - a[1] - tt * e[1])
+            sd = np.where((X - a[0]) * e[1] - (Y - a[1]) * e[0] > 0, 1, -1).astype(np.int8)
+            iy, ix = np.ix_(ys % H, xs % W)
+            cur = LD[iy, ix]; better = dd < cur
+            LD[iy, ix] = np.where(better, dd, cur); LID[iy, ix] = np.where(better, lid, LID[iy, ix])
+            LSD[iy, ix] = np.where(better, sd, LSD[iy, ix]); LWD[iy, ix] = np.where(better, wl, LWD[iy, ix])
+    hwl = 0.5 * LWD * (1 + 0.6 * np.clip(chipn - 0.3, 0, None))
+    tl = np.clip(1 - LD / (hwl + 1e-6), 0, 1); inl = (LD < hwl) & (LID > 0)
+    dl = (0.9 * LWD + 8) * (np.sqrt(tl) * 0.85 + 0.15) + 1.8 * facet + 0.3 * rough
+    Hn = np.where(inl, np.minimum(Hn, np.minimum(Hn, 0) - dl + 0.3 * np.clip(Hn, 0, None) * (1 - tl)), Hn)
+    broken = np.maximum(broken, np.where(inl, np.clip(0.4 + 0.6 * tl, 0, 1), 0)).astype(F32)
+    del tl, inl, dl, hwl
+    log('fracture: %d structural fractures' % len(lines))
 
     # ---------------------------------------------------------------- chips along the cracks and on the carvings' edges
     def scoop(x, y, a_, ang, depth_, onto):
@@ -163,4 +229,12 @@ def fracture(HT, MK, seed=3, log=print, keep=None):
     log('fracture: corners')
     # the broken faces: rougher
     Hn = Hn + broken * (0.3 * rough + 0.2 * periodic_noise((H, W), 1.6, rng))
-    return Hn.astype(F32), Mn.astype(F32), broken.astype(F32), {'plates': int(n), 'loose': int(loose.sum())}
+    # the opening map (half size): R the structural fracture's id (0: none near), G the side of it this px is on,
+    # B texels to its centre line / 32. The page cuts its mesh where two cells are on opposite sides of the same
+    # fracture, right at it: each opens as a real slit and closes at its tips; nothing else moves apart
+    near_ = LD < 32
+    OPEN = np.dstack([np.where(near_, LID, 0)[::2, ::2] / 255.0, np.where(near_ & (LSD > 0), 1.0, 0.0)[::2, ::2],
+                      np.clip(np.where(near_, LD, 32.0) / 32.0, 0, 1)[::2, ::2]]).astype(F32)
+    del LD, LID, LSD, LWD
+    log('fracture: %d opening units' % len(np.unique(root)))
+    return Hn.astype(F32), Mn.astype(F32), broken.astype(F32), {'plates': int(n), 'loose': int(loose.sum()), 'units': int(len(np.unique(root))), 'open': OPEN}
