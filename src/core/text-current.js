@@ -11,7 +11,7 @@
 // lands exactly). A smear memory S is laid down by the stirring water and fades on its own, more slowly than the bend.
 // The composite pass (composite9.frag.glsl) samples the text at uv - D, averaged along S (curTex: RG = D, BA = S, CSS px),
 // and the letters lose a little strength with |S| and come back with it. Once D and the water are still everywhere
-// (checked on the GPU) the current switches off and the text is drawn exactly as before.
+// (checked on the GPU, or after a fixed time: offAfter) the current switches off and the text is drawn exactly as before.
 // Off under reduced motion, without a hovering mouse ((hover: none), touch and pen), and in the still image (no WebGL).
 import * as THREE from 'three';
 import { LINE } from '../sections/intro-text.js';
@@ -53,6 +53,8 @@ export const CURRENT = {
   dEps: 0.02,          // CSS px: the warp and the blur must be this small everywhere, and
   vEps: 0.05,          // the water this still (CSS px/s), for the current to switch off
   checkAfter: 0.6,     // s after the last stir before the GPU is asked (then every few frames)
+  offAfter: 0,         // s: if set, the current switches off this long after the last stir instead (no GPU read-back;
+                       // long enough for the warp, the blur and the water to have landed exactly by their floors)
 };
 export const CURRENT_TAPS = 12;          // samples along the blur in the composite pass
 
@@ -188,8 +190,10 @@ const REDUCE = `                       // the largest warp, blur and water speed
 `;
 
 // opts: renderer, VERT (the shared vertex shader), clock() (s), enabled (false: never on)
-export function createTextCurrent({ renderer, VERT, clock, enabled = true }) {
-  const C = CURRENT;
+// tune (optional): values over CURRENT for this instance (e.g. the room's covers: larger spatial sizes); without it the
+// instance uses CURRENT itself
+export function createTextCurrent({ renderer, VERT, clock, enabled = true, tune = null }) {
+  const C = tune ? { ...CURRENT, ...tune } : CURRENT;
   const uniforms = {
     curTex: { value: null }, curBox: { value: new THREE.Vector4(0, 0, 1, 1) }, curOn: { value: 0 },
     curInk: { value: C.inkLoss / C.maxBlur },   // the letters' strength lost per CSS px of smear
@@ -332,7 +336,8 @@ export function createTextCurrent({ renderer, VERT, clock, enabled = true }) {
 
     // switching off: once nothing has stirred for a while, ask the GPU every few frames
     let off = false;
-    if (!stir && now - lastStir > C.checkAfter && ++framesSinceCheck >= 6) {
+    if (C.offAfter) off = !stir && now - lastStir > C.offAfter;   // (by time: no GPU read, which stalls the frame)
+    else if (!stir && now - lastStir > C.checkAfter && ++framesSinceCheck >= 6) {
       framesSinceCheck = 0;
       const ur = M.reduce.uniforms; ur.disp.value = T.dA.texture; ur.vel.value = T.velA.texture;
       pass(M.reduce, red);

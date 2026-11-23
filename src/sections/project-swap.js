@@ -17,12 +17,10 @@ import { createProjectList } from './project-list.js';
 import { createRoomColumns } from './room-columns.js';
 import { createProjectCta } from './project-cta.js';
 import { TEST, REDUCED_MOTION } from '../core/hero-core.js';
-import { projectInfo } from '../projects/shell.js';
+import { projectInfo, hasPage, RECENT_COUNT } from '../projects/shell.js';
 
 const SETS = [['selected', 'Selected Project', 'selected-project'], ['recent', 'Recent Work', 'recent-work']];
-const N = 6;                                 // cards per set (Recent Work); Selected has the Personal Website's 8
-const COUNT = { selected: 8, recent: N };
-const MAX = Math.max(...Object.values(COUNT));
+const COUNT = { selected: 8, recent: RECENT_COUNT }, MAX = Math.max(...Object.values(COUNT));   // (Selected: the Personal Website's 8)
 const ROOM = '#1d1b18';
 // the room's wall behind everything: the same bake as the column halves' wall (tools/make_hero.py COLUMN=room with
 // nothing carved, the room-v5 recipe), made to tile in x (its wrap cross-faded over 600 px), shown at the halves' scale
@@ -63,7 +61,12 @@ const byAspect = (table, aspect) => {
 export const clearP = (aspect) => byAspect(CLEAR, aspect);
 export const touchP = (aspect) => byAspect(TOUCH, aspect);
 
+// Recent Work is the Personal Website's recent projects (shell.js RECENT). Only the projects with a page (Beam, Bifrost)
+// open; the others are relics (no open, default cursor, out of the Tab order, "coming soon" to screen readers;
+// project-list.js draws them as excavated relics). A little of the room's dark wall after the last card, then the
+// contact section's column rises out of it (cta-wall.js).
 export function createProjectSwap() {
+  const openable = (key, n) => hasPage(`${key}-${String(n).padStart(2, '0')}`);
   const style = document.createElement('style');
   style.textContent = `
   /* the hero's overflow-x: hidden on html and body stops position: sticky; clip cuts the same overflow without it */
@@ -87,6 +90,8 @@ export function createProjectSwap() {
      other, swapping sides from one project to the next (title, card, category; category, card, title; ...), each
      vertically centred on the card, 48 px from it and aligned toward it; drawn out of the card's own smoke
      (project-list.js), transparent here */
+  #room .card.pl-locked { cursor: default; }
+  #room-panel.gl-on { padding-bottom: 6vh; }   /* (fahmi: a little of the same dark wall before the pillar rises) */
   #room .card .ct { position: absolute; top: 50%; bottom: auto; left: auto; right: auto; transform: translateY(-50%);
     width: max(120px, calc((100vw - var(--cw)) / 2 - 48px - 5vw)); display: block; pointer-events: none; }
   #room .card .ct-title { font: 400 clamp(28px, 2.9vw, 64px)/1.1 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; letter-spacing: 0.005em; color: rgba(232, 228, 222, 0.88); }
@@ -109,6 +114,8 @@ export function createProjectSwap() {
   // placeholder cards: an outline and a faint name, so the two sets can be told apart until the real cards come
   const set = ([key, label, id], i) => `<div class="set set-${key}" data-key="${key}"${i ? ' hidden' : ''}>`
     + Array.from({ length: COUNT[key] }, (_, k) => { const n = String(k + 1).padStart(2, '0'); const info = projectInfo(`${key}-${n}`), title = info ? info.title : `${label} ${n}`, sub = info ? info.category || '' : '';
+      if (!openable(key, k + 1)) return `<a class="card pl-locked" data-n="${k + 1}" role="group" aria-label="${title}${sub ? ', ' + sub : ''} (coming soon)"><span>${label} · ${n}</span>`
+        + `<span class="ct ct-title" aria-hidden="true">${title}</span>${sub ? `<span class="ct ct-sub" aria-hidden="true">${sub}</span>` : ''}</a>`;
       return `<a class="card" href="#project/${key}-${n}" data-n="${k + 1}"><span>${label} · ${n}</span>`
         + `<span class="ct ct-title">${title}</span>${sub ? `<span class="ct ct-sub">${sub}</span>` : ''}</a>`; }).join('') + '</div>';
   track.innerHTML = `<div id="room"><div id="room-panel" role="tabpanel" aria-labelledby="tab-${SETS[0][2]}">${SETS.map(set).join('')}</div></div><div id="room-spacer"></div>`;
@@ -166,10 +173,10 @@ export function createProjectSwap() {
     onLanded: (p) => detail.show(p),
   });
   detail.setHandOff((p, hide) => list.close(p, cardOf(p), hide));
-  const prep = (e) => { const card = e.target.closest && e.target.closest('.card'); if (card) list.prepare(detail.project(card.parentElement.dataset.key, +card.dataset.n)); };
+  const prep = (e) => { const card = e.target.closest && e.target.closest('.card'); if (card && !card.classList.contains('pl-locked')) list.prepare(detail.project(card.parentElement.dataset.key, +card.dataset.n)); };
   panel.addEventListener('pointerover', prep); panel.addEventListener('focusin', prep);   // the page's picture, made ahead
   panel.addEventListener('click', (e) => {
-    const card = e.target.closest('.card'); if (!card || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+    const card = e.target.closest('.card'); if (!card || card.classList.contains('pl-locked') || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
     e.preventDefault();
     list.open(detail.project(card.parentElement.dataset.key, +card.dataset.n), card);
   });
@@ -177,12 +184,28 @@ export function createProjectSwap() {
     const t0 = performance.now();
     const wait = () => {
       const c = columns.state;
-      if (c.loaded || c.failed || performance.now() - t0 > 12000) {
+      if (c.loaded || c.failed || c.skipped || performance.now() - t0 > 12000) {   // (skipped: no columns in this window)
         detail.wallReady.then(() => { panel.classList.add('gl-on'); if (!list.load(detail)) panel.classList.remove('gl-on'); else if (columns.relayout) columns.relayout(); });
       }
       else setTimeout(wait, 250);
     };
     wait();
+  }
+
+  // (recent) the other tab's covers near the card in view, made ahead in idle time (one per idle moment) once the
+  // scroll rests in the room, so the tab swap has no picture to resample and upload in its first frame
+  {
+    const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 1500 }) : (f) => setTimeout(f, 100);
+    let restT = 0;
+    const warmOther = () => {
+      if (!list.ready || window.scrollY < burnEnd() - 1) return;
+      const other = SETS.map(([k]) => k).find((k) => k !== active), vh = window.innerHeight;
+      const at = Math.round((window.scrollY - burnEnd()) / vh) + 1;   // (one card per screen: the one in view)
+      const todo = [at, at + 1, at - 1].filter((n) => n >= 1 && n <= COUNT[other]);
+      const next = () => { const n = todo.shift(); if (n === undefined) return; idle(() => { list.warm(other, n); next(); }); };
+      next();
+    };
+    window.addEventListener('scroll', () => { clearTimeout(restT); restT = setTimeout(warmOther, 300); }, { passive: true });
   }
 
   function select(key, { scroll = true, animate = !REDUCED_MOTION } = {}) {
@@ -232,7 +255,7 @@ export function createProjectSwap() {
   const api = {
     el: track.querySelector('#room'),
     show(on) { track.classList.toggle('rm-on', on); },
-    progress(p) { if (p !== heroP) { heroP = p; update(); } },
+    progress(p) { if (p !== heroP) { heroP = p; update(); } if (list.setBurn) list.setBurn(p); },
     setColour(rgb) {                                          // the room keeps its own colour; called once the hero is ready,
       if (TEST) window.__wallRGB = rgb;                       // so the stone loads now, not against the hero's maps
       if (stoneAsked) return;

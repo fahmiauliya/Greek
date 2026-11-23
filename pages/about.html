@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <link rel="icon" href="data:," />
+    <title>About — Fahmi Auliya</title>
+    <meta name="description" content="Fahmi Auliya, product designer in Bali, Indonesia. I’m a product designer focused on simplifying complex product problems into clear solutions." />
+    <link rel="preload" href="/intro/fonts/GFSNeohellenic-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <!-- before the first paint: the page's flat colour, the hero wall's own (the hero's "Fahmi" hand-off sinks its carvings
+         and fades the wall to it before it opens this page: greek-hero.js), and the text held back for the arrival
+         (src/pages/about.js; not under reduced motion) -->
+    <style>
+      html { background: #ecebe9; }   /* the hero wall's own colour (its flat plaster) */
+      html.a-wait #a-page { visibility: hidden; }
+    </style>
+    <script>if (!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) document.documentElement.classList.add('a-wait');</script>
+  </head>
+  <body>
+    <!-- The About page (/about): the hero's text style (src/sections/intro-text.js: GFS Neohellenic capitals, 12 px,
+         the ink and its shadows) for the name, role and headings, the paragraphs in sentence case; on the hero wall's
+         flat colour (#ecebe9; no WebGL, no image). src/pages/about.js adds the styles, Copy
+         Email, the icons and the arrival from the hero (its text out, this text in). -->
+    <div id="a-page">
+    <a class="a-back" href="/">← Home</a>
+    <main id="about" class="a-col">
+      <header>
+        <h1 class="a-name">Fahmi Auliya</h1>
+        <p class="a-role">Product Designer</p>
+      </header>
+
+      <section class="a-text">
+        <p>I’m a product designer focused on simplifying complex product problems into clear solutions.</p>
+        <p>I usually start by understanding the problem, shaping the flow, and designing the interface. I stay involved beyond Figma through prototyping, motion, design systems, code implementation, and Framer implementation.</p>
+        <p>Working closely with engineering helps me test ideas earlier, understand constraints, and make design decisions that are closer to what actually gets shipped.</p>
+        <p>Previously, I worked at Blissful Studio, where I worked across websites, web apps, mobile products, brand identity, and other digital experiences.</p>
+        <p>More recently, I’ve been focused on product design, design systems, interaction, and design-to-code, finding better ways for design and engineering to work together.</p>
+      </section>
+
+      <section aria-labelledby="a-exp">
+        <span class="a-rule" aria-hidden="true"></span>
+        <h2 id="a-exp">Experience</h2>
+        <ol class="a-exp">
+          <li><span class="a-co">Blissful Design</span><span class="a-dates">06/2025 – 09/2026</span><span class="a-what">Full-time • Product Design</span></li>
+          <li><span class="a-co">Blissful Design</span><span class="a-dates">04/2025 – 06/2025</span><span class="a-what">Part-time • Product Design</span></li>
+          <li><span class="a-co">Natuno</span><span class="a-dates">07/2024 – 06/2025</span><span class="a-what">Product Design</span></li>
+          <li><span class="a-co">Nija works</span><span class="a-dates">05/2024 – 06/2024</span><span class="a-what">Interface Designer</span></li>
+          <li><span class="a-co">Illiyin Studio</span><span class="a-dates">10/2021 – 10/2023</span><span class="a-what">User Interface Designer</span></li>
+        </ol>
+      </section>
+
+      <section aria-labelledby="a-skills">
+        <span class="a-rule" aria-hidden="true"></span>
+        <h2 id="a-skills">Skills</h2>
+        <ul class="a-skills">
+          <li>Product Design</li><li>Web App Design</li><li>Mobile App Design</li><li>Website Design</li>
+          <li>Design Systems</li><li>Brand Identity</li><li>Pitch Deck Design</li><li>Motion &amp; Interaction</li>
+          <li>MVP Product</li><li>Design to Code</li><li>Framer Implementation</li><li>Frontend Implementation</li>
+        </ul>
+      </section>
+
+      <footer id="a-contact"></footer>
+    </main>
+    </div>
+    <script type="module" src="/src/pages/about.js"></script>
+  </body>
+</html>

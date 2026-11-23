@@ -53,10 +53,9 @@ tools/                the Python and Blender pipeline that makes the maps and th
 
 | URL | Page | What it is |
 |---|---|---|
-| `/` | `index.html` | the home page: the Greek hero (scroll 9) with the intro text, burning open onto the cards |
-| `/hero-v7-scroll9` | `pages/hero-v7-scroll9.html` | the same hero under its version name |
-| `/hero-v7-scroll10` | `pages/hero-v7-scroll10.html` | the hero burning open onto 6 + 6 project cards with a light stone plaque nav (`src/sections/projects.js`, `project-nav.js`) |
-| `/hero-v7-scroll11` | `pages/hero-v7-scroll11.html` | the hero burning open into a dark stone room (`public/hero-v8/room-stone.jpg`) with one set of 6 cards that two tabs swap in place; the v3 plaque nav (Figma), revealed as a stain on the wall (`src/sections/project-swap.js`, `game-nav.js`); two ruined columns at the window's edges that rise with the nav and take the hover (`room-columns.js`, `public/room-columns/`) |
+| `/` | `index.html` | the home page (`src/pages/home.js`): the Greek hero with the intro text, the wall burning from six points into the dark stone room of project cards (concave bend, flat in the middle 70%; covers revealed from their centre outward, 15% strength at the window's edges; titles outline-then-fill from the word's middle; Recent Work = the Personal Website's 7 recent projects; only Beam and Bifrost open, the rest are relics), then the contact column rising out of the room 6vh under the last card |
+| `/hero-v7-scroll11`, `/hero-v7-scroll13` | `pages/hero-v7-scroll11.html`, `pages/hero-v7-scroll13.html` | forward to `/` (keeping `?nointro`, `?cta=1`) |
+| `/about` | `pages/about.html` | the About page on a flat colour (no WebGL, no image): the name, role and headings in the hero's capitals, the paragraphs in sentence case (15 px / 1.55, a 540 px column), Experience, Skills, Copy Email and the icons (`src/pages/about.js`). The hero's underlined "Fahmi" links here: its text reveal plays backwards (0.5 s), then this page's text rises the same way (an outline, then the ink, behind a liquid front); back, the hero's text rises again. Reduced motion: plain links |
 | `/archive/` | `archive/index.html` | the old versions (dev server only) |
 
 Query flags: `?nointro` skips the reveal, `?manual` steps the clock (for tests). The test hooks

@@ -4,8 +4,7 @@
     // up (vOff), so the middle moves ~25% faster than the edges and a FIXED raking light (upper left) slides over the
     // forms as they come round. The carving has real depth: parallax occlusion through the height map (deeper toward
     // the edges, where the column turns away) and soft shadows marched toward the light; the baked occlusion, the
-    // dark marble with a satin sheen. While the cursor moves (hover), a small light hangs in front of the pillar where
-    // the cursor touches it: real 3D lighting with shadows and a thin-film iridescence, and the cracks open near it.
+    // dark marble with a satin sheen. No hover: the cursor changes nothing.
     precision highp float;
     uniform sampler2D normalMap, auxMap, toneMap, microMap;
     uniform float microSp, microGain, microW, ridgeGain, specGain;   // the hero's stone grain on the carvings (stone px per texel)
@@ -18,12 +17,12 @@
     uniform vec3 lightDir;               // the fixed light (world: x right, y up, z toward the camera)
     uniform float keyPower, ambient, exposure, albedo, veinLevel, sheen, rough, shadowSoft, pomScale;
     uniform float envDark, envLight, envKey, metalKey, mRough, glint, mDiff, carveTint, fill;   // the carvings, the fill light
-    uniform vec2 cursor;                 // CSS px (y down)
-    uniform float hover, fringe, fringeR, fringeW, crackWhite, hairWhite;
+    uniform float crackWhite, hairWhite;
     uniform float steps;                 // parallax steps (fewer on small screens)
-    uniform sampler2D openMap;           // the hover's opening units (R, G random per unit, B texels to a real crack / 32)
-    uniform float openPx, openR, lightR, lightZ, lightPow, filmGain, glow;   // the cursor's 3D light, the opening
-    uniform vec3 glowColor;
+    // (scroll 13) the column rising out of the room's darkness as the section comes up (cta-wall.js rise): its strength
+    // (premultiplied alpha over the room's own stone) from where the section is (riseK: 0 entering .. 1 filling the
+    // window), fainter toward its top, so the room's wall simply carries on into it
+    uniform float riseK;
     varying vec2 vUv;
 
     const float TAU = 6.28318530718;
@@ -39,13 +38,18 @@
 
     void main() {
       vec2 cp = vec2(vUv.x, 1.0 - vUv.y) * view;                              // CSS px, y down
+      // the rise: (a soft band down from the section's top, shrinking as it comes up, so its top edge never shows against the
+      // room: gone only once that edge has reached the window's top; and the whole of it strengthening as it comes)
+      float F = view.y * 0.8 * (1.0 - riseK) + 1.0;
+      float A = smoothstep(0.0, 1.0, cp.y / F) * smoothstep(0.0, 0.55, riseK);
+      if (A <= 0.0) { gl_FragColor = vec4(0.0); return; }                    // (none of it yet: the room shows)
       vec2 s = vec2(cp.x - 0.5 * view.x, 0.5 * view.y - cp.y) / scaleS;      // screen units, y up
       vec3 d = normalize(vec3(s, -camF));
       vec3 o = vec3(0.0, 0.0, camD);
       // the ray against the cylinder x^2 + z^2 = 1
       float a = d.x * d.x + d.z * d.z, b = 2.0 * o.z * d.z, c = o.z * o.z - 1.0;
       float disc = b * b - 4.0 * a * c;
-      if (disc < 0.0) { gl_FragColor = vec4(vec3(0.0), 1.0); return; }
+      if (disc < 0.0) { gl_FragColor = vec4(vec3(0.0), A); return; }
       float t = (-b - sqrt(disc)) / (2.0 * a);
       vec3 P = o + t * d;
       float th = atan(P.x, P.z);
@@ -59,31 +63,7 @@
       float hr = hMax - hMin;
       // (the depth eases off toward the column's edges, where the view grazes it: no smearing there)
       vec2 dTex = vec2(Vt.x, -Vt.y) / max(Vt.z, 0.2) * hr * pomScale * mix(0.15, 1.0, smoothstep(0.45, 0.97, N.z));
-      // the cursor in 3D: its own ray against the column gives where it touches the pillar; a small light hangs a
-      // little in front of that point, and near it the cracks open (all scaled by hover: the cursor's motion)
-      vec2 sc = vec2(cursor.x - 0.5 * view.x, 0.5 * view.y - cursor.y) / scaleS;
-      vec3 dcur = normalize(vec3(sc, -camF));
-      float ac = dcur.x * dcur.x + dcur.z * dcur.z, bc = 2.0 * o.z * dcur.z, dsc = bc * bc - 4.0 * ac * c;
-      float live = hover * step(0.0, dsc);
-      vec3 Pc = o + ((-bc - sqrt(max(dsc, 0.0))) / (2.0 * ac)) * dcur;
-      float thc = atan(Pc.x, Pc.z);
-      vec2 dT = tex - vec2((thc + phi) * rTex, vOff - Pc.y * rTex); dT -= tile * floor(dT / tile + 0.5);   // (on the torus)
-      float dCur = length(dT);
-      float amt = live * (1.0 - smoothstep(openR * 0.4, openR, dCur));
-      vec3 Lpos = Pc + vec3(sin(thc), 0.0, cos(thc)) * lightZ;
-      // the opening: each unit (the plates between real cracks) slides a few px away from the cursor and a little
-      // its own way; where the surface that belongs here has moved off, this px looks into the gap
       vec2 uv0 = tex / tile;
-      vec4 un = texture2D(openMap, uv0);
-      float gap = 0.0;
-      if (amt > 0.002) {
-        float ra = un.r * TAU;
-        vec2 shift = amt * openPx * (0.75 * dT / max(dCur, 1.0) + 0.45 * vec2(cos(ra), sin(ra)));
-        vec2 uvS = uv0 - shift / tile;
-        vec4 us = texture2D(openMap, uvS);
-        gap = step(0.003, abs(us.r - un.r) + abs(us.g - un.g)) * step(un.b, 0.45);   // (only at the big cracks)
-        uv0 = uvS;
-      }
       float layer = 1.0, hit = 1.0;
       vec2 prevUV = uv0 + dTex / tile, uv = prevUV;
       float prevH = hAt(prevUV), prevL = 1.0;
@@ -164,29 +144,6 @@
       vec3 col = mix(marble, metal, carved);
       // the column's own roundness: the sides turn away from the light and the eye
       col *= mix(0.06, 1.0, smoothstep(0.42, 1.0, N.z));                     // (the pillar's roundness: both sides turn away into the dark)
-      // the cursor's light: real distance falloff from a point in front of the pillar, shadows marched toward it,
-      // a soft white lighting and a thin-film iridescence whose colour follows each surface's angle to it and to the eye
-      if (live > 0.002) {
-        vec3 Pw = P + N * ((hMin + hit * hr) / rTex);
-        vec3 Lc = Lpos - Pw; float dl2 = dot(Lc, Lc); vec3 Lcn = Lc * inversesqrt(dl2);
-        float fallC = live * lightR * lightR / (dl2 + lightR * lightR) * (1.0 - smoothstep(lightR * 2.0, lightR * 4.0, sqrt(dl2)));
-        vec3 Lct = vec3(dot(Lcn, T), dot(Lcn, B), dot(Lcn, N));
-        float shc = 1.0;
-        if (Lct.z > 0.03 && fallC > 0.002) {
-          vec2 dlc = vec2(Lct.x, -Lct.y) / Lct.z * hr / tile;
-          for (int i = 1; i <= 8; i++) {
-            float k = float(i) / 8.0; float rise = min(1.0 - ax.r, 0.6) * k * k + 0.004;
-            shc = min(shc, clamp(1.0 - (hAt(uv + dlc * rise) - ax.r - rise) * hr * 0.25 / (1.0 + 5.0 * k), 0.0, 1.0));
-          }
-        }
-        float ndlc = max(dot(Nw, Lcn), 0.0), ndhc = max(dot(Nw, normalize(Lcn + V)), 0.0);
-        vec3 film = 0.5 + 0.5 * cos(TAU * (1.4 * ndv + 1.6 * ax.r + 0.7 * ndhc + vec3(0.0, 0.33, 0.67)));
-        vec3 bodyC = mix(alb, silver, carved);
-        float edgeC = smoothstep(0.06, 0.4, 1.0 - normalize(nm).z);              // (the iridescence on edges and rims only, none on flat stone)
-        // (only round the big cracks: their broken walls and lips catch it; lighting everything made the stone bulge)
-        float nearCrack = 1.0 - smoothstep(0.12, 0.4, un.b);
-        col += (bodyC * 1.2 * ndlc * smoothstep(0.3, 0.9, broken) * nearCrack + (film * filmGain + 0.3) * lobe(ndhc, mix(0.22, 0.5, broken)) * ndlc * 0.12 * edgeC) * fallC * shc * lightPow;
-      }
       col = tonemap(col * exposure);
       vec3 outc = toDisplay(col);
       // the breaks show fresh pale stone (crack walls, chips, broken corners), lit by the same light, never pure
@@ -196,11 +153,5 @@
       outc = mix(outc, vec3(0.60, 0.59, 0.57) * lit0 * mix(0.35, 1.0, occ), clamp(smoothstep(0.45, 0.9, broken) * wall * crackWhite, 0.0, 1.0));
       outc = mix(outc, vec3(0.62, 0.61, 0.59) * lit0, clamp(ax.b * hairWhite, 0.0, 1.0));
 
-      // the opened cracks: dark depth, a faint warm light from deep inside (brightest at the crack's line, fading to
-      // its lips, never a white hole), a little of it spilling onto the broken edges
-      float core = 1.0 - smoothstep(0.0, 0.15, un.b);
-      vec3 gl = glowColor * glow * amt;
-      if (gap > 0.5) outc = vec3(0.01) + gl * (0.25 + 0.75 * core);
-      else outc += gl * 0.4 * core * smoothstep(0.3, 0.9, broken);
-      gl_FragColor = vec4(outc, 1.0);
+      gl_FragColor = vec4(outc * A, A);                                      // (premultiplied; A 1 without rise)
     }

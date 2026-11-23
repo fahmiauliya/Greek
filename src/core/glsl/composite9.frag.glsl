@@ -205,7 +205,10 @@
       float th = 0.5 - breakup * clamp(hl / 0.003, -1.0, 1.0);
       float a = smoothstep(th - edge, th + edge, t) * k * hoverOn * smoothstep(0.0, 0.05, t);   // (eased in from 0: rest stays exact)
       vec3 pew = vec3(dot(stoneLit, vec3(0.2126, 0.7152, 0.0722)) * pewter) * vec3(0.96, 0.98, 1.02);
-      return tmToDisplay(mix(mix(stoneLit, pew, smoothstep(0.0, 0.5, a)), m, smoothstep(0.35, 1.0, a)));
+      vec3 res = tmToDisplay(mix(mix(stoneLit, pew, smoothstep(0.0, 0.5, a)), m, smoothstep(0.35, 1.0, a)));
+      // the tablet's label stays black ink over the silver (fahmi: legible while the hover plays); none at rest (a 0)
+      float ink = texture2D(textInk, tt).a * step(0.75, mp.b) * smoothstep(0.0, 0.35, a);
+      return mix(res, vec3(0.114, 0.106, 0.094), ink);
     }
     vec3 withText(vec3 wall, vec2 wfrag) {
       if (textOn <= 0.0) return wall;

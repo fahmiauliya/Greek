@@ -26,8 +26,12 @@ export const INTRO_CONTACT = {
 
 const NAME = 'Fahmi Auliya';
 const ROLE = 'Product Designer';
-const P1 = 'I’m a product designer focused on turning complex product problems into simpler flows and interfaces.';
-const P2 = 'I’m especially interested in what happens after Figma. I work closer to implementation through motion, code, Framer, and AI-assisted workflows to test ideas earlier and bring the design closer to the final product.';
+const P1 = 'Most of my work starts with understanding what needs to be solved, then figuring out how the product should work and feel. I’m Fahmi, a design engineer working across product design and front-end development.';
+const P2 = 'I like staying involved after the design is done, too. I work with code, motion, and Framer to build and refine the experience, rather than leaving everything at the handoff.';
+// the word in P1 drawn underlined (paint(): a line under it, in the text canvas, so it reveals, warps and burns with
+// the letters), and a link to ABOUT: a transparent <a> laid over the word's box (its Range rect, flow()), outside the
+// <p> (the canvas draws each paragraph from its single text node); one of the `pieces`, so it goes inert with the burn
+const UNDERLINE = 'Fahmi', ABOUT = '/about';
 const COPY = 'Copy Email', COPIED = 'Copied', COPIED_MS = 1500;
 
 export const INK = '#1d1b18';        // #1b1b1b in Figma; the hue of the wall's darkest crevice (167,166,164), as dark
@@ -42,7 +46,7 @@ const ICONS = '/intro/icons/';
 // 14 px icons and the divider are Figma's. The tops follow from the gaps and the paragraphs' measured heights
 // (flow() below), so the block is shorter than Figma's and stays centred on the same point.
 // GFS Neohellenic's x-height is 0.387 em (Geist's 0.530): 16 px gives the x-height Geist had at 12 px (6.19 vs 6.36 px)
-export const SIZE = 16;              // the text size (px); Geist 12 px before, 14 in Figma
+export const SIZE = 12;              // the text size (px): fahmi, 12 px (it was 16; 14 in Figma)
 export const LINE = SIZE * 1.4;      // line height 1.4 (the line pitch; text-current.js reads it)
 // all of it in capitals, tracked 0.04 em: the copy below stays in normal case (it is drawn and laid out in capitals)
 const TRACK = 0.04 * SIZE;          // letter spacing (px), the HTML's and the canvas's
@@ -62,7 +66,8 @@ const SH = {
   pillIn: [[-1, -1, 1.5, 'rgba(0,0,0,0.06)'], [1, 1, 1, 'rgba(255,255,255,0.95)']],
 };
 const RULE_FILL = 'rgba(255,255,255,0.3)', PILL_FILL = 'rgba(255,255,255,0.45)';
-const DIV = { rule: [36, 1.6], ruleX: [-46, 10], gem: 5 };   // x from the centre; the gem centred on the rules' middle
+const DIV = { rule: [92, 1.6], x: -46 };    // one thin line, x from the centre (was two 36 px rules and a gem between)
+const ULINE = { h: 0.1 * SIZE, dy: 0.19 * SIZE };   // the underline: its weight (as the letters' stems), its top this far below the baseline (CSS px)
 
 // the icons: the Figma exports (tools/ref/intro-icons/), effects mirrored by tools/mirror_intro_icons.mjs;
 // w/h are the exports' own sizes, centred in a 14 px box (the mirrored files are 1 unit wider, to the right)
@@ -81,15 +86,16 @@ const LINKS = [['github', 'GitHub'], ['linkedin', 'LinkedIn'], ['x', 'X'], ['dri
 // canvas's pixels: R the height (the shape's mask with a soft bevel), G the same blurred (the hero's "height minus its
 // blur" leads the metal's edge), B which shape (255 the tablet, 128 an icon). The label and the paperclip on the
 // tablet are cut into it (the flat ink, in the composite pass).
-export const METAL = { bevel: 1.2, lead: 3, h: 2.0, depth: 0.6, pad: 2 };   // CSS px: bevel blur, edge blur, height, cut depth, hit pad
+export const METAL = { bevel: 1.2, lead: 3, h: 2.0, depth: 0.6, pad: 2 };
+// the icons out of the metal (fahmi: on silver they lost their contrast): only the tablet turns metal; the icons stay as
+// drawn (B 0 in metalCanvas, no hit)
+const ICON_METAL = false;   // CSS px: bevel blur, edge blur, height, cut depth, hit pad
 // Copy Email <-> Copied: carved in and out per pixel behind a liquid front from the tablet's centre, as the intro
 // text rises (the old label sinks as the front passes, the new one rises just behind it); s
 const CARVE = { span: 0.17, ramp: 0.06, lag: 0.02 };
 
 const css = (s) => `${s[0]}px ${s[1]}px ${s[2]}px ${s[3]}`;
 const inset = (list) => list.map((s) => 'inset ' + css(s)).join(', ');
-// the gem is a rotated square: its HTML shadows are given in its own (rotated) frame, so they still fall the same way
-const unrotate = (s) => { const c = Math.SQRT1_2; return [+(c * (s[0] + s[1])).toFixed(3), +(c * (s[1] - s[0])).toFixed(3), s[2], s[3]]; };
 
 function iconImg(name, file = name) {
   const i = ICON[name];
@@ -100,7 +106,6 @@ export function createIntroText() {
   const RM = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);   // instant label swap
   // ---------------------------------------------------------------- styles
   const style = document.createElement('style');
-  const gemSh = [unrotate(SH.ruleDrop)].map(css)[0];
   style.textContent = `
   @font-face { font-family: ${FAMILY}; src: url(${FONT}) format('woff2'); font-weight: 400; font-style: normal; font-display: block; }
   #intro-layer { position: fixed; inset: 0; z-index: 3; pointer-events: none; transform-origin: 50% 50%; }
@@ -111,11 +116,11 @@ export function createIntroText() {
   #intro .i-role { color: ${ROLE_INK}; text-shadow: ${css(SH.name)}; }
   #intro .i-p1 { text-shadow: ${css(SH.para)}; }
   #intro .i-p2 { text-shadow: ${css(SH.para)}; }
-  #intro .i-rule, #intro .i-gem { position: absolute; background: ${RULE_FILL}; }
+  #intro .i-rule { position: absolute; background: ${RULE_FILL}; }
   #intro .i-rule { width: ${DIV.rule[0]}px; height: ${DIV.rule[1]}px; border-radius: ${DIV.rule[1] / 2}px;
     box-shadow: ${css(SH.ruleDrop)}, ${inset(SH.ruleIn)}; }
-  #intro .i-gem { width: ${DIV.gem}px; height: ${DIV.gem}px; left: ${W / 2 - DIV.gem / 2}px; transform: rotate(45deg);
-    box-shadow: ${gemSh}, ${inset(SH.ruleIn.map(unrotate))}; }
+  #intro .i-me { position: absolute; z-index: 1; display: block; pointer-events: auto; cursor: pointer; }
+  #intro-layer:not(.ghost) .i-me { border-bottom: ${(0.1 * SIZE).toFixed(1)}px solid ${INK}; box-sizing: border-box; }   /* (the still image: the HTML shows) */
   #intro .i-copy { position: absolute; left: ${(W - PILL.w) / 2}px; width: ${PILL.w}px; height: ${PILL.h}px; box-sizing: border-box;
     padding: 6px 14px; border: 0; border-radius: 999px; background: ${PILL_FILL}; box-shadow: ${css(SH.pillDrop)}, ${inset(SH.pillIn)};
     display: flex; align-items: center; justify-content: center; gap: 4px; font: inherit; color: inherit; text-transform: inherit; letter-spacing: inherit; cursor: pointer; pointer-events: auto; }
@@ -133,7 +138,7 @@ export function createIntroText() {
   /* ghost: the canvas shows the block; the HTML stays for selecting, clicking and screen readers */
   #intro-layer.ghost #intro, #intro-layer.ghost #intro ::selection { color: transparent; }
   #intro-layer.ghost #intro * { color: transparent; text-shadow: none; }
-  #intro-layer.ghost .i-rule, #intro-layer.ghost .i-gem { visibility: hidden; }
+  #intro-layer.ghost .i-rule { visibility: hidden; }
   #intro-layer.ghost .i-copy { background: transparent; box-shadow: none; }
   #intro-layer.ghost .i-ico { opacity: 0; }
   #intro-layer.hidden { visibility: hidden; }
@@ -152,9 +157,10 @@ export function createIntroText() {
   layer.innerHTML = `<div id="intro">
     <h1 class="i-name">${NAME}</h1>
     <p class="i-role">${ROLE}</p>
-    <span class="i-rule" style="left:${W / 2 + DIV.ruleX[0]}px" aria-hidden="true"></span><span class="i-gem" aria-hidden="true"></span><span class="i-rule" style="left:${W / 2 + DIV.ruleX[1]}px" aria-hidden="true"></span>
+    <span class="i-rule" style="left:${W / 2 + DIV.x}px" aria-hidden="true"></span>
     <p class="i-p i-p1">${P1}</p>
     <p class="i-p i-p2">${P2}</p>
+    <a class="i-me" href="${ABOUT}" aria-label="About ${NAME}"></a>
     <button class="i-copy" type="button"><span class="i-label" aria-live="polite">${COPY}</span><span class="i-ico" aria-hidden="true">${iconImg('paperclip')}</span></button>
     <nav class="i-links" aria-label="Elsewhere">${LINKS.map(link).join('')}</nav>
   </div>`;
@@ -173,7 +179,7 @@ export function createIntroText() {
   const metalCanvas = document.createElement('canvas');
   let metalDirty = true;
   let carve = null;                            // the label being carved: { a, b (label canvases), t0, out, ink }
-  const pieces = [...block.querySelectorAll('h1, p, .i-copy, .i-links > *')];
+  const pieces = [...block.querySelectorAll('h1, p, .i-me, .i-copy, .i-links > *')];
   let pieceBox = null;                         // each piece's box relative to the block (CSS px, unscaled)
   let TOP = {}, H = 0;                         // the items' tops and the block's height (flow)
 
@@ -190,9 +196,15 @@ export function createIntroText() {
     TOP = t;
     const top = (sel, y) => { for (const el of block.querySelectorAll(sel)) el.style.top = y + 'px'; };
     top('.i-name', t.name); top('.i-role', t.role); top('.i-rule', t.divider);
-    top('.i-gem', t.divider + DIV.rule[1] / 2 - DIV.gem / 2);
     top('.i-p1', t.p1); top('.i-p2', t.p2); top('.i-copy', t.column); top('.i-links', t.row);
     block.style.height = H + 'px';
+    // the About link over the underlined word (after the paragraphs have their tops)
+    const p1 = $('.i-p1'), node = p1.firstChild, at = node.data.indexOf(UNDERLINE), me = $('.i-me');
+    if (at >= 0) {
+      const range = document.createRange(); range.setStart(node, at); range.setEnd(node, at + UNDERLINE.length);
+      const w = range.getBoundingClientRect(), b = block.getBoundingClientRect();
+      Object.assign(me.style, { left: (w.left - b.left) / scale + 'px', top: (w.top - b.top) / scale + 'px', width: w.width / scale - TRACK + 'px', height: w.height / scale + 'px' });
+    } else me.hidden = true;
   }
 
   function layout(w, h, pixelRatio) {          // the block's place: centred, on whole device pixels
@@ -246,6 +258,18 @@ export function createIntroText() {
       for (const c of t) { g.fillText(c, x, l.y + asc); x += g.measureText(c).width + spacing; }
     }
     if (ls) g.letterSpacing = '0px';
+    noShadow(g);
+  }
+  // a line under `word` in el's text (its first match), in ink with the paragraph's shadow: from the word's first
+  // letter to its last (the HTML's box ends with one letter-spacing past it), ULINE.dy below the baseline
+  function underline(g, el, word) {
+    const node = el.firstChild, i = node.data.indexOf(word);
+    if (i < 0) return;
+    const range = document.createRange(); range.setStart(node, i); range.setEnd(node, i + word.length);
+    const r = rel(range.getBoundingClientRect(), block.getBoundingClientRect());
+    const asc = g.measureText(NAME).fontBoundingBoxAscent;
+    g.fillStyle = INK; shadow(g, SH.para);
+    g.beginPath(); g.roundRect(r.x, r.y + asc + ULINE.dy, r.w - TRACK, ULINE.h, ULINE.h / 2); g.fill();
     noShadow(g);
   }
   // a shape with CSS box-shadow semantics: the drop shadow only outside it, then the fill, then the insets.
@@ -315,7 +339,7 @@ export function createIntroText() {
     const r = read(R), gg = read(G), t = read(tablet), ic = read(icons);
     const g = metalCanvas.getContext('2d'), out = g.createImageData(w, h), o = out.data;
     for (let i = 0; i < o.length; i += 4) {
-      o[i] = r[i + 3]; o[i + 1] = gg[i + 3]; o[i + 2] = t[i + 3] > 127 ? 255 : ic[i + 3] > 127 ? 128 : 0; o[i + 3] = 255;
+      o[i] = r[i + 3]; o[i + 1] = gg[i + 3]; o[i + 2] = t[i + 3] > 127 ? 255 : ICON_METAL && ic[i + 3] > 127 ? 128 : 0; o[i + 3] = 255;
     }
     g.putImageData(out, 0, 0);
   }
@@ -327,7 +351,7 @@ export function createIntroText() {
       const cx = Math.min(Math.max(x - bx, r.x + rad), r.x + r.w - rad), cy = Math.min(Math.max(y - by, r.y + rad), r.y + r.h - rad);
       return Math.hypot(x - bx - cx, y - by - cy) <= rad + p;
     };
-    return inR(pill, pill.h / 2) || icons.some((r) => inR(r, 1));
+    return inR(pill, pill.h / 2) || (ICON_METAL && icons.some((r) => inR(r, 1)));
   }
 
   // ---------------------------------------------------------------- Copy Email <-> Copied, carved
@@ -413,14 +437,12 @@ export function createIntroText() {
     text(g, $('.i-name'), SH.name, INK, TRACK);
     text(g, $('.i-role'), SH.name, ROLE_INK, TRACK);
 
-    // divider: two rules and the gem between them
-    const [rw, rh] = DIV.rule, ry = TOP.divider;
-    for (const dx of DIV.ruleX) plate(g, rrect(W / 2 + dx, ry, rw, rh, rh / 2), RULE_FILL, SH.ruleDrop, SH.ruleIn);
-    const gr = DIV.gem * Math.SQRT1_2, cx = W / 2, cy = TOP.divider + DIV.rule[1] / 2;
-    plate(g, (c, dx) => { const x = cx + dx; c.moveTo(x, cy - gr); c.lineTo(x + gr, cy); c.lineTo(x, cy + gr); c.lineTo(x - gr, cy); c.closePath(); },
-      RULE_FILL, SH.ruleDrop, SH.ruleIn);
+    // divider: one thin line
+    const [rw, rh] = DIV.rule;
+    plate(g, rrect(W / 2 + DIV.x, TOP.divider, rw, rh, rh / 2), RULE_FILL, SH.ruleDrop, SH.ruleIn);
 
     text(g, $('.i-p1'), SH.para, INK, TRACK);
+    underline(g, $('.i-p1'), UNDERLINE);
     text(g, $('.i-p2'), SH.para, INK, TRACK);
 
     // Copy Email: the raised tablet, its label and the paperclip
@@ -474,13 +496,14 @@ export function createIntroText() {
     setScale(k) { if (k !== scale) { scale = k; layer.style.transform = k === 1 ? '' : `scale(${k})`; } },
     // the burn's hole: every piece fully inside the hole (r < rIn, in window heights from the centre, wall
     // units) stops taking the pointer and leaves the tab order and the accessibility tree
-    burn(rIn) {
+    burn(rIn, covered = null) {                 // covered (optional, greek-hero's burn from several points): (top, bottom, left, right; window CSS px) => gone
       if (!pieceBox) { const b = block.getBoundingClientRect(); pieceBox = pieces.map((el) => rel(el.getBoundingClientRect(), b)); }
       const left = box.x + PAD - vw / 2, top = box.y + PAD - vh / 2;        // the block from the window's centre
       pieces.forEach((el, i) => {
         const r = pieceBox[i];
         const dx = Math.max(Math.abs(left + r.x), Math.abs(left + r.x + r.w)), dy = Math.max(Math.abs(top + r.y), Math.abs(top + r.y + r.h));
-        const gone = rIn > 0 && Math.hypot(dx, dy) / vh < rIn;                // its farthest corner is in the hole
+        const gone = covered ? covered(box.y + PAD + r.y, box.y + PAD + r.y + r.h, box.x + PAD + r.x, box.x + PAD + r.x + r.w)
+          : rIn > 0 && Math.hypot(dx, dy) / vh < rIn;                         // its farthest corner is in the hole
         if (gone !== el.classList.contains('burned')) {
           el.classList.toggle('burned', gone);
           if (gone) el.setAttribute('inert', ''); else el.removeAttribute('inert');

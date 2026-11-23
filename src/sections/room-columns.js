@@ -115,11 +115,45 @@ export function createRoomColumns({ room, cards }) {
     const sc = new THREE.Scene(); sc.add(new THREE.Mesh(quadMesh.geometry, m));
     if (renderer.compileAsync) renderer.compileAsync(sc, cam).catch(() => {}); else renderer.compile(sc, cam);
   }
+  // Where neither half would show (phones: the card grid leaves under MIN_SHOW px beside it; layout()'s own test),
+  // nothing is made: no WebGL context, no maps. The halves' small JSON files decide it, and a resize that makes room
+  // for a half (a phone turned to landscape) starts the load then. The cards' WebGL waits for the columns
+  // (project-swap.js loadList): `skipped` lets it go at the moment the maps would have started loading, as before.
+  let metas = null, skipped = false, skip = false;    // skip: no half shows in this window; skipped: its moment came
+  const metaP = () => metas || (metas = Promise.all(SIDES.map((side) => fetch(DIR + `col-${side}.json`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }))));
+  function wouldShow(ms) {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const set = cards.querySelector('.set:not([hidden])') || cards.querySelector('.set');
+    if (!set || !set.children.length) return true;
+    const first = set.children[0], last = set.children[set.children.length - 1];
+    const gl = set.offsetLeft + first.offsetLeft, gr = set.offsetLeft + last.offsetLeft + last.offsetWidth;
+    return ms.some((m, i) => {
+      const w = vh * m.width / m.height, lo = m.lo, hi = m.hi;            // (as makeColumn's c.lo, c.hi)
+      if (SIDES[i] === 'left') { const left = Math.min(0, gl - GAP - hi * w); return left + hi * w >= MIN_SHOW; }
+      const left = Math.max(vw - w, gr + GAP - lo * w); return vw - (left + lo * w) >= MIN_SHOW;
+    });
+  }
   function load() {
     if (armed || failed) return;
     armed = true;
-    if (window.__colEarlyCtx !== false) makeRenderer();
-    warm();
+    metaP().then((ms) => {
+      if (wouldShow(ms)) { arm(); return; }
+      skip = true; arm();
+      const re = () => {
+        if (!wouldShow(ms)) return;
+        removeEventListener('resize', re); skip = false; skipped = false;
+        if (window.__colEarlyCtx !== false) makeRenderer();
+        warm();
+        if (started) { started = false; begin(); }
+      };
+      addEventListener('resize', re);
+    }, () => { failed = true; });
+  }
+  function arm() {
+    if (!skip) {
+      if (window.__colEarlyCtx !== false) makeRenderer();
+      warm();
+    }
     if (TEST && window.__colAtReady === true) { begin(); return; }   // (tests: decode at hero-ready instead)
     if (window.__heroTextRevealed === true) settle();
     else window.addEventListener('hero:text-revealed', settle, { once: true });
@@ -145,6 +179,7 @@ export function createRoomColumns({ room, cards }) {
   function begin() {
     if (started || failed) return;
     started = true;
+    if (skip) { skipped = true; return; }
     if (TEST && window.__noCols) return;                 // (tests: the page without the columns)
     const mark = (k) => { if (TEST) (window.__colT = window.__colT || []).push([k, Math.round(performance.now())]); };
     mark('begin');
@@ -164,8 +199,8 @@ export function createRoomColumns({ room, cards }) {
     const bitmap = (u) => new Promise((ok, no) => { const id = nextId++; waiting.set(id, { ok, no }); worker.postMessage({ id, u: new URL(u, location.href).href }); })
       .then((bm) => { const t = new THREE.Texture(bm); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = aniso; t.needsUpdate = true; return t; });
     const one = (u) => (TEST && window.__colStop === 'json' ? Promise.reject(new Error('stop')) : bitmap(u));
-    Promise.all(SIDES.map((side) => Promise.all([
-      fetch(DIR + `col-${side}.json`).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); }),
+    Promise.all(SIDES.map((side, i) => Promise.all([
+      metaP().then((ms) => ms[i]),
       ...['', '-normal', '-shape', '-aux', '-flat'].map((x) => one(DIR + `col-${side}${x}.webp`)),
     ]).then(([meta, pl, nm, sh, aux, fl]) => (TEST && window.__colStop === 'decode' ? Promise.reject(new Error('stop')) : makeColumn(side, meta, pl, nm, sh, aux, fl)))))
       .then((list) => { mark('decoded'); upload(list, mark); }, () => { failed = true; });
@@ -412,7 +447,7 @@ export function createRoomColumns({ room, cards }) {
       pointerOn = false; leaving = false; lastInputT = -1e9;
       if (risen) draw();
     },
-    get state() { return { loaded: !!cols, failed, on, risen, boxes: cols ? cols.map((c) => ({ side: c.side, ...c.box })) : null }; },
+    get state() { return { loaded: !!cols, failed, skipped, on, risen, boxes: cols ? cols.map((c) => ({ side: c.side, ...c.box })) : null }; },
   };
   if (TEST) window.__cols = api;
   return api;

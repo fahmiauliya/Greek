@@ -35,7 +35,21 @@ export function coverPlace([fw, fh], w, h, dpr) {
   return { s, x: Math.round((Math.round(w * dpr) - fw * s * dpr) / 2), y: Math.round((Math.round(h * dpr) - fh * s * dpr) / 2) };
 }
 
-export const projectInfo = (slug) => PROJECTS[slug] || null;
+// Recent Work: the Personal Website's 7 recent projects (fahmiauliya.com, its Recent Work tab, in its order),
+// a title, a category and a cover (public/projects/recent-0N/cover.webp: the site's own card, captured at 5x); no page.
+const RECENT = {
+  'recent-01': { id: 'compai', title: 'Compai', category: 'Product Design' },
+  'recent-02': { id: 'finova', title: 'Finova', category: 'Mobile App' },
+  'recent-03': { id: 'nutrisync', title: 'Nutrisync', category: 'Brand, Mobile App' },
+  'recent-04': { id: 'team-security', title: 'Team Security', category: 'Brand Identity' },
+  'recent-05': { id: 'agent-walkthrough', title: 'Agent Walkthrough', category: 'Product Design' },
+  'recent-06': { id: 'career-agent', title: 'Career Agent', category: 'Landing Page' },
+  'recent-07': { id: 'velocity', title: 'Velocity', category: 'Web App' },
+};
+export const RECENT_COUNT = Object.keys(RECENT).length;
+export const projectInfo = (slug) => PROJECTS[slug] || RECENT[slug] || null;
+// a project with its own page (Beam, Bifrost): the others only have a card
+export const hasPage = (slug) => !!(PROJECTS[slug] && PROJECTS[slug].cover);
 export const realSlugs = Object.keys(PROJECTS).filter((k) => PROJECTS[k].cover);   // (the coded ones: their tiles' stills)
 
 const pct = (v, of) => `${(v / of) * 100}%`;

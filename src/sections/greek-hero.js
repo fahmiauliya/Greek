@@ -16,6 +16,8 @@ import { METAL } from './intro-text.js';
 import COMP_FRAG from '../core/glsl/composite9.frag.glsl?raw';
 import BURN7_NOISE from '../core/glsl/burn7-noise.glsl?raw';
 import BURN7 from '../core/glsl/burn7.glsl?raw';
+import BURN_MULTI from '../core/glsl/burn-multi.glsl?raw';
+import { createBurnEdges } from '../core/burn-edges.js';
 import { createTextCurrent, CURRENT_TAPS } from '../core/text-current.js';
 
 // The poster (intro frame 0) is the body's fixed background, as before. index.html also shows the same image as an
@@ -31,13 +33,14 @@ export const POSTER_CSS = `html, body { margin: 0; background: #ecebe9 url(${POS
 
 // Sound hooks (src/core/sound.js, optional; neither changes a pixel): `onIntroStart(t0)` gets the reveal's start,
 // `onTextReveal()` fires as the text starts to bloom in.
-// `cornerSparkles: false` drops burn7's lingering sparkle clusters in the window's corners (p 0.86-0.995), so the burn
-// ends clean once its edge has passed the corners. `holeLight` is how strongly the open hole lights the carvings
-// around it (0.6 as before; 0 when the hole opens onto a dark room, so the wall outside the hole stays as it is).
-// `wallEdge`: 'cut' (as before) cuts the shrinking wall at its own edge, so the section shows around it;
-// 'stone' never cuts it: the zoomed-out stone is drawn from the bake's rendered margin (128 px a side, so
-// wallEnd can go down to 3840 / 4096 = 0.9375), the window stays full of wall and only the hole opens.
-export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = null, onIntroStart = null, onTextReveal = null, cornerSparkles = true, holeLight = 0.6, wallEdge = 'cut' }) {
+// The burn: the wall catches fire at BURN_SPOTS at once (src/core/glsl/burn-multi.glsl in burn7's place, with burn7.glsl's
+// helpers): the holes grow, fuse and clear the wall over the burn's scroll range; the hole see-through from its first
+// pixel; while the burn is part-way its edges live on (the embers and sparks flicker, the torn edges creep), also with
+// the page still. `holeLight` is how strongly the open hole lights the carvings around it (0: it opens onto the dark
+// room, so the wall outside the hole stays as it is). `wallEdge`: 'cut' cuts the shrinking wall at its own edge, so the
+// section shows around it; 'stone' never cuts it: the zoomed-out stone is drawn from the bake's rendered margin (128 px
+// a side, so wallEnd can go down to 3840 / 4096 = 0.9375), the window stays full of wall and only the hole opens.
+export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = null, onIntroStart = null, onTextReveal = null, holeLight = 0, wallEdge = 'stone' }) {
   // ---------------------------------------------------------------- page styles
   const style = document.createElement('style');
   style.textContent = `
@@ -79,6 +82,11 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
     return scrollTarget();
   }
   const burn = { p: 0, target: 0 };
+  // the burn from several points: where the wall catches fire (window fractions from its bottom left,
+  // at wall scale 1), the p each starts at (all by 0.15), its radius scale (of burn7's); burn-multi.glsl's BN
+  const BURN_SPOTS = [[0.38, 0.62, 0.00, 0.80], [0.82, 0.76, 0.04, 0.75], [0.17, 0.32, 0.07, 0.80],
+    [0.66, 0.20, 0.10, 0.75], [0.27, 0.88, 0.12, 0.70], [0.93, 0.42, 0.15, 0.70]];
+  const burnEdges = createBurnEdges(BURN_SPOTS);   // (each hole's torn edge per direction, per frame)                       // (the multi burn's shapes follow this clock: it runs only while p moves)
   const WALL_END = wallEnd;              // the wall's scale at p = 1
   const WALL_FEATHER = wallEdge === 'stone' ? 0 : feather;   // px, soft edge where the shrunk wall meets the section (a hard line without it); none when it is never cut
   const ease = (x) => x * x * (3 - 2 * x);                                         // smoothstep, as the burn
@@ -92,7 +100,15 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
   // the text's reveal (composite9.frag.glsl): every pixel has risen by this time (front 0.5 s x at most
   // (1.35 + 0.22 x 3 + 0.10 x 1.6), plus the 0.25 s rise)
   const TEXT_REVEAL_END = 1.65;   // the cut, the dust and the ink (composite9: RV_*) are all done by ~1.6 s
-  const text = { reveal: false, t0: null, rt: 0, done: false, signalled: false, tex: null, ink: null, lastBurn: -1 };
+  const text = { reveal: false, t0: null, rt: 0, done: false, signalled: false, tex: null, ink: null, lastBurn: -1, out: null };
+  // the hand-off to a page linked from the text (the "Fahmi" link to /about): the reveal played backwards (the ink goes,
+  // the carved outline, then the bare wall), then the page opens on the same wall (src/pages/about.js rises the
+  // other way); back from it, the text rises again. Reduced motion, a modified click or a busy page: a plain link.
+  // the hand-off (fahmi: the hero leaves as it came): the text's reveal backwards at 2x (ink, outline, gone), the carvings
+  // sinking back into the wall (hero-core.js exit: the intro backwards) from CARVE_AT s into it, then the wall fades to
+  // the linked page's colour and it opens; about 2 s in all
+  const TEXT_OUT = 0.8, CARVE_AT = 0.5;
+  const HANDOFF_COLOUR = '#ecebe9', HANDOFF_FADE = 0.3;   // the linked page's colour (pages/about.html: the wall's own), s
 
   // ---------------------------------------------------------------- the still image (no WebGL, a failed map)
   // The finished stone as the page background, and the cards without the burn once the page is scrolled
@@ -142,6 +158,7 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
         const p = Math.min(Math.max(burn.p, 0), 1), cu = compMat.uniforms;
         cu.burnP.value = p;
         cu.burnTime.value = TEST && window.__burnTimeOverride !== undefined ? window.__burnTimeOverride : hero.clock();   // (test hook: freeze the shimmer)
+        if (p > 0 && p < 1) burnEdges.update(p);                         // (only when p moves: the shapes are fixed)
         cu.reliefK.value = TEST && window.__reliefK !== undefined ? window.__reliefK : holeLight;
         cu.normalMap.value = hero.uniforms.normalMap.value;                        // the hole lights the relief
         hero.uniforms.hoverOn.value = 1 - Math.min(Math.max(p / 0.02, 0), 1);     // the hover only before the burn
@@ -165,6 +182,14 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
             }
           }
           let rv = !on || text.done ? -1 : text.rt;
+          if (text.out) {                                                          // the hand-off: the reveal backwards
+            text.out.t += Math.min(Math.max(dt, 0), 1 / 30);
+            const u = Math.min(text.out.t / TEXT_OUT, 1);
+            if (text.out.t >= CARVE_AT && !text.out.carving) { text.out.carving = true; text.out.carve(); }
+            rv = TEXT_REVEAL_END * (1 - u) * (1 - u * 0.15);
+            if (u >= 1 && !text.out.gone) { text.out.gone = true; rv = 0; }
+            if (text.out.gone) rv = 0;
+          }
           // the text is in (or will not be revealed): heavy work elsewhere (e.g. the room's textures) may start now.
           // Once: at the reveal's end, at once with reduced motion or without the intro, or if the visitor scrolls first.
           if (!text.signalled && (text.done || p > 0)) {
@@ -175,10 +200,13 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
           cu.textOn.value = on && !(TEST && window.__noText) ? 1 : 0;              // (test hook: the wall alone)
           cu.tmOn.value = metalHover && cu.textOn.value > 0 && text.done && p === 0 ? 1 : 0;   // the tablet's metal: once the text is in, before the burn
           intro.setScale(introRunning ? 1 : wallScale(p));
-          if (p !== text.lastBurn) { intro.burn(p > 0 ? holeR(p) : 0); intro.setMode(p >= 0.999 ? 'hidden' : 'ghost'); text.lastBurn = p; }
+          if (p !== text.lastBurn) {
+            intro.burn(0, p > 0 ? spotsCover(p) : null);                            // (a piece inside any hole)
+            intro.setMode(p >= 0.999 ? 'hidden' : 'ghost'); text.lastBurn = p;
+          }
           // the cursor current on the text: new splats only once the text is fully in and the page is at the top;
           // past that it only dies out
-          if (current) current.update(dt, { allowed: on && text.done && cu.textOn.value > 0 && p === 0, textBox: intro.box,
+          if (current) current.update(dt, { allowed: on && text.done && !text.out && cu.textOn.value > 0 && p === 0, textBox: intro.box,
             pr: hero.renderer.getPixelRatio(), k: introRunning ? 1 : wallScale(p), vw: hero.fit.vw, vh: hero.fit.vh });
         } else if (!text.signalled) {                                              // no text on this page: signal at once
           text.signalled = true; window.__heroTextRevealed = true; window.dispatchEvent(new Event('hero:text-revealed'));
@@ -189,9 +217,10 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
         const u = compMat.uniforms, t = u.textOn.value + ':' + u.textReveal.value;
         if (drew || p !== lastCompP || t !== text.drawnOn || (p > 0 && p < 0.995) || (current && current.dirty)) { hero.render(compMat); lastCompP = p; text.drawnOn = t; }
       },
-      busy() { const p = burn.p; return p !== burnTarget() || (p > 0 && p < 0.995) || (!!intro && intro.ready && text.reveal && !text.done) || (!!current && current.alive); },
+      busy() { const p = burn.p; return p !== burnTarget() || (p > 0 && p < 0.995) || (!!intro && intro.ready && text.reveal && !text.done) || (!!text.out && !text.out.gone) || (!!current && current.alive); },
       firstStone() { setSection(median3(WALL_SPOTS.map(([fx, fy]) => hero.readStone(fx, fy)))); },
       resize(fit, zoom) {
+        if (compMat) placeSpots(fit);
         if (compMat) { compMat.uniforms.view.value.set(fit.vw, fit.vh); compMat.uniforms.fit.value.set(fit.x, fit.y, fit.w, fit.h); }
         if (intro && hero && !still) placeText(fit);
         placeThePoster(fit, still ? 1 : zoom);
@@ -210,6 +239,7 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
       uniforms: {
         heroTex: U(hero.heroTex), normalMap: U(null),
         view: U(new THREE.Vector2(1, 1)), fit: U(new THREE.Vector4(0, 0, 1, 1)), core: U(new THREE.Vector4(...CORE)), zoom: U(1),
+        bOrig: U(BURN_SPOTS.map(() => new THREE.Vector4())), bEdge: U(burnEdges.tex),   // (burn-multi.glsl only: its spots in wall px, set in placeText)
         burnP: U(0), burnTime: U(0), reliefK: U(0.6), wallScale: U(1), edgeScale: U(1), feather: U(WALL_FEATHER),
         textTex: U(null), textBox: U(new THREE.Vector4(0, 0, 1, 1)), textOn: U(0),
         textInk: U(null), textReveal: U(-1), textFront: U(new THREE.Vector4(0, 0, 1, 1)),
@@ -220,9 +250,10 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
           'envKey', 'edge', 'breakup', 'pewter', 'hoverOn', 'heightMin', 'heightScale'].map((k) => [k, hero.uniforms[k]])),
       },
       defines: { CUR_TAPS: CURRENT_TAPS },
-      fragmentShader: COMP_FRAG.replace('// @burn7\n', BURN7_NOISE + (cornerSparkles ? BURN7 : noCornerSparkles(BURN7))),
+      fragmentShader: COMP_FRAG.replace('// @burn7\n', BURN7_NOISE + burn7Helpers() + BURN_MULTI),   // (burn7's helpers, then the burn from several points)
     });
     { const f = hero.fit; compMat.uniforms.view.value.set(f.vw, f.vh); compMat.uniforms.fit.value.set(f.x, f.y, f.w, f.h); }
+    placeSpots(hero.fit);
     if (!hero.introRunning()) { dropPosterCopy(); document.body.style.backgroundImage = 'none'; }
     if (intro) {
       text.reveal = hero.introRunning();               // revealed after the intro; otherwise it is there
@@ -233,10 +264,10 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
     }
     if (TEST) { hero.burn = burn; hero.introText = intro; hero.textCurrent = current; window.__hero = hero; }
   }
-  function noCornerSparkles(src) {
-    const LINGER = 'float linger = bss(.86,.91,p)*(1.-bss(.95,.995,p));';
-    if (src.split(LINGER).length !== 2) throw new Error('burn7: the corner linger line has changed');
-    return src.replace(LINGER, 'float linger = 0.;');
+  function burn7Helpers() {                              // burn7.glsl without its own one-hole burn7() (its last function)
+    const i = BURN7.indexOf('vec4 burn7(');
+    if (i < 0) throw new Error('burn7.glsl: burn7() not found');
+    return BURN7.slice(0, i);
   }
   function placeText(fit) {
     intro.layout(fit.vw, fit.vh, hero.renderer.getPixelRatio());
@@ -264,6 +295,48 @@ export function mountGreekHero({ section, wallEnd = 0.93, feather = 24, intro = 
   function setFront() {                  // the reveal's centre (the block's), its reach, the frame's px scale
     const b = intro.box;
     compMat.uniforms.textFront.value.set(b.x + b.w / 2, b.y + b.h / 2, intro.front.R, hero.fit.w / 3840);
+  }
+  if (intro) {
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest && e.target.closest('#intro a.i-me');
+      if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
+      if (REDUCED_MOTION || still || !compMat || text.out || !text.done || burn.p > 0) return;   // a plain link
+      e.preventDefault();
+      const href = a.href;
+      const go = () => {                                 // the wall bare: it fades to the page's colour, then the page opens
+        const veil = document.createElement('div'); veil.id = 'handoff-veil';
+        veil.style.cssText = `position:fixed;inset:0;z-index:2147483647;pointer-events:none;background:${HANDOFF_COLOUR};opacity:0;transition:opacity ${HANDOFF_FADE}s ease`;
+        document.body.appendChild(veil);
+        requestAnimationFrame(() => requestAnimationFrame(() => { veil.style.opacity = '1'; }));
+        setTimeout(() => { window.location.href = href; }, HANDOFF_FADE * 1000 + 40);
+      };
+      const sinks = hero.exitPrepare && hero.exitPrepare();   // (the frames fetched again now, while the text goes)
+      text.out = { t: 0, gone: false, carving: false,
+        carve: () => { if (sinks) hero.exitStart(go); else setTimeout(go, (TEXT_OUT - CARVE_AT) * 1000); } };
+      hero.kick && hero.kick();
+    });
+    // back from the page (the back/forward cache keeps this one as it was: text gone): the text rises again
+    window.addEventListener('pageshow', (e) => {
+      if (!e.persisted || !text.out) return;
+      text.out = null; text.done = false; text.reveal = true; text.t0 = null; text.rt = 0;
+      if (hero.exitCancel) hero.exitCancel();                                   // the live stone at once
+      const veil = document.getElementById('handoff-veil'); if (veil) veil.remove();
+      hero.kick && hero.kick();
+    });
+  }
+  // the spots in wall px (y up, as composite9's wfrag: the window at wall scale 1), and the text's cover test from them
+  function placeSpots(fit) {
+    const vw = fit.vw, vh = fit.vh;
+    BURN_SPOTS.forEach(([fx, fy, s, k], i) => compMat.uniforms.bOrig.value[i].set(fx * vw, fy * vh, s, k));
+  }
+  // (window px, y down) a piece is gone once its farthest corner is inside a spot's mean radius (as holeR for burn7's)
+  function spotsCover(p) {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    return (top, bottom, left, right) => BURN_SPOTS.some(([fx, fy, s, k]) => {
+      const pi = Math.min(Math.max((p - s) / (1 - s), 0), 1); if (pi <= 0) return false;
+      const ox = fx * vw, oy = (1 - fy) * vh, dx = Math.max(Math.abs(left - ox), Math.abs(right - ox)), dy = Math.max(Math.abs(top - oy), Math.abs(bottom - oy));
+      return Math.hypot(dx, dy) / vh < holeR(pi) * k;
+    });
   }
   return hero;
 }

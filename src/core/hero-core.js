@@ -303,6 +303,8 @@ export function createHero(opts) {
     lastT = now;
     if (page.update) page.update(dt, false);
     const s = showMat.uniforms;
+    const exiting = !!(exit && exit.t0 !== null && !exit.done);
+    if (exiting) exitTick();
     if (s.hoverOn.value !== lastHoverOn || s.zoom.value !== lastZoom) { heroDirty = true; lastHoverOn = s.hoverOn.value; lastZoom = s.zoom.value; }
     const busy = stoneBusy(now);
     if (busy) {
@@ -357,7 +359,7 @@ export function createHero(opts) {
     }
     if (page.draw) page.draw(drew);
     else if (drew) { render(copyMat, null); stats.comp++; }
-    return busy;
+    return busy || exiting;
   }
 
   // ---------------------------------------------------------------- the reveal, streamed
@@ -471,6 +473,57 @@ export function createHero(opts) {
     loadMaps().then(frames, frames);
   }
 
+  // ---------------------------------------------------------------- the exit: the reveal backwards
+  // For a page linked from the text (greek-hero.js: the "Fahmi" link to /about): the carvings sink back into the wall,
+  // the intro played backwards over EXIT.dur from its last frame to its first, every EXIT.stride-th frame, blended
+  // as in the intro. The frames come again from the browser's cache (the intro dropped them), decoded at half size
+  // (fast motion: no softness shows; a quarter of the upload) a few ahead of the playhead and uploaded just in time;
+  // shown through the stone pass (showMat's intro path), so the page's composite (the text) still draws over them.
+  // exitPrepare() at the click (fetching starts), exitStart(onDone) when the text is nearly gone, exitCancel() on the
+  // way back (the live stone at once).
+  const EXIT = { dur: 1.3, stride: 2, w: 2048, h: 1088, ahead: 4 };
+  let exit = null;
+  function exitPump(from) {
+    for (let k = from; k < Math.min(exit.list.length, from + EXIT.ahead + 1); k++) {
+      if (exit.st[k] !== 1) continue;
+      exit.st[k] = 2;
+      createImageBitmap(exit.blob[k], { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none',
+        resizeWidth: EXIT.w, resizeHeight: EXIT.h, resizeQuality: 'medium' })
+        .then((bm) => { if (!exit || exit.gone) { bm.close(); return; } exit.bmp[k] = bm; exit.blob[k] = null; exit.st[k] = 3; kick(); })
+        .catch(() => { if (exit) exit.st[k] = -1; });
+    }
+  }
+  function exitUpload(k) {
+    if (exit.st[k] !== 3) return exit.st[k] === 4;
+    const t = frameTexture(exit.bmp[k]); renderer.initTexture(t);
+    exit.bmp[k].close(); exit.bmp[k] = null; exit.tex[k] = t; exit.st[k] = 4;
+    return true;
+  }
+  function exitDrop(k) {
+    if (exit.tex[k]) { exit.tex[k].dispose(); exit.tex[k] = null; }
+    if (exit.bmp[k]) { exit.bmp[k].close(); exit.bmp[k] = null; }
+    exit.blob[k] = null; if (exit.st[k] > 0) exit.st[k] = 5;
+  }
+  function exitTick() {                                 // in step(): the frames on the stone pass
+    const s = showMat.uniforms, now = clock(), n = exit.list.length;
+    if (exit.t0 === null || exit.done) return;
+    if (exit.t0 < 0) {                                  // waiting for its first two frames
+      if (!(exitUpload(0) && (exitUpload(1) || exit.st[1] === -1))) { exitPump(0); return; }
+      exit.t0 = now;
+    }
+    const x = Math.min((now - exit.t0) / EXIT.dur, 1) * (n - 1);
+    const a = Math.floor(x), b = Math.min(a + 1, n - 1);
+    let A = -1;
+    for (let k = a; k >= 0 && A < 0; k--) if (exitUpload(k)) A = k;
+    const B = b > A && exitUpload(b) ? b : A;
+    if (A < 0) return;
+    for (let k = 0; k < n; k++) if (exit.st[k] === 4 && (k < A || k > b)) exitDrop(k);
+    exitPump(a);
+    s.introOn.value = 1; s.introA.value = exit.tex[A]; s.introB.value = exit.tex[B]; s.introMix.value = B === b ? x - a : 0;
+    heroDirty = true;
+    if (x >= n - 1 && B === n - 1) { exit.done = true; if (exit.onDone) exit.onDone(); }
+  }
+
   // ---------------------------------------------------------------- loop
   let loopOn = false;
   function frame() {
@@ -551,6 +604,23 @@ export function createHero(opts) {
       return [buf[0], buf[1], buf[2]];
     },
     clock, kick,
+    exitPrepare() {                     // the click: fetch the frames again (from the cache), every EXIT.stride-th, last first
+      if (exit || !opts.frames || dead) return false;
+      const list = []; for (let i = REV_N - 1; i > 0; i -= EXIT.stride) list.push(i); list.push(0);
+      exit = { list, blob: list.map(() => null), bmp: list.map(() => null), tex: list.map(() => null), st: list.map(() => 0), t0: null, done: false, gone: false, onDone: null };
+      const e = exit;
+      list.forEach((f, k) => fetch(opts.frames(f)).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); })
+        .then((b) => { if (e.gone) return; e.blob[k] = b; e.st[k] = 1; if (k <= EXIT.ahead) exitPump(0); })
+        .catch(() => { if (!e.gone) e.st[k] = -1; }));
+      return true;
+    },
+    exitStart(onDone) { if (!exit) return; exit.onDone = onDone; exit.t0 = -1; kick(); },
+    exitCancel() {                      // back: the live stone at once
+      if (!exit) return;
+      exit.gone = true; for (let k = 0; k < exit.list.length; k++) exitDrop(k);
+      const s = showMat.uniforms; s.introOn.value = 0; s.introA.value = null; s.introB.value = null;
+      exit = null; heroDirty = true; kick();
+    },
   };
   if (TEST) {                          // test hooks: stepped frames for measuring (dev and ?manual only)
     Object.assign(hero, {

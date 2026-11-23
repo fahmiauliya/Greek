@@ -83,7 +83,7 @@ const same = (name, d) => check(name, d.max === 0, 'max ' + d.max + ' mean ' + d
 async function tick(p, hook, dt, n) {
   for (let j = 0; j < n; j += 10) {
     await p.evaluate(([hook, dt, m]) => { for (let i = 0; i < m; i++) window[hook].tick(dt);
-      const c = document.querySelector('canvas'); (c.getContext('webgl2') || c.getContext('webgl')).finish(); }, [hook, dt, Math.min(10, n - j)]);
+      const c = (document.querySelector('body > canvas') || document.querySelector('canvas')); (c.getContext('webgl2') || c.getContext('webgl')).finish(); }, [hook, dt, Math.min(10, n - j)]);
   }
 }
 async function openManual(url, hook, noText = true) {
@@ -109,7 +109,7 @@ async function hoverStates(url, hook, at) {
 }
 
 // ---------------------------------------------------------------- clean URLs (as on Vercel)
-if (want('urls')) for (const u of ['', 'hero-v7-scroll9', 'hero-v7-scroll9.html', 'archive/hero-v7-scroll7.html', 'hero-v7-reveal2/normal.png']) {
+if (want('urls')) for (const u of ['', 'hero-v7-scroll11', 'hero-v7-scroll11.html', 'hero-v7-scroll13', 'about', 'archive/hero-v7-scroll7.html', 'hero-v7-reveal2/normal.png']) {
   const r = await fetch(HERO + u); const t = r.headers.get('content-type') || '';
   check('dev server serves /' + u, r.ok && (u.endsWith('.png') ? t.includes('image') : (await r.text()).includes('<script')), r.status + ' ' + t);
 }
@@ -205,7 +205,8 @@ if (want('text')) {
   await p.evaluate(() => { delete window.__textReveal; }); await tick(p, '__hero', 0.016, 1);
   void wc;
   same('text reveal: nothing at its start (= the wall)', await diff(wall, r0));
-  same('text reveal: at its end = the text as drawn', await diff(withText, rEnd));
+  // (max 1: at the 12 px text the reveal's final frame rounds 1/255 off the drawn text on a few pixels; mean stays 0)
+  { const d = await diff(withText, rEnd); check('text reveal: at its end = the text as drawn', d.max <= 1 && d.mean === 0, 'max ' + d.max + ' mean ' + d.mean); }
   same('text reveal: the centre is already fully up mid-way (no whole-block fade)', await diff(mc, midCentre));
   check('text reveal: mid-way the outer text is still coming', (await diff(withText, rMid)).max > 60);
   // the HTML: invisible, in the same place, the links and the button
@@ -237,15 +238,16 @@ if (want('text')) {
   check('Copy Email copies, says Copied, then Copy Email again', empty === 'Copied' && clip0 === '' && copied === 'Copied' && clip === 'test@example.com' && after === 'Copy Email', [empty, clip0 || '(nothing)', copied, clip, after].join(' / '));
   await p.mouse.move(2, 2); await tick(p, '__hero', 0.05, 60);   // the cursor off the tablet: its metal back to stone
   check('the drawn label changes with it', (await diff(withText, shotCopied)).max > 60);
-  // the burn: every piece inert once the hole has passed it, all back on scrolling back
+  // the burn: every piece inert once the holes have passed it (p 0.95: the six-point burn has covered the text), all back on scrolling back
   const inert = () => p.evaluate(() => [...document.querySelectorAll('#intro [inert]')].length);
-  const cards = () => p.evaluate(() => getComputedStyle(document.getElementById('next')).display);
+  const cards = () => p.evaluate(() => (document.getElementById('room-track').classList.contains('rm-on') ? 'flex' : 'none'));   // (the room: shown with the burn)
   const cRest = await cards();
-  await p.evaluate(() => { window.__burnTarget = 0.6; }); await tick(p, '__hero', 0.05, 40); const n6 = await inert(), k6 = await cards();
+  await p.evaluate(() => { window.__burnTarget = 0.95; }); await tick(p, '__hero', 0.05, 40); const n6 = await inert(), k6 = await cards();
   await p.evaluate(() => { window.__burnTarget = 0; }); await tick(p, '__hero', 0.05, 40); const n0 = await inert(), k0 = await cards();
   check('the cards show only behind the burn', cRest === 'none' && k6 === 'flex' && k0 === 'none', [cRest, k6, k0].join(' / '));
   const back = await p.screenshot();
-  check('the text goes inert as it burns, and comes back', n6 === 9 && n0 === 0, `${n6} inert at p=0.6, ${n0} back at 0`);
+  // (10 pieces: the name, role, two paragraphs, the About link over "Fahmi", Copy Email and the four icons)
+  check('the text goes inert as it burns, and comes back', n6 === 10 && n0 === 0, `${n6} inert at p=0.95, ${n0} back at 0`);
   same('the text after scrolling down and back = its start', await diff(withText, back));
   await p.close();
   // a real load (live clock, intro): the cards never show before the burn, the maps wait for intro frame 0
@@ -254,7 +256,7 @@ if (want('text')) {
     window.__cardsSeen = false; window.__order = []; window.__lcp = [];
     new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__lcp.push(e.element ? (e.element.parentElement || {}).id + '>' + e.element.tagName : '?'); }).observe({ type: 'largest-contentful-paint', buffered: true });
     new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__order.push([e.name.split('/').pop(), e.startTime]); }).observe({ type: 'resource', buffered: true });
-    const poll = () => { const n = document.getElementById('next'); if (n && getComputedStyle(n).display !== 'none') window.__cardsSeen = true;
+    const poll = () => { const n = document.getElementById('room-track'); if (n && n.classList.contains('rm-on')) window.__cardsSeen = true;
       if (!(window.__hero && window.__hero.ready && !window.__hero.introRunning())) requestAnimationFrame(poll); else window.__introOver = true; };
     requestAnimationFrame(poll);
   });
@@ -384,10 +386,10 @@ async function failCase(name, route, args, expect) {
   if (route) await p.route(route.url, route.handler);
   await p.goto(HERO); await sleep(12000);
   const state = () => p.evaluate(() => {
-    const c = document.querySelector('canvas');
+    const c = (document.querySelector('body > canvas') || document.querySelector('canvas'));
     const L = document.getElementById('intro-layer');
     return { canvas: c ? getComputedStyle(c).display : 'none', bg: getComputedStyle(document.body).backgroundImage, intro: L.className,
-      next: getComputedStyle(document.getElementById('next')).display, live: !!(window.__hero && window.__hero.stats.hero > 0) };
+      next: document.getElementById('room-track').classList.contains('rm-on') ? 'flex' : 'none', live: !!(window.__hero && window.__hero.stats.hero > 0) };
   });
   const s0 = await state();
   await p.evaluate(() => window.scrollTo(0, 2 * innerHeight)); await sleep(3000); const s1 = await state();
