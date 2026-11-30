@@ -27,6 +27,7 @@ import { sound } from '../core/sound.js';
 import { watch as watchText, hide as hideText, reveal as revealText, show as showText } from '../core/blotch-reveal.js';
 import { createWaterTiles } from '../core/water-tile.js';
 import { OPEN_S_SHARED, OPEN_GLIDE } from './project-list.js';
+import { heroGate } from '../core/hero-gate.js';
 
 // the stone pills' grain (procedural: an SVG noise tile, dark specks at a low opacity)
 const GRAIN = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .2 0 0 0 0 .19 0 0 0 0 .17 1.4 0 0 0 -.45'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23n)' opacity='.1'/%3E%3C/svg%3E")`;
@@ -522,7 +523,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     return im.decode().then(() => { realImgs.set(slug, im); for (const k of [...realCache.keys()]) if (k.startsWith(slug + '-')) realCache.delete(k); },
       () => { if (!have) delete realCovers[slug]; });
   };
-  const coversReady = fetch('/projects/covers.json').then((r) => (r.ok ? r.json() : {})).then((j) => {
+  const coversReady = heroGate.then(() => fetch('/projects/covers.json')).then((r) => (r.ok ? r.json() : {})).then((j) => {
     realCovers = j || {};
     return Promise.all(Object.keys(realCovers).map(loadCover));
   }, () => {});
@@ -611,7 +612,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   // element in order (backgrounds, borders with their radii, the icon's dotted halo, the text word by word at the
   // positions the browser gave it). live: the page is open, as it is scrolled; otherwise it is laid out unseen.
   const wallImg = new Image(); let wallReady = Promise.resolve();
-  if (wall) { wallImg.src = wall; wallReady = wallImg.decode().catch(() => {}); }
+  if (wall) wallReady = heroGate.then(() => { wallImg.src = wall; return wallImg.decode(); }).catch(() => {});   // (the hero first: core/hero-gate.js)
   const rgba = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c || ''); if (!m) return null; const v = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return v.length < 4 ? [...v, 1] : v; };
   // the page's elements in order, for its picture: a real project's tiles count as their panels only (the figure, and
   // a Beam tile's preview panel), as the gallery's shell has them, and the live cover not at all, so the close's
@@ -869,7 +870,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   // while the page is open and still (not while it scrolls, opens or closes).
   const STILL_ONLY = { 'selected-01': ['14'], 'selected-02': ['motion-02', 'motion-03', 'motion-12', 'motion-04'] };
   let scrolledAt = 0, storyTiles = null;
-  fetch('/projects/story-tiles.json').then((r) => (r.ok ? r.json() : null)).then((j) => { storyTiles = j; }, () => {});
+  heroGate.then(() => fetch('/projects/story-tiles.json')).then((r) => (r.ok ? r.json() : null)).then((j) => { storyTiles = j; }, () => {});
   const stills = new Map();                              // src -> its Image (loading or loaded)
   const storyStill = (src) => { let i = stills.get(src); if (!i) { i = new Image(); i.decoding = 'async'; i.src = src; stills.set(src, i); } return i.complete && i.naturalWidth ? i : null; };
   const water = createWaterTiles({

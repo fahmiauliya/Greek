@@ -13,6 +13,7 @@
 import * as THREE from 'three';
 import { createHero, computeFit, placePoster, CORE, VERT, U, TEST, REDUCED_MOTION, V7_MAPS, v7Frame, STILL, POSTER, FH } from '../core/hero-core.js';
 import { METAL } from './intro-text.js';
+import { openHeroGate } from '../core/hero-gate.js';
 import COMP_FRAG from '../core/glsl/composite9.frag.glsl?raw';
 import BURN7_NOISE from '../core/glsl/burn7-noise.glsl?raw';
 import BURN7 from '../core/glsl/burn7.glsl?raw';
@@ -124,6 +125,7 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
   function showStill() {
     if (still) return;
     still = true;
+    openHeroGate();
     if (intro) { intro.setScale(1); intro.burn(0); intro.layout(window.innerWidth, window.innerHeight, 1); }
     dropPosterCopy();
     document.body.style.backgroundImage = 'url(' + STILL + ')';
@@ -155,7 +157,7 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
     touchesMore: (x, y) => !!(compMat && compMat.uniforms.tmOn.value > 0 && intro.hitMetal(hero.fit.x + x / 2 * hero.fit.w, hero.fit.y + y / FH * hero.fit.h)),
     page: {
       update(dt, introRunning) {
-        if (!introRunning) live = true;
+        if (!introRunning && !live) { live = true; openHeroGate(); }   // the live stone: the room's downloads may start
         burn.target = burnTarget();
         if (introRunning) burn.p = 0;                                             // the burn waits for the reveal
         else if (REDUCED_MOTION) burn.p = burn.target > 0.5 ? 1 : 0;

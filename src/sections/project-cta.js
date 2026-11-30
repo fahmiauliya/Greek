@@ -64,6 +64,7 @@ export function createProjectCta({ parent }) {
   #pcta .cta-medal { position: absolute; left: 0; top: 0; width: 64px; height: 64px; border-radius: 50%; overflow: hidden;
     background: url(/cta/coin.webp) center / cover no-repeat; box-shadow: 0 3px 8px rgba(0, 0, 0, 0.45), 0 1px 2px rgba(0, 0, 0, 0.35);
     display: grid; place-items: center; }
+  html:not(.hero-in) #pcta .cta-tab, html:not(.hero-in) #pcta .cta-tab::before, html:not(.hero-in) #pcta .cta-medal { background-image: none; }   /* (the hero first: core/hero-gate.js) */
   #pcta .cta-medal img { width: 100%; height: 100%; object-fit: cover; display: block; }
   #pcta .cta-mono { font: 400 30px/1 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; color: rgba(14, 13, 12, 0.82); transform: translateY(1px);
     text-shadow: 0 1px 0 rgba(255, 255, 255, 0.16), 0 -1px 0 rgba(0, 0, 0, 0.55); }   /* (cut into the coin: lit edge below, shade above) */

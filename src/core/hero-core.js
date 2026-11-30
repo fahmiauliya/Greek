@@ -597,8 +597,8 @@ export function createHero(opts) {
       resolve(t);
     }, undefined, () => reject(new Error('could not load ' + url))));
   }
-  // With an intro the maps are asked for only once its first frame is on screen (startFrames), so the first
-  // frame does not share the line with 20 MB of maps; the reveal waits for them as before. Without one, now.
+  // With an intro the maps are asked for once its first frame's file is in (then again, the same promise, by startFrames),
+  // so the first frame does not share the line with 20 MB of maps; the reveal waits for them as before. Without one, now.
   const M = opts.maps;
   let mapsLoaded = null;
   function loadMaps() {
@@ -612,7 +612,7 @@ export function createHero(opts) {
   const frame1 = () => new Promise((r) => requestAnimationFrame(() => r()));
   function loadBitmap(url) {
     if (!window.createImageBitmap) return load(url);
-    return netFetch(url, { priority: 'low' }).then((r) => { if (!r.ok) throw new Error('could not load ' + url); return r.blob(); })
+    return netFetch(url).then((r) => { if (!r.ok) throw new Error('could not load ' + url); return r.blob(); })
       .then((b) => createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))
       .then((bm) => {
         const t = new THREE.Texture(bm);
@@ -700,7 +700,7 @@ export function createHero(opts) {
   if (intro) {
     introZoom = ZOOM0; resize();
     netFetch(opts.frames(0)).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); })
-      .then((b) => { intro.blob[0] = b; intro.st[0] = 1; intro.settled++; decodeFrame(0); })
+      .then((b) => { intro.blob[0] = b; intro.st[0] = 1; intro.settled++; decodeFrame(0); loadMaps(); })   // (the maps once frame 0's file is in: they never share the line with it)
       .catch(() => { frameFailed(0); finishIntro(); });
     loopOn = true; requestAnimationFrame(frame);       // waits for frame 0 (or the deadline)
   } else resize();
