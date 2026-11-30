@@ -1,0 +1,35 @@
+# fahmiauliya.com on Hostinger. scripts/build-hostinger.mjs puts this file at the site's root.
+
+# No folder listings; no automatic slash on folder names (about/ is a folder of pictures, /about is a page)
+Options -Indexes
+DirectorySlash Off
+ErrorDocument 404 /404.html
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # /about and /about/ show the About page (about.html), the address stays as typed
+  RewriteRule ^about/?$ /about.html [L]
+  # the old trial pages go to the home page
+  RewriteRule ^hero-v7-scroll1[13](\.html)?$ / [R=301,L]
+</IfModule>
+
+# File types the server may not know
+<IfModule mod_mime.c>
+  AddType image/webp .webp
+  AddType image/avif .avif
+  AddType font/woff2 .woff2
+  AddType application/wasm .wasm
+  AddType image/svg+xml .svg
+</IfModule>
+
+# Compress text files on the way out
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript application/json image/svg+xml
+</IfModule>
+
+# Pages are checked for a new version on every visit (the pictures and scripts have their own rules per folder)
+<IfModule mod_headers.c>
+  <FilesMatch "\.html$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>

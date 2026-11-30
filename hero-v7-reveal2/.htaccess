@@ -1,0 +1,4 @@
+# cache rule for hero-v7-reveal2/ (as vercel.json had it)
+<IfModule mod_headers.c>
+  Header set Cache-Control "public, max-age=31536000, immutable"
+</IfModule>

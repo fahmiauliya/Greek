@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-Dw_NFuYc.js";var t=`/assets/frame-CT94JrEy.webp`,n=e();function r(){return(0,n.jsx)(`div`,{style:{position:`absolute`,inset:0,overflow:`hidden`,background:`#1f1f1f`},children:(0,n.jsx)(`img`,{src:t,alt:``,decoding:`async`,style:{position:`absolute`,inset:0,display:`block`,width:`100%`,height:`100%`}})})}export{r as default};

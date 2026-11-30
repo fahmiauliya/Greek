@@ -1,0 +1,1 @@
+var e=`/assets/art-DHGWYskf.png`;export{e as t};

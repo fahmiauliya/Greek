@@ -1,0 +1,6 @@
+# cache rule for intro/ (as vercel.json had it)
+<IfModule mod_headers.c>
+  <FilesMatch "\.(webp|avif|jpe?g|png|svg|json|woff2)$">
+    Header set Cache-Control "public, max-age=3600, stale-while-revalidate=604800"
+  </FilesMatch>
+</IfModule>
