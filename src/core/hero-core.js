@@ -303,7 +303,7 @@ export function createHero(opts) {
     lastT = now;
     if (page.update) page.update(dt, false);
     const s = showMat.uniforms;
-    const exiting = !!(exit && exit.t0 !== null && !exit.done);
+    const exiting = !!(exit && exit.t0 !== null && !exit.done);   // (either way)
     if (exiting) exitTick();
     if (s.hoverOn.value !== lastHoverOn || s.zoom.value !== lastZoom) { heroDirty = true; lastHoverOn = s.hoverOn.value; lastZoom = s.zoom.value; }
     const busy = stoneBusy(now);
@@ -384,8 +384,12 @@ export function createHero(opts) {
     return t;
   }
   function frameFailed(i) { if (intro.st[i] !== -1) { intro.st[i] = -1; intro.blob[i] = null; intro.settled++; } }
+  // (phones, 26 Nov) the hero's own downloads (the reveal's frames, the wall's maps) on one signal: the hand-off to a linked
+  // page stops what is still coming (stopDownloads) so the page's files go first; back from it, resumeDownloads
+  let net = new AbortController(), netPending = 0;
+  const netFetch = (url, o) => { netPending++; return fetch(url, { ...o, signal: net.signal }).finally(() => { netPending--; }); };
   function fetchFrame(i) {
-    return fetch(opts.frames(i)).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); })
+    return netFetch(opts.frames(i)).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); })
       .then((b) => { if (intro.done) return; intro.blob[i] = b; intro.st[i] = 1; intro.settled++; pump(); })
       .catch(() => { if (!intro.done) frameFailed(i); });
   }
@@ -461,7 +465,11 @@ export function createHero(opts) {
     pump(a);
     s.introA.value = intro.tex[A]; s.introB.value = intro.tex[B]; s.introMix.value = B === b ? x - a : 0;
     s.zoom.value = ZOOM0 + (1 - ZOOM0) * easeOutCubic(Math.min(t / T_END, 1));   // lands as the last carving settles
-    render(showMat, null);
+    intro.p = t / T_END;
+    // the page's layer over the reveal (opts.page.overlay(p): e.g. its text coming in while the wall still appears):
+    // the frame into the cached stone and the page draws over it, as after the reveal
+    if (page.draw && page.overlay && page.overlay(intro.p)) { render(showMat, heroRT); page.draw(true); }
+    else render(showMat, null);
   }
   function startFrames() {                              // after the first frame is on screen
     if (intro.fetching) return;
@@ -481,10 +489,11 @@ export function createHero(opts) {
   // shown through the stone pass (showMat's intro path), so the page's composite (the text) still draws over them.
   // exitPrepare() at the click (fetching starts), exitStart(onDone) when the text is nearly gone, exitCancel() on the
   // way back (the live stone at once).
-  const EXIT = { dur: 1.3, stride: 2, w: 2048, h: 1088, ahead: 4 };
+  const EXIT = { dur: 0.5, back: 0.9, stride: 2, w: 2048, h: 1088, ahead: 4 };
   let exit = null;
-  function exitPump(from) {
-    for (let k = from; k < Math.min(exit.list.length, from + EXIT.ahead + 1); k++) {
+  function exitPump(from, dir = 1) {                     // (dir -1, the way back: the frames below from)
+    const lo = dir > 0 ? from : Math.max(0, from - EXIT.ahead), hi = dir > 0 ? Math.min(exit.list.length - 1, from + EXIT.ahead) : from;
+    for (let k = lo; k <= hi; k++) {
       if (exit.st[k] !== 1) continue;
       exit.st[k] = 2;
       createImageBitmap(exit.blob[k], { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none',
@@ -492,6 +501,12 @@ export function createHero(opts) {
         .then((bm) => { if (!exit || exit.gone) { bm.close(); return; } exit.bmp[k] = bm; exit.blob[k] = null; exit.st[k] = 3; kick(); })
         .catch(() => { if (exit) exit.st[k] = -1; });
     }
+  }
+  function exitFetch(e, k) {
+    fetch(opts.frames(e.list[k]), e.cached ? { cache: 'force-cache' } : undefined).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); })
+      .then((b) => { if (e.gone || e !== exit) return; e.blob[k] = b; e.st[k] = 1;
+        if (e.dir > 0 ? k <= EXIT.ahead : k >= e.list.length - 1 - EXIT.ahead) exitPump(e.dir > 0 ? 0 : e.list.length - 1, e.dir); else kick(); })
+      .catch(() => { if (!e.gone) e.st[k] = -1; });
   }
   function exitUpload(k) {
     if (exit.st[k] !== 3) return exit.st[k] === 4;
@@ -505,23 +520,41 @@ export function createHero(opts) {
     exit.blob[k] = null; if (exit.st[k] > 0) exit.st[k] = 5;
   }
   function exitTick() {                                 // in step(): the frames on the stone pass
-    const s = showMat.uniforms, now = clock(), n = exit.list.length;
+    const s = showMat.uniforms, now = clock(), n = exit.list.length, back = exit.dir < 0;
     if (exit.t0 === null || exit.done) return;
     if (exit.t0 < 0) {                                  // waiting for its first two frames
-      if (!(exitUpload(0) && (exitUpload(1) || exit.st[1] === -1))) { exitPump(0); return; }
+      if (!back) { if (!(exitUpload(0) && (exitUpload(1) || exit.st[1] === -1))) { exitPump(0); return; } }
+      else if (!exitUpload(n - 1)) { exitPump(n - 1, -1); return; }   // (the way back: the bare wall it left on is still there)
       exit.t0 = now;
     }
-    const x = Math.min((now - exit.t0) / EXIT.dur, 1) * (n - 1);
-    const a = Math.floor(x), b = Math.min(a + 1, n - 1);
-    let A = -1;
-    for (let k = a; k >= 0 && A < 0; k--) if (exitUpload(k)) A = k;
-    const B = b > A && exitUpload(b) ? b : A;
+    const p = Math.min((now - exit.t0) / (back ? EXIT.back : EXIT.dur), 1);
+    // the way back (back from the linked page, fahmi: no pop): the same frames the other way, eased, bare wall to the
+    // carvings, from the first restored frame
+    const x = back ? (n - 1) * (1 - (0.5 - 0.5 * Math.cos(Math.PI * p))) : p * (n - 1);
+    let A = -1, a, b;
+    if (!back) {
+      a = Math.floor(x); b = Math.min(a + 1, n - 1);
+      for (let k = a; k >= 0 && A < 0; k--) if (exitUpload(k)) A = k;
+    } else {                                            // (A: the frame shown, nearest the wall's side; b: the next one on)
+      a = Math.ceil(x); b = Math.max(a - 1, 0);
+      for (let k = a; k < n && A < 0; k++) if (exitUpload(k)) A = k;
+    }
+    const B = b !== A && exitUpload(b) ? b : A;
     if (A < 0) return;
-    for (let k = 0; k < n; k++) if (exit.st[k] === 4 && (k < A || k > b)) exitDrop(k);
-    exitPump(a);
-    s.introOn.value = 1; s.introA.value = exit.tex[A]; s.introB.value = exit.tex[B]; s.introMix.value = B === b ? x - a : 0;
+    for (let k = 0; k < n; k++) if (exit.st[k] === 4 && (back ? (k > A || k < b) : (k < A || k > b))) exitDrop(k);
+    exitPump(a, back ? -1 : 1);
+    s.introOn.value = 1; s.introA.value = exit.tex[A]; s.introB.value = exit.tex[B]; s.introMix.value = B === b ? Math.abs(x - a) : 0;
     heroDirty = true;
-    if (x >= n - 1 && B === n - 1) { exit.done = true; if (exit.onDone) exit.onDone(); }
+    if (back ? (x <= 0 && B === 0) : (x >= n - 1 && B === n - 1)) {
+      exit.done = true; const f = exit.onDone;
+      if (back) exitClear();                            // (the last frame is the live stone's own: on to it)
+      if (f) f();
+    }
+  }
+  function exitClear() {
+    exit.gone = true; for (let k = 0; k < exit.list.length; k++) exitDrop(k);
+    const s = showMat.uniforms; s.introOn.value = 0; s.introA.value = null; s.introB.value = null;
+    exit = null; heroDirty = true; kick();
   }
 
   // ---------------------------------------------------------------- loop
@@ -531,7 +564,7 @@ export function createHero(opts) {
     let more = true;
     if (dead) more = false;
     else if (intro && !intro.done) {
-      if (page.update) page.update(0, true);
+      if (page.update) page.update(Math.min(0.05, Math.max(0, clock() - lastT)), true);   // (the page's own clocks run on)
       introTick();
       lastT = clock();
       if (intro.first && !intro.fetching) requestAnimationFrame(() => setTimeout(startFrames, 0));
@@ -572,10 +605,26 @@ export function createHero(opts) {
     if (!mapsLoaded) mapsLoaded = fetchMaps();
     return mapsLoaded;
   }
+  // (perf, 26 Nov) the five GPU-only maps are decoded off the main thread (createImageBitmap, flipped and unconverted
+  // as the <img> path's UNPACK_FLIP_Y / no colour conversion: the same texels, as the intro frames) and uploaded one per
+  // frame before they are used: no 1.3 s decode-and-upload task on a phone. The mask stays an <img>: it is also read on
+  // the CPU (readMask). Without createImageBitmap, the <img> path as before.
+  const frame1 = () => new Promise((r) => requestAnimationFrame(() => r()));
+  function loadBitmap(url) {
+    if (!window.createImageBitmap) return load(url);
+    return netFetch(url, { priority: 'low' }).then((r) => { if (!r.ok) throw new Error('could not load ' + url); return r.blob(); })
+      .then((b) => createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))
+      .then((bm) => {
+        const t = new THREE.Texture(bm);
+        t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); t.needsUpdate = true;
+        return t;
+      }, (err) => { throw err && err.name === 'AbortError' ? err : new Error('could not load ' + url); });
+  }
   const fetchMaps = () => Promise.all([
-    fetch(M.info).then((r) => { if (!r.ok) throw new Error('could not load ' + M.info); return r.json(); }),
-    ...['plaster', 'normal', 'shape', 'height', 'fold', 'mask'].map((k) => load(M.files[k])),
-  ]).then(([info, plasterT, normalT, shapeT, heightT, foldT, maskT]) => {
+    netFetch(M.info).then((r) => { if (!r.ok) throw new Error('could not load ' + M.info); return r.json(); }),
+    ...['plaster', 'normal', 'shape', 'height', 'fold'].map((k) => loadBitmap(M.files[k])), load(M.files.mask),
+  ]).then((all) => all.slice(1).reduce((q, t) => q.then(frame1).then(() => { if (!dead) renderer.initTexture(t); }), Promise.resolve()).then(() => all))
+    .then(([info, plasterT, normalT, shapeT, heightT, foldT, maskT]) => {
     const s = showMat.uniforms;
     s.plaster.value = plasterT; s.normalMap.value = normalT; s.shapeNormal.value = shapeT; s.heightMap.value = heightT;
     s.foldMap.value = foldT; s.mask.value = maskT;
@@ -587,6 +636,7 @@ export function createHero(opts) {
     if (MANUAL) step(); else if (!intro || intro.done) kick();
     return hero;
   }, (err) => {
+    if (err && err.name === 'AbortError') { mapsState = 'stopped'; mapsLoaded = null; return hero; }   // (stopped for a hand-off: resumeDownloads)
     console.warn('Greek hero: ' + err.message + ', showing the still image.');
     mapsState = 'failed';
     fail('maps');
@@ -604,22 +654,37 @@ export function createHero(opts) {
       return [buf[0], buf[1], buf[2]];
     },
     clock, kick,
-    exitPrepare() {                     // the click: fetch the frames again (from the cache), every EXIT.stride-th, last first
+    // the hand-off (phones): the hero's own downloads still coming are stopped; true if any were. resumeDownloads() asks
+    // again for what was stopped (the maps; the reveal's frames are only for the intro, over by then)
+    stopDownloads() { const any = netPending > 0 || mapsState === 'loading'; net.abort(); return any; },
+    resumeDownloads() {
+      if (!net.signal.aborted) return;
+      net = new AbortController();
+      if (mapsState === 'stopped') { mapsState = 'loading'; loadMaps(); }
+    },
+    // the click: fetch the frames again (from the cache), every EXIT.stride-th, last first. { cached: true } (phones): from
+    // the browser's cache as they are, not asked of the server again (no revalidation round trips on a slow link)
+    exitPrepare(o) {
       if (exit || !opts.frames || dead) return false;
       const list = []; for (let i = REV_N - 1; i > 0; i -= EXIT.stride) list.push(i); list.push(0);
-      exit = { list, blob: list.map(() => null), bmp: list.map(() => null), tex: list.map(() => null), st: list.map(() => 0), t0: null, done: false, gone: false, onDone: null };
-      const e = exit;
-      list.forEach((f, k) => fetch(opts.frames(f)).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); })
-        .then((b) => { if (e.gone) return; e.blob[k] = b; e.st[k] = 1; if (k <= EXIT.ahead) exitPump(0); })
-        .catch(() => { if (!e.gone) e.st[k] = -1; }));
+      exit = { list, blob: list.map(() => null), bmp: list.map(() => null), tex: list.map(() => null), st: list.map(() => 0), t0: null, done: false, gone: false, onDone: null, dir: 1, cached: !!(o && o.cached) };
+      list.forEach((f, k) => exitFetch(exit, k));
+      return true;
+    },
+    // back from the linked page (the back/forward cache: the bare wall it left on): the carvings rise again, the exit's
+    // frames the other way over EXIT.back, from the first frame shown; then the live stone. False: nothing to play (the stone as it is)
+    exitReturn(onDone) {
+      if (!exit || !exit.done || dead) { if (exit) this.exitCancel(); return false; }
+      const e = exit, n = e.list.length;
+      e.done = false; e.dir = -1; e.t0 = -1; e.onDone = onDone || null;
+      for (let k = n - 1; k >= 0; k--) if (e.st[k] !== 4 && e.st[k] !== 3 && e.st[k] !== 2) { e.st[k] = 0; e.blob[k] = null; exitFetch(e, k); }
+      heroDirty = true; kick();
       return true;
     },
     exitStart(onDone) { if (!exit) return; exit.onDone = onDone; exit.t0 = -1; kick(); },
-    exitCancel() {                      // back: the live stone at once
+    exitCancel() {                      // the live stone at once
       if (!exit) return;
-      exit.gone = true; for (let k = 0; k < exit.list.length; k++) exitDrop(k);
-      const s = showMat.uniforms; s.introOn.value = 0; s.introA.value = null; s.introB.value = null;
-      exit = null; heroDirty = true; kick();
+      exitClear();
     },
   };
   if (TEST) {                          // test hooks: stepped frames for measuring (dev and ?manual only)
@@ -634,11 +699,12 @@ export function createHero(opts) {
 
   if (intro) {
     introZoom = ZOOM0; resize();
-    fetch(opts.frames(0)).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); })
+    netFetch(opts.frames(0)).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); })
       .then((b) => { intro.blob[0] = b; intro.st[0] = 1; intro.settled++; decodeFrame(0); })
       .catch(() => { frameFailed(0); finishIntro(); });
     loopOn = true; requestAnimationFrame(frame);       // waits for frame 0 (or the deadline)
   } else resize();
   hero.introRunning = () => !!(intro && !intro.done);
+  hero.introProgress = () => (intro && !intro.done ? intro.p || 0 : 1);   // the reveal's share played (1: done or none)
   return hero;
 }

@@ -1,0 +1,95 @@
+/* Visual 03's three product screens (Categories.tsx), each at the product's 1x size (a 1440 × 900 page) and scaled.
+   Figma's strokes sit inside a box and take no room, so the hairlines here are inset shadows (an ::after over a box
+   whose children paint a background). */
+.ct-screen { position: absolute; top: 69.57px; width: 624px; height: 390.87px; overflow: hidden; background: #0d0d0d; }   /* (his strip: 69.57 down, 390.87 tall; the backdrop below it) */
+/* (fahmi, Nov 25) each screen framed: a clear 1 px outline on all four sides, over its content */
+.ct-screen::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); pointer-events: none; z-index: 5; }
+.ct-page { width: 1440px; height: 900px; transform: scale(0.433333); transform-origin: 0 0; background: #0d0d0d; }
+.ct-line { position: relative; }
+.ct-line::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 1px var(--l, #1b1b1b); pointer-events: none; }
+.ct-mono { font-family: var(--alm-mono); text-transform: uppercase; white-space: nowrap; }
+
+/* the left menu (sports and finance) */
+.ct-side { padding: 8px; background: #0d0d0d; display: flex; flex-direction: column; gap: 12px; }
+.ct-side .grp { width: 180px; display: flex; flex-direction: column; gap: 4px; }
+.ct-item { position: relative; display: flex; align-items: center; gap: 8px; padding: 8px 12px; }
+.ct-item img { width: 16px; height: 16px; flex: none; }
+.ct-item span { flex: 1; font: 500 14px/1.4 var(--alm-mono); letter-spacing: 0.42px; text-transform: uppercase; color: #8f8f8f; white-space: nowrap; }
+.ct-item b { font: 500 12px/1.4 var(--alm-mono); letter-spacing: 0.36px; color: #666; }
+.ct-item.on { background: #1b1b1b; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); }
+.ct-item.on span { color: #fff; }
+.ct-label { padding: 0 12px; font: 400 12px/1.4 var(--alm-sans); color: #8f8f8f; }
+
+/* a small dropdown (Price, Week 12) */
+.ct-drop { position: relative; display: flex; align-items: center; gap: 6px; padding: 4px 6px 4px 10px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); font: 400 12px/16px var(--alm-sans); color: #fff; white-space: nowrap; }
+
+/* --- Futures --- */
+.ct-fhead { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px; }
+.ct-fhead h3 { margin: 0; font: 500 20px/1.2 var(--alm-sans); color: #fff; }
+.ct-price { position: relative; height: 24px; display: flex; align-items: center; gap: 4px; padding: 4px 8px 4px 10px; background: #0d0d0d; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2);
+  font: 500 12px/1.4 var(--alm-mono); letter-spacing: 0.36px; text-transform: uppercase; color: #fff; overflow: hidden; }
+.ct-price::before { content: ''; position: absolute; inset: 0; opacity: 0.2; background: repeating-linear-gradient(-45deg, transparent 0 2.9px, #7c7c7c 2.9px 4.1px); }
+.ct-sub { display: flex; gap: 4px; width: 998px; padding: 0 8px; box-shadow: inset 0 -1px #1b1b1b; }
+.ct-sub span { padding: 12px; font: 500 14px/1.4 var(--alm-mono); letter-spacing: 0.42px; color: #8f8f8f; }
+.ct-sub span.on { color: #fff; box-shadow: inset 0 -1px #8d8da5; }
+.ct-sect { background: #121212; padding: 12px 20px; font: 500 14px/1.4 var(--alm-sans); color: #fff; }
+.ct-box { background: #0d0d0d; padding: 8px; }
+.ct-box > div { --l: rgba(255, 255, 255, 0.1); display: flex; flex-direction: column; }
+.ct-box h4 { margin: 0; padding: 12px; background: rgba(118, 118, 96, 0.08); box-shadow: inset 0 -1px rgba(255, 255, 255, 0.1); font: 400 14px/1.4 var(--alm-mono); letter-spacing: 0.42px; text-transform: uppercase; color: #fff; white-space: nowrap; }
+.ct-bars { background: rgba(118, 118, 96, 0.08); padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.ct-bar { display: flex; align-items: center; gap: 10px; }
+.ct-bar > i { width: 20px; height: 20px; flex: none; }
+.ct-bar > span { width: 100px; flex: none; font: 400 14px/1.4 var(--alm-sans); color: #fff; white-space: nowrap; }
+.ct-bar > em { position: relative; height: 16px; margin: 4px 0; flex: none; overflow: hidden;
+  background-image: repeating-linear-gradient(-56deg, rgba(255, 255, 255, 0.16) 0 3px, transparent 3px 8px); }
+.ct-bar > em::after { content: ''; position: absolute; right: 1px; top: -1px; width: 11px; height: 16px; background: #151514; clip-path: polygon(100% 0, 100% 100%, 0 100%); }
+.ct-bar > em::before { content: ''; position: absolute; z-index: 1; right: 6.5px; top: -3.5px; width: 1px; height: 21px; background: rgba(255, 255, 255, 0.4); transform: rotate(34.5deg); }
+.ct-bar > b { font: 500 14px/1.4 var(--alm-mono); letter-spacing: 0.42px; color: #8f8f8f; white-space: nowrap; }
+.ct-awards { background: rgba(118, 118, 96, 0.08); padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.ct-awards > div { display: flex; justify-content: space-between; font: 400 14px/1.4 var(--alm-sans); color: #fff; white-space: nowrap; }
+.ct-awards > div > :last-child { font-family: var(--alm-mono); letter-spacing: 0.42px; }
+
+/* --- Sports games and the trade panel --- */
+.ct-gtabs { position: relative; display: flex; align-items: center; justify-content: space-between; padding: 12px 8px; background: #0d0d0d; box-shadow: inset 0 -1px #1b1b1b; }
+.ct-day { padding: 8px; background: #0d0d0d; font: 400 14px/normal var(--alm-mono); text-transform: uppercase; color: #fff; }
+.ct-game { padding: 8px; background: #0d0d0d; }
+.ct-game > div { --l: rgba(255, 255, 255, 0.2); background: rgba(118, 118, 96, 0.08); padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.ct-gtop { display: flex; justify-content: flex-end; align-items: center; gap: 4px; height: 16.8px; font: 500 12px/1.3 var(--alm-mono); letter-spacing: -0.12px; text-transform: uppercase; color: #fff; }
+.ct-gtop img { width: 12px; height: 12px; }
+.ct-cols { display: flex; justify-content: flex-end; gap: 8px; font: 400 12px/1.4 var(--alm-mono); letter-spacing: -0.12px; color: #fff; }
+.ct-cols span { opacity: 0.5; text-align: center; }
+.ct-px { display: flex; justify-content: flex-end; gap: 8px; }
+.ct-px > span { width: 130px; height: 32px; display: flex; box-shadow: inset 0 0 0 1px #000; padding: 1px; }
+.ct-px b { flex: 1; display: flex; align-items: center; gap: 8px; padding: 4px 8px; background: linear-gradient(to bottom, #1c1c1c, #121111); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1);
+  font: 500 14px/16px var(--alm-mono); letter-spacing: -0.14px; text-transform: uppercase; color: #fff; white-space: nowrap; }
+.ct-px b i { flex: 1; font-style: normal; font-weight: 400; opacity: 0.5; }
+.ct-trade { width: 380px; padding: 8px; background: #0d0d0d; }
+.ct-trade > div { --l: rgba(255, 255, 255, 0.2); display: flex; flex-direction: column; }
+.ct-trade .row { position: relative; background: rgba(118, 118, 96, 0.08); box-shadow: inset 0 -1px rgba(255, 255, 255, 0.2); padding: 12px; display: flex; align-items: center; }
+.ct-team { width: 40px; height: 40px; flex: none; }
+.ct-trade .tt { flex: 1; display: flex; justify-content: space-between; padding: 0 12px; font: 500 14px/1.3 var(--alm-mono); letter-spacing: -0.14px; text-transform: uppercase; }
+.ct-trade .bs span { padding: 0 12px; font: 500 14px/1.3 var(--alm-mono); letter-spacing: -0.14px; text-transform: uppercase; color: #fff; }
+.ct-market { position: absolute; right: 18px; top: calc(50% + 0.28px); transform: translateY(-50%); display: flex; align-items: center; gap: 2px; padding: 6px 10px; border-radius: 320px;
+  background: linear-gradient(to bottom, #1c1c1c, #121111); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); font: 500 12px/1 var(--alm-mono); letter-spacing: 0.72px; text-transform: uppercase; color: #fff; }
+.ct-tbody { background: rgba(118, 118, 96, 0.08); padding: 16px; display: flex; flex-direction: column; align-items: center; gap: 16px; }
+.ct-pick { width: 100%; display: flex; gap: 8px; }
+.ct-pick > span { position: relative; flex: 1; padding: 2px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); display: flex; }
+.ct-pick b, .ct-buy b { flex: 1; display: flex; align-items: center; justify-content: center; gap: 4px; padding: 8px 12px; box-shadow: inset 0 0 0 1px #000, inset 0 0 0 2px var(--e, rgba(255, 255, 255, 0.2));
+  font: 500 16px/20px var(--alm-mono); letter-spacing: 0.48px; text-transform: uppercase; color: #ddd; white-space: nowrap; }
+.ct-pick b i { font-style: normal; font-weight: 400; opacity: 0.5; }
+.ct-amount { width: 100%; padding: 12px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); display: flex; align-items: center; justify-content: space-between; }
+.ct-amount > span { font: 400 14px/normal var(--alm-sans); color: #fff; }
+.ct-amount > b { font: 500 24px/1.4 var(--alm-mono); letter-spacing: -0.24px; color: #fff; }
+.ct-buy { position: relative; width: 100%; padding: 2px; opacity: 0.3; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1); display: flex; }
+.ct-terms { font: 400 12px/normal var(--alm-sans); letter-spacing: -0.12px; color: #fff; opacity: 0.4; white-space: nowrap; }
+
+/* --- Finance cards (the kit's Home Card at 356 px) --- */
+.ct-cells { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.ct-crow { display: flex; }
+.ct-cell { flex: 1 1 0; min-width: 0; padding: 8px; background: #0d0d0d; display: flex; }
+.ct-cell > .alm-card { width: 356px; }
+.ct-chead { display: flex; gap: 8px; align-items: flex-start; padding: 16px 16px 0; }
+.ct-chead .alm-card-title { flex: 1; min-width: 0; }
+.ct-chead .alm-card-title p { overflow: hidden; }
+.ct-up { display: inline-flex; align-items: center; gap: 4px; }
+.ct-up img { width: 14px; height: 14px; transform: scaleY(-1); }

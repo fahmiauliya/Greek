@@ -77,7 +77,9 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
 
   // ---------------------------------------------------------------- the burn (composite pass)
   const scrollTarget = () => Math.min(Math.max(window.scrollY / (3 * window.innerHeight), 0), 1);
+  let leaving = false;                   // the hand-off to the About page is pending (its page loading) or running: no burn
   function burnTarget() {
+    if (leaving) return 0;
     if (TEST && window.__burnTarget !== undefined) return window.__burnTarget;          // (test hook)
     return scrollTarget();
   }
@@ -99,16 +101,20 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
     + 1.25 * Math.pow(bss(0.7, 0.9, p), 1.4) + 0.3 * bss(0.9, 0.97, p);
   // the text's reveal (composite9.frag.glsl): every pixel has risen by this time (front 0.5 s x at most
   // (1.35 + 0.22 x 3 + 0.10 x 1.6), plus the 0.25 s rise)
-  const TEXT_REVEAL_END = 1.65;   // the cut, the dust and the ink (composite9: RV_*) are all done by ~1.6 s
+  const TEXT_REVEAL_END = 2.05;   // the text's rise (composite9: RV_T 2 s) is all in by then
+  const TEXT_AT = 0.5;            // the text starts coming in halfway through the wall's own reveal (hero-core T_END 2.6 s)
   const text = { reveal: false, t0: null, rt: 0, done: false, signalled: false, tex: null, ink: null, lastBurn: -1, out: null };
-  // the hand-off to a page linked from the text (the "Fahmi" link to /about): the reveal played backwards (the ink goes,
-  // the carved outline, then the bare wall), then the page opens on the same wall (src/pages/about.js rises the
+  // the hand-off to a page linked from the text (the "Fahmi" link to /about): the reveal played backwards (the ink
+  // shrinking back in spots to the faint ghost, then the bare wall), then the page opens on the same wall (src/pages/about.js rises the
   // other way); back from it, the text rises again. Reduced motion, a modified click or a busy page: a plain link.
-  // the hand-off (fahmi: the hero leaves as it came): the text's reveal backwards at 2x (ink, outline, gone), the carvings
+  // the hand-off (fahmi: the hero leaves as it came): the text's reveal backwards (spots, ghost, gone), the carvings
   // sinking back into the wall (hero-core.js exit: the intro backwards) from CARVE_AT s into it, then the wall fades to
   // the linked page's colour and it opens; about 2 s in all
-  const TEXT_OUT = 0.8, CARVE_AT = 0.5;
-  const HANDOFF_COLOUR = '#ecebe9', HANDOFF_FADE = 0.3;   // the linked page's colour (pages/about.html: the wall's own), s
+  // (fahmi 24 Nov: faster, the text and the carvings going together: about 0.8 s, then the page's plaque rises at once)
+  const TEXT_OUT = 0.5, CARVE_AT = 0.05;
+  const HANDOFF_COLOUR = '#ecebe9', HANDOFF_FADE = 0.12;   // the linked page's colour (pages/about.html: the wall's own), s
+  const PHONE = () => window.innerWidth < 760;       // (as pages/about.js: the phone layout and its maps)
+  const PHONE_WAIT = 1000, PHONE_BARE_BY = 1500;      // ms: the bare wall waits for the page at most; the wall bare by then after the tap (phones)
 
   // ---------------------------------------------------------------- the still image (no WebGL, a failed map)
   // The finished stone as the page background, and the cards without the burn once the page is scrolled
@@ -171,7 +177,7 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
         hero.canvas.style.pointerEvents = p > 0.5 ? 'none' : 'auto';
         hero.canvas.style.visibility = p >= 0.999 ? 'hidden' : 'visible';
         if (intro) {
-          const on = intro.ready && !introRunning;
+          const on = intro.ready && (!introRunning || hero.introProgress() >= TEXT_AT);   // (fahmi: from halfway through the wall's reveal)
           if (on && !text.done) {                                                  // revealed right after the intro
             if (!text.reveal || REDUCED_MOTION) text.done = true;
             else {
@@ -186,7 +192,7 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
             text.out.t += Math.min(Math.max(dt, 0), 1 / 30);
             const u = Math.min(text.out.t / TEXT_OUT, 1);
             if (text.out.t >= CARVE_AT && !text.out.carving) { text.out.carving = true; text.out.carve(); }
-            rv = TEXT_REVEAL_END * (1 - u) * (1 - u * 0.15);
+            rv = 2.0 * (1 - u);                                                     // (composite9 RV_T 2 s, backwards)
             if (u >= 1 && !text.out.gone) { text.out.gone = true; rv = 0; }
             if (text.out.gone) rv = 0;
           }
@@ -196,7 +202,7 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
             text.signalled = true; window.__heroTextRevealed = true; window.dispatchEvent(new Event('hero:text-revealed'));
           }
           if (TEST && window.__textReveal !== undefined) rv = window.__textReveal;   // (test hook: a moment of the reveal)
-          cu.textReveal.value = rv;
+          cu.textReveal.value = rv; cu.textLeave.value = text.out ? 1 : 0;
           cu.textOn.value = on && !(TEST && window.__noText) ? 1 : 0;              // (test hook: the wall alone)
           cu.tmOn.value = metalHover && cu.textOn.value > 0 && text.done && p === 0 ? 1 : 0;   // the tablet's metal: once the text is in, before the burn
           intro.setScale(introRunning ? 1 : wallScale(p));
@@ -225,6 +231,7 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
         if (intro && hero && !still) placeText(fit);
         placeThePoster(fit, still ? 1 : zoom);
       },
+      overlay: (ip) => !!intro && intro.ready && ip >= TEXT_AT,             // the text over the wall's reveal, from TEXT_AT on
       fail: showStill,
     },
   });
@@ -242,8 +249,9 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
         bOrig: U(BURN_SPOTS.map(() => new THREE.Vector4())), bEdge: U(burnEdges.tex),   // (burn-multi.glsl only: its spots in wall px, set in placeText)
         burnP: U(0), burnTime: U(0), reliefK: U(0.6), wallScale: U(1), edgeScale: U(1), feather: U(WALL_FEATHER),
         textTex: U(null), textBox: U(new THREE.Vector4(0, 0, 1, 1)), textOn: U(0),
-        textInk: U(null), textReveal: U(-1), textFront: U(new THREE.Vector4(0, 0, 1, 1)),
+        textInk: U(null), textReveal: U(-1), textLeave: U(0), textFront: U(new THREE.Vector4(0, 0, 1, 1)),
         ...(current ? current.uniforms : { curTex: U(null), curBox: U(new THREE.Vector4(0, 0, 1, 1)), curOn: U(0), curInk: U(0) }), textSize: U(new THREE.Vector2(1, 1)),
+        curHold: U(new THREE.Vector2(0, 0)),             // (fahmi, Nov 25: no water on Copy Email and the icons; set in placeText)
         tmMap: U(null), tmOn: U(0), tmH: U(METAL.h), tmDepth: U(METAL.depth), tmFH: U(FH),
         // the hero's own (the same uniform objects): its trail, torch and metal levels
         ...Object.fromEntries(['trail', 'torch', 'torchColor', 'torchFar', 'stoneGain', 'metalGain', 'rough', 'glint', 'glintGain', 'envDark', 'envLight',
@@ -272,6 +280,7 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
   function placeText(fit) {
     intro.layout(fit.vw, fit.vh, hero.renderer.getPixelRatio());
     const b = intro.box, c = intro.canvas; compMat.uniforms.textBox.value.set(b.x, b.y, b.w, b.h);
+    compMat.uniforms.curHold.value.set(intro.holdTop - 6, b.y + b.h + 1e4);   // the tablet (its shadow: 6 px above) and the icons, to below the block
     if (!text.tex || c.width !== text.w || c.height !== text.h) {        // a new size: new textures
       const make = (cv) => Object.assign(new THREE.CanvasTexture(cv), { colorSpace: THREE.NoColorSpace, premultiplyAlpha: true,
         generateMipmaps: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
@@ -300,27 +309,123 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
     document.addEventListener('click', (e) => {
       const a = e.target.closest && e.target.closest('#intro a.i-me');
       if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
+      if (leaving) { e.preventDefault(); return; }       // (a second tap while it is under way)
       if (REDUCED_MOTION || still || !compMat || text.out || !text.done || burn.p > 0) return;   // a plain link
       e.preventDefault();
       const href = a.href;
+      // (fahmi, Nov 26: on a slow phone the text went, then the wall sat empty for 7 s while the page loaded, and a swipe
+      // then started the burn) the hero stays exactly as it is, the page held still, until the page is loaded and its
+      // first screen decoded (warmPage); then the hand-off plays unchanged and the page opens from the cache. If the page
+      // cannot be fetched (or takes over 60 s), a plain navigation.
+      // (phones, fahmi 26 Nov: "feel hard and take many time to wait") the tap answers at once: the carving starts on the
+      // tap and the page finishes loading under it (most of it is in already: warmed when the text came in, below); the
+      // bare wall waits only for what is still missing, the page held still. Desktop as before: the carving once it is in.
+      // (phones, fahmi 26 Nov: on a slow link the bare wall waited ~55 s) the hero's own downloads still coming stop so the
+      // page's files go first, the exit's frames come from the cache as they are, and the bare wall waits at most PHONE_WAIT
+      // for the page; then it opens anyway (it comes in on its own light wall)
+      const phone = PHONE();
+      leaving = true; holdScroll(true);
+      if (phone && hero.stopDownloads && hero.stopDownloads()) stopped = true;
+      const ready = warmOnce(href);
+      let started = false, veiled = false, gone = false, bared = false;
+      const nav = () => { if (gone) return; gone = true; window.location.href = href; };
       const go = () => {                                 // the wall bare: it fades to the page's colour, then the page opens
+        if (veiled || gone) return; veiled = true; mark('go');
+        // (phones) the page's own request first: the warm-up still coming (thrown away at the navigation anyway) and
+        // the other sections' downloads stop now (src/projects/shell.js listens), so it is not queued behind them
+        if (phone) { stopWarm(); window.dispatchEvent(new Event('hero:handoff-leave')); }
         const veil = document.createElement('div'); veil.id = 'handoff-veil';
         veil.style.cssText = `position:fixed;inset:0;z-index:2147483647;pointer-events:none;background:${HANDOFF_COLOUR};opacity:0;transition:opacity ${HANDOFF_FADE}s ease`;
         document.body.appendChild(veil);
         requestAnimationFrame(() => requestAnimationFrame(() => { veil.style.opacity = '1'; }));
-        setTimeout(() => { window.location.href = href; }, HANDOFF_FADE * 1000 + 40);
+        setTimeout(nav, HANDOFF_FADE * 1000 + 40);
       };
-      const sinks = hero.exitPrepare && hero.exitPrepare();   // (the frames fetched again now, while the text goes)
-      text.out = { t: 0, gone: false, carving: false,
-        carve: () => { if (sinks) hero.exitStart(go); else setTimeout(go, (TEXT_OUT - CARVE_AT) * 1000); } };
-      hero.kick && hero.kick();
+      const bare = () => {                               // (the page opens once it is in; a page that fails: a plain navigation)
+        if (bared) return; bared = true; mark('bare');
+        if (phone) Promise.race([ready, new Promise((r) => setTimeout(r, PHONE_WAIT))]).then(go, nav);
+        else ready.then(go, nav);
+      };
+      const sinks = hero.exitPrepare && hero.exitPrepare(phone ? { cached: true } : undefined);   // (the frames fetched again now, while the page loads)
+      const start = () => {
+        if (started || gone) return; started = true; mark('start');
+        text.out = { t: 0, gone: false, carving: false,
+          carve: () => { if (sinks) hero.exitStart(bare); else setTimeout(bare, (TEXT_OUT - CARVE_AT) * 1000); } };
+        hero.kick && hero.kick();
+      };
+      if (phone) { start(); setTimeout(bare, PHONE_BARE_BY); }   // (phones: bare by then even if the exit's frames are slow)
+      ready.then(start, () => { if (!started) nav(); });
+      setTimeout(nav, 60000);
     });
+    // (phones) the page's files on their way the moment a finger touches the link (if the prefetch has not done it yet)
+    document.addEventListener('pointerdown', (e) => {
+      const a = PHONE() && e.target.closest && e.target.closest('#intro a.i-me');
+      if (a && !leaving) warmOnce(a.href).catch(() => {});
+    }, { passive: true });
+    function mark(n) { try { performance.mark('hero:handoff-' + n); } catch (e) {} }   // (timings: tap, bare wall, veil)
+    // the page held still while the hand-off is pending or running (wheel, touch and keys; the burn waits on `leaving` too)
+    const stop = (e) => { if (leaving) e.preventDefault(); };
+    const KEYS = new Set([' ', 'PageDown', 'PageUp', 'ArrowDown', 'ArrowUp', 'Home', 'End']);
+    let heldY = 0;
+    const pin = () => { if (leaving && Math.abs(window.scrollY - heldY) > 0.5) window.scrollTo(0, heldY); };
+    function holdScroll(on) {
+      if (on) heldY = window.scrollY;
+      document.documentElement.style.overflow = on ? 'hidden' : '';
+      window[on ? 'addEventListener' : 'removeEventListener']('scroll', pin, { passive: true });
+      const m = on ? 'addEventListener' : 'removeEventListener';
+      for (const ev of ['wheel', 'touchmove']) window[m](ev, stop, { passive: false });
+      window[m]('keydown', keyStop);
+    }
+    function keyStop(e) { if (leaving && KEYS.has(e.key)) e.preventDefault(); }
+    // the About page made ready ahead: its HTML, its scripts and styles, its first screen's pictures (fetched and
+    // decoded) and the plaque's maps (as the idle prefetch below, the same files). Rejects only if the page itself fails.
+    // Once per page (the prefetch, the finger on the link and the tap share it; a failure lets the next one try again).
+    let warm = null, stopped = false, warmAC = null, warmPics = new Set();
+    function warmOnce(href) { if (warm) return warm; const p = warm = warmPage(href).catch((e) => { if (warm === p) warm = null; throw e; }); return p; }
+    function stopWarm() {                // (phones, at the veil) the warm-up's fetches and pictures still coming
+      if (warmAC) warmAC.abort();
+      for (const i of warmPics) i.src = '';
+      warmPics.clear(); warm = null;
+    }
+    function warmPage(href) {
+      const u = new URL(href, location.href), ac = warmAC = new AbortController();
+      const get = (x) => fetch(x, { credentials: 'same-origin', signal: ac.signal }).then((r) => { if (!r.ok) throw new Error(x + ' ' + r.status); return r; });
+      const pic = (x) => { const i = new Image(); warmPics.add(i); i.src = x; return i.decode().catch(() => {}).finally(() => warmPics.delete(i)); };
+      const soft = (x) => get(x).then((r) => r.blob()).catch(() => {});
+      return get(u.href).then((r) => r.text()).then((html) => {
+        const doc = new DOMParser().parseFromString(html, 'text/html'), abs = (x) => new URL(x, u).href;
+        const subs = [...doc.querySelectorAll('script[src], link[rel=modulepreload][href], link[rel=stylesheet][href]')].map((e) => abs(e.getAttribute('src') || e.getAttribute('href')));
+        const pics = [...doc.querySelectorAll('img[src]')].map((e) => abs(e.getAttribute('src')));
+        return Promise.all([...subs.map(soft), ...pics.map(pic), ...aboutFiles().map((f) => (/\.webp$/.test(f) ? pic('/about/' + f) : soft('/about/' + f)))]);
+      });
+    }
+    function aboutFiles() {
+      if (PHONE()) return ['phone/plaquep.json', 'phone/plaquep.webp', 'phone/plaquep-normal.webp', 'phone/plaquep-shape.webp', 'phone/plaquep-aux.webp'];   // (phones: the taller no-letters plaque at phone size, its text in HTML on it: about.js)
+      return ['plaque.json', 'plaque.webp', 'plaque-normal.webp', 'plaque-shape.webp', 'plaque-aux.webp', 'plaque-ink.webp',
+        'plaquen.webp', 'plaquen-normal.webp', 'plaquen-shape.webp'];
+    }
+    // the linked page's carved plaque (pages/about.html), fetched in idle time once the text is in, so it is in the
+    // cache when the page opens (no empty wall, no pop)
+    // (phones, 26 Nov: the whole page, all at once, as soon as the text is in, so a tap usually finds it ready)
+    const prefetch = () => {
+      if (PHONE()) { const a = document.querySelector('#intro a.i-me'); if (a) warmOnce(a.href).catch(() => {}); return; }
+      const idle = window.requestIdleCallback || ((f) => setTimeout(f, 300));
+      const files = aboutFiles();
+      const next = () => { const f = files.shift(); if (!f) return; idle(() => { fetch('/about/' + f, { priority: 'low' }).catch(() => {}).finally(next); }, { timeout: 4000 }); };
+      next();
+    };
+    if (window.__heroTextRevealed) prefetch(); else window.addEventListener('hero:text-revealed', () => setTimeout(prefetch, PHONE() ? 0 : 1500), { once: true });
     // back from the page (the back/forward cache keeps this one as it was: text gone): the text rises again
     window.addEventListener('pageshow', (e) => {
+      if (e.persisted && leaving) { leaving = false; holdScroll(false); }   // (back: the page scrolls again)
+      if (e.persisted && stopped) { stopped = false; if (hero.resumeDownloads) hero.resumeDownloads(); }   // (what the hand-off stopped)
       if (!e.persisted || !text.out) return;
-      text.out = null; text.done = false; text.reveal = true; text.t0 = null; text.rt = 0;
-      if (hero.exitCancel) hero.exitCancel();                                   // the live stone at once
-      const veil = document.getElementById('handoff-veil'); if (veil) veil.remove();
+      // (fahmi: no pop) the carvings rise back out of the bare wall the page was left on (the exit's frames the other
+      // way, from the first frame shown), the veil lifting over them; then the text comes in as it does
+      const textIn = () => { text.out = null; text.done = false; text.reveal = true; text.t0 = null; text.rt = 0; hero.kick && hero.kick(); };
+      const playing = hero.exitReturn && hero.exitReturn(textIn);
+      const veil = document.getElementById('handoff-veil');
+      if (veil) { veil.style.transition = 'opacity 0.25s ease'; veil.style.opacity = '0'; setTimeout(() => veil.remove(), 300); }
+      if (!playing) { if (hero.exitCancel) hero.exitCancel(); textIn(); }
       hero.kick && hero.kick();
     });
   }

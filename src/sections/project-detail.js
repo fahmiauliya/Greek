@@ -10,8 +10,8 @@
 // - On top, in the tab plaque's place (the tab plaque steps aside while it is open): the same silver plaque with one
 //   panel, Back (closes), the project's name, and x.
 // - The wall behind it is the room's own stone tile (fixed, at the room's scale); the columns' hover pauses.
-// - Overview (Beam's grid, 1480 max, 3 columns 285 / 542 / 285, 16 px gaps): the facts, an icon slot, the
-//   description and Visit site. Gallery: 7 rows 12 px apart (2-up, or one wide and one narrow), empty outlined panels.
+// - Overview beside the image (fahmi): the name, tags and facts on its left, the description and Visit site on its
+//   right, centred on its height, 48 px from it, up to 285 px wide; under it, side by side, below 1200 px. Gallery: 7 rows 12 px apart (2-up, or one wide and one narrow), empty outlined panels.
 //   Footer: "Let's Talk" and the links. Phones (under 760 px): one column, 16 px sides.
 // - Real projects (src/projects/shell.js: Selected 01 Beam, 02 Bifrost): their name on the plaque, their text in the
 //   overview, and their gallery from the Personal Website (its tiles in its pairing and proportions, at our width).
@@ -21,23 +21,36 @@
 //   paints its picture. Nothing of it runs once the page is closed.
 import { plaqueBarArt } from './game-nav.js';
 import { PLASTER, TILE, plasterTile } from '../projects/plaster.js';
-import { projectInfo, galleryShell, warm, coverPlace, preloadStills, stillImage, realSlugs, addStills } from '../projects/shell.js';
+import { projectInfo, hasPage, galleryShell, storyShell, warm, coverPlace, preloadStills, stillImage, realSlugs, addStills } from '../projects/shell.js';
+import { createStoryReveal } from './story-reveal.js';
+import { sound } from '../core/sound.js';
+import { watch as watchText, hide as hideText, reveal as revealText, show as showText } from '../core/blotch-reveal.js';
+import { createWaterTiles } from '../core/water-tile.js';
+import { OPEN_S_SHARED, OPEN_GLIDE } from './project-list.js';
 
+// the stone pills' grain (procedural: an SVG noise tile, dark specks at a low opacity)
+const GRAIN = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .2 0 0 0 0 .19 0 0 0 0 .17 1.4 0 0 0 -.45'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23n)' opacity='.1'/%3E%3C/svg%3E")`;
 const ROWS = ['even', 'wide-left', 'even', 'even', 'wide-right', 'even', 'even'];
 const HASH = /^#project\/([a-z]+)-(\d{2})$/;
 
 export function createProjectDetail({ sets, count, wall, reducedMotion = false, onOpen, onClose }) {
   const style = document.createElement('style');
   style.textContent = `
-  #pd { position: fixed; inset: 0; z-index: 40; overflow-y: auto; overscroll-behavior: contain;
+  #pd { --pdbar: 58px; position: fixed; inset: var(--pdbar) 0 0 0; z-index: 40; overflow-y: auto; overscroll-behavior: contain;
     background: rgb(${PLASTER.join(', ')}) var(--pd-plaster, none) repeat fixed 0 0 / ${TILE}px ${TILE}px;   /* the hero's light plaster (src/projects/plaster.js), fixed to the window as the room's stone was */
     color: rgba(29, 27, 24, 0.62); font: 400 12px/16.8px 'Geist', system-ui, sans-serif; letter-spacing: -0.24px; }
   #pd[hidden] { display: none; }
+  /* (fahmi, Nov 29) the wall goes on up behind the bar: when the bar lifts on the close the page's wall is there, not
+     the room. Only while the page is shown (hidden with it, and with .pd-closing once the close's picture has it) */
+  #pd::before { content: ''; position: fixed; top: 0; left: 0; right: 0; height: var(--pdbar); background: inherit; pointer-events: none; }
   #pd.pd-closing, #pd.pd-closing * { visibility: hidden !important; pointer-events: none !important; }   /* closed, its pieces still being taken down */
   #pd { scrollbar-width: thin; scrollbar-color: #c4c1bd transparent; }   /* a thin light-grey scrollbar, on the plaster */
   #pd::-webkit-scrollbar { width: 6px; } #pd::-webkit-scrollbar-track { background: transparent; } #pd::-webkit-scrollbar-thumb { background: #c4c1bd; border-radius: 3px; }
   html.pd-open { overflow: hidden; }
-  html.pd-bar-on .gn-wrap, html.pd-bar-on .gn-box { visibility: hidden !important; }
+  /* (Nov 29) the room's tab goes at the click (a short fade); the bar comes later, after the cover has grown */
+  .gn-wrap { transition: opacity .2s ease; }
+  html.pd-nav-off .gn-wrap { opacity: 0; }
+  html.pd-nav-off .gn-wrap, html.pd-nav-off .gn-box { visibility: hidden !important; transition: opacity .2s ease, visibility 0s linear .2s; }
   #pd-bar[hidden] { display: none; }
   #pd-bar { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 41; width: min(407px, calc(100vw - 32px)); aspect-ratio: 740 / 110; }
   #pd-bar .gn-art { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
@@ -46,15 +59,25 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   #pd-bar .pd-back { left: 2.4%; }
   #pd-bar .pd-x { right: 2.4%; }
   #pd-bar button svg { filter: drop-shadow(0 .75px .5px rgba(0, 0, 0, .9)); }
+  #pd-bar button { transition: color .2s ease; }
+  #pd-bar button svg { transition: transform .14s ease; }
   #pd-bar button:hover { color: #fff; }
-  #pd-bar button:active svg { transform: translateY(1px); }
+  #pd-bar button:hover svg { transform: translateY(-0.5px); }
+  #pd-bar button:active svg { transform: translateY(1px) scale(0.94); transition-duration: .06s; }
   #pd-bar button:focus-visible { outline: none; }
   #pd-bar button:focus-visible svg { filter: drop-shadow(0 0 2.5px rgba(236, 238, 241, .95)); }
   #pd-bar h1 { position: absolute; left: 13%; right: 13%; top: 24.79%; height: 52.07%; margin: 0; display: flex; align-items: center; justify-content: center; }
   #pd-bar h1 span { font: 400 12px/1 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; letter-spacing: .6px; text-transform: uppercase; white-space: nowrap;
     color: transparent; -webkit-background-clip: text; background-clip: text; background-image: linear-gradient(#ffffff, #f1f1f1 55%, #c8c9cb);
     -webkit-text-stroke: .3px #141415; filter: drop-shadow(0 .75px .5px rgba(0, 0, 0, .9)); }
-  #pd .pd-hero { padding-top: var(--btop, 22.8vh); display: flex; justify-content: center; }   /* the image, 15% bigger than the card */
+  #pd .pd-hero { position: relative; padding-top: var(--btop, 22.8vh); display: flex; justify-content: center; }   /* the image, 15% bigger than the card */
+  #pd:not(.pd-story) .pd-hero { min-height: 100vh; box-sizing: border-box; }   /* (a page of a name and a cover: its first screen to itself, the footer and the next project below) */
+  /* the overview beside the image (fahmi): the name, tags and facts on its left, the description and Visit site on its
+     right, each centred on the image's height, 48 px from it (as the room's titles), up to 285 px wide */
+  #pd .pd-side { position: absolute; top: var(--btop, 22.8vh); height: var(--bh, 48vh); box-sizing: border-box;
+    width: min(285px, calc((100% - var(--bw, 51.5vw)) / 2 - 48px - 4vw)); display: flex; flex-direction: column; justify-content: center; }
+  #pd .pd-l { right: calc(50% + var(--bw, 51.5vw) / 2 + 48px); }
+  #pd .pd-r { left: calc(50% + var(--bw, 51.5vw) / 2 + 48px); align-items: flex-start; }
   #pd .pd-img { flex: none; width: var(--bw, 51.5vw); height: var(--bh, 48vh); transform-origin: 0 0; will-change: transform; }
   #pd .pd-img > * { display: block; width: 100%; height: 100%; }
   #pd .pd-img > .pd-small { position: absolute; inset: 0; }   /* during a move: the card's own picture (exact at the card's size) */
@@ -62,21 +85,18 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   #pd .pd-img:not(.moving) > .pd-small, #pd .pd-img.moving > .pd-big { visibility: hidden; }
   #pd .pd-top { margin-top: var(--hgap, 8.2vh); padding: 0 4vw; }   /* the gallery: from 79.1% of the height, 4% sides, 2% gaps */
   #pd .pd-in { max-width: 1480px; margin: 0 auto; padding: 0 16px 16px; }
-  #pd .pd-over { min-height: 883px; display: grid; grid-template-columns: 285px 542px 285px; justify-content: center; align-items: center; gap: 16px; }
   #pd .pd-name { margin: 0; font: inherit; letter-spacing: 0.24px; color: rgba(29, 27, 24, 0.92); }
+  #pd .ps-vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }   /* (read out: the name is the bar's, big at the top) */
   #pd .pd-tags { margin: 2px 0 28px; }
   #pd dl { margin: 0; }
   #pd dl div { display: grid; grid-template-columns: 80px 1fr; gap: 20px; padding: 20px 0; border-top: 1px solid rgba(29, 27, 24, 0.12); }
   #pd dl div:first-child { border-top: 0; padding-top: 0; }
   #pd dt, #pd dd { margin: 0; }
-  #pd .pd-icon { aspect-ratio: 542 / 475; position: relative; display: grid; place-items: center; }
-  #pd .pd-icon::before { content: ''; position: absolute; width: 250px; aspect-ratio: 1; border-radius: 50%;
-    background: radial-gradient(circle, rgba(29, 27, 24, 0.2) 0.8px, transparent 1.3px) 0 0 / 7px 7px;
-    -webkit-mask: radial-gradient(closest-side, #000 30%, transparent); mask: radial-gradient(closest-side, #000 30%, transparent); }
-  #pd .pd-icon i { position: relative; width: 100px; aspect-ratio: 1; border-radius: 50%; border: 1.5px solid rgba(29, 27, 24, 0.16); background: rgb(232, 230, 231); }
   #pd .pd-txt p { margin: 0 0 16px; }
   #pd .pd-pill { display: inline-block; padding: 4px 12px; border-radius: 14px; border: 1px solid rgba(29, 27, 24, 0.25); color: rgba(29, 27, 24, 0.78); text-decoration: none; }
-  #pd .pd-pill:hover, #pd .pd-pill:focus-visible { border-color: rgba(29, 27, 24, 0.55); color: #1d1b18; outline: none; }
+  #pd .pd-pill { transition: border-color .25s ease, color .25s ease, background-color .25s ease, box-shadow .25s ease, transform .14s ease; }
+  #pd .pd-pill:hover, #pd .pd-pill:focus-visible { border-color: rgba(29, 27, 24, 0.6); color: #1d1b18; transform: translateY(-1px); outline: none; }   /* (no white, no shadow) */
+  #pd .pd-pill:active { transform: scale(0.96); border-color: rgba(29, 27, 24, 0.7); }
   #pd .pd-txt .pd-pill { margin-top: 40px; }
   #pd .pd-gal { display: grid; gap: 2vw; }
   #pd .pd-row { display: grid; grid-template-columns: 1fr 1fr; gap: 2vw; }
@@ -86,22 +106,195 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   #pd .pd-tile { position: relative; box-sizing: border-box; border: 1.5px solid rgba(29, 27, 24, 0.14); }
   #pd .pd-row.even .pd-tile { aspect-ratio: 734 / 585; }
   #pd .pd-tile span { position: absolute; left: 14px; bottom: 12px; font-size: 12px; line-height: 1; color: rgba(29, 27, 24, 0.3); }
-  #pd .pd-end { padding: 120px 0 56px; display: grid; justify-items: center; gap: 28px; }
-  #pd .pd-talk { display: flex; align-items: center; gap: 16px; font-size: 14px; line-height: 19.6px; letter-spacing: 0; color: rgba(29, 27, 24, 0.78); }
-  #pd .pd-talk .pd-pill { font-size: 14px; padding: 6px 16px; border-radius: 17px; }
+  /* the footer (fahmi's Figma 501:71): a full-width band, the line and the stone Let's Talk 16 px apart (the links row,
+     .pd-links, is left out of the page for now: its rules stay for when it comes back) */
+  #pd .pd-in.pd-foot { max-width: none; padding: 0; }
+  #pd .pd-end { box-sizing: border-box; display: flex; justify-content: center; padding: 120px 24px 88px; background: #ecebe9; }
+  #pd .pd-talk { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 12px 16px; text-align: center; }
+  #pd .pd-talk > span { font: 400 12px/24px 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; letter-spacing: -0.24px; text-transform: uppercase; color: #1d1b18; }
   #pd .pd-links { display: flex; gap: 20px; }
   #pd .pd-links a { color: rgba(29, 27, 24, 0.5); text-decoration: none; }
   #pd .pd-links a:hover, #pd .pd-links a:focus-visible { color: rgba(29, 27, 24, 0.9); outline: none; }
+  @media (max-width: 1199px) {                      /* no room beside the image: under it, side by side */
+    #pd .pd-hero { display: grid; grid-template-columns: 1fr 1fr; justify-items: center; gap: 40px 48px; padding-left: 4vw; padding-right: 4vw; }
+    #pd .pd-img { grid-column: 1 / -1; grid-row: 1; }
+    #pd .pd-side { position: static; height: auto; width: min(285px, 100%); justify-content: flex-start; grid-row: 2; }
+    #pd .pd-l { justify-self: end; } #pd .pd-r { justify-self: start; }
+  }
+  /* The story pages (fahmi's Figma: Beam 322:5, Bifrost 338:5): the About page's wall colour; the cover alone on the first screen, held
+     while the scroll switches it for the intro in the home hero text's blotches, step for step (story-reveal.js; the
+     first 0.8 screen of scroll; up rewinds it); then one fact per screen beside its visual, its line fading in once that screen is 40% in view;
+     the rest of the visuals scattered with a caption each; the footer; pushing on past the end fills a ring that opens
+     the next story. Sizes are his at 1440 px wide, scaled with the window (--u). */
+  #pd.pd-story { --u: calc(100vw / 1440); background: #ecebe9; }
+  #pd.pd-story .pd-hero { display: block; height: calc(200vh - 4px); padding: 0; }   /* (fahmi's Figma 501:16: the hero zone 1796 at 900 tall) */
+  #pd.pd-story .pd-stick { position: sticky; top: 0; height: calc(100vh - var(--pdbar)); box-sizing: border-box; padding-top: var(--st); }
+  #pd.pd-story .ps-cover { position: relative; width: var(--sw); height: var(--sh); margin: 0 auto; }
+  #pd.pd-story .pd-img { width: 100%; height: 100%; }
+  #pd .ps-gl { position: absolute; inset: 0; z-index: 5; display: block; width: 100%; height: 100%; pointer-events: none; }
+  #pd .ps-intro { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; color: transparent; }   /* (read out; drawn on the canvas) */
+  #pd .ps-intro p { margin: 0; }
+  #pd .ps-visit { position: absolute; z-index: 6; box-sizing: border-box; border-radius: 21px; cursor: pointer; -webkit-tap-highlight-color: transparent; color: transparent; font-size: 0; text-decoration: none; visibility: hidden; pointer-events: none; }   /* (over the drawn pill) */
+  #pd .ps-visit.on { visibility: visible; pointer-events: auto; }
+  #pd .ps-visit:focus { outline: none; } #pd .ps-visit:focus-visible { outline: 2px solid rgba(29, 27, 24, 0.35); outline-offset: 2px; }   /* (its look: the drawn stone pill, story-reveal.js) */
+  #pd.pd-story .pd-top { margin-top: 0; padding: 0; }
+  /* (fahmi, Nov 25: "the breath space of the image, not per image per screen") the beats and rows in the page's flow,
+     160 px clear from one visual's caption to the next visual (98 + 98 between beats, less the caption's 36 under its
+     visual; the rows 196 apart), the line beside a visual centred on it; at the window's edges they slide in and out (scrubbed, below) */
+  #pd .ps-beat { box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: calc(12 * var(--u)); padding: 98px calc(58 * var(--u)); }
+  #pd .ps-beat, #pd .ps-row { will-change: transform, opacity; }
+  #pd .ps-under, #pd .ps-pair { flex-direction: column; }
+  #pd .ps-under { gap: 48px; }   /* (its line opens it, above the image) */
+  #pd .ps-pair { gap: 56px; }
+  #pd .ps-col { flex: 1 1 0; min-width: 0; display: flex; justify-content: center; }
+  #pd .ps-two { display: flex; gap: calc(12 * var(--u)); }
+  #pd .ps-item { position: relative; flex: none; width: min(calc(var(--w) * var(--u)), var(--wmax, 100vw)); }
+  #pd .ps-right .ps-item, #pd .ps-left .ps-item { --wmax: calc((100vh - 124px) * var(--r)); }
+  #pd .ps-under .ps-item { --wmax: calc((100vh - 300px) * var(--r)); }
+  #pd .ps-pair .ps-item { --wmax: calc((100vh - 300px) * var(--r)); }
+  #pd .ps-item > figure { width: 100%; }
+  #pd.pd-story .pw-gal { --color-project: #f5f4f2; }   /* (a touch lighter than the wall, so each visual reads as one box: fahmi, Nov 24) */
+  #pd.pd-story .pw-gal figure > .pw-still { display: none; }   /* (its stills were made for the grid's sizes: the panel until its live tile) */
+  #pd .ps-cap { position: absolute; left: 0; top: calc(100% + 12px); margin: 0; white-space: nowrap; font: 400 12px/24px 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif;
+    letter-spacing: -0.02em; text-transform: uppercase; color: rgba(29, 27, 24, 0.5); }
+  #pd .ps-line { margin: 0; width: max(var(--lw), 440px); max-width: 100%; font: 400 16px/24px 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; letter-spacing: 0;
+    text-align: center; white-space: pre-line; color: rgb(29, 27, 24); }   /* (fahmi, Nov 24: it comes in in the hero text's blotches, core/blotch-reveal.js, not a fade) */
+  #pd .ps-rows { display: flex; flex-direction: column; gap: 196px; padding: 98px 0 40px; }
+  #pd .ps-row { display: flex; align-items: flex-start; }
+  #pd .ps-row .ps-item { margin-left: calc(var(--ml) * var(--u)); }
+  /* the next and previous projects (fahmi, Nov 25), the two ends alike: pushing on past the end drags the page up (and
+     pulling on at the very top drags it down) against a resistance, at most PULL_TOP; the ring and the project's name
+     slide in from the edge into the gap the page leaves, the ring filling; full, that project slides in. Nothing shows
+     at rest. --pull: the page's move (px, + down); --ring-y, --ring-o: each ring's own */
+  #pd > section, #pd > .pd-in { translate: 0 var(--pull, 0px); }
+  #pd .ps-pull { position: fixed; left: 0; right: 0; margin: 0 auto; width: max-content; max-width: calc(100vw - 32px); z-index: 6; display: flex; flex-direction: row; align-items: center; gap: 10px; pointer-events: none;
+    transform: translateY(var(--ring-y, 0px)); opacity: var(--ring-o, 0); }   /* (centred by its margins, the whole window wide to lay out in: one line on a phone too) */
+  #pd .ps-prev { top: var(--pdbar); padding-top: 19.5px; --ring-y: -100%; }   /* (under the bar) */
+  #pd .ps-next { bottom: 0; padding-bottom: 19.5px; --ring-y: 100%; }
+  #pd .ps-pull-l { margin: 0; padding: 4px 0; border: 0; background: none; display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; font: inherit; color: inherit; cursor: default; }   /* (one line, the ring at its left: (o) NEXT PROJECT · BEAM) */
+  #pd .ps-pull-l b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* (a long name on a phone: cut short, never wrapped) */
+  #pd .ps-pull-l span::after { content: '·'; margin-left: 8px; color: rgba(29, 27, 24, 0.35); }
+  #pd .ps-pull-l span { font: 400 12px/16px 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; letter-spacing: 0.04em; text-transform: uppercase; color: rgba(29, 27, 24, 0.5); }
+  #pd .ps-pull-l b { font: 400 12px/16px 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; letter-spacing: 0.04em; text-transform: uppercase; color: rgba(29, 27, 24, 0.88);
+    transition: transform .2s ease; }
+  /* the ring (fahmi's pick, Nov 29: Figma "Project pull · G × button" 594:216): a flat round button made like the bar's x
+     (29 px, #ebe9e5, the same hairline shadow) with an arrow in it, down for the next, up for the previous; the dark
+     ring fills around its edge from the top; full, the button is pressed (#e3e1dc) as that project opens */
+  #pd .ps-pull-b { position: relative; flex: none; width: 29px; height: 29px; border-radius: 50%; display: grid; place-items: center;
+    background: #ebe9e5; box-shadow: 0 0 0.5px rgba(0, 0, 0, 0.3), 0 1px 1.5px rgba(0, 0, 0, 0.05); color: #837e78; }
+  #pd .ps-pull.full .ps-pull-b { background: #e3e1dc; color: #34312c; }
+  #pd .ps-pull-r { position: absolute; inset: 0; display: block; transform: rotate(-90deg); }
+  #pd .ps-pull-a { position: relative; display: block; }
+  #pd .ps-pull circle { fill: none; stroke-width: 1.5; }
+  #pd .ps-pull-t { stroke: rgba(29, 27, 24, 0.08); }
+  #pd .ps-pull-f { stroke: #34312c; stroke-dasharray: 86.39; stroke-dashoffset: 86.39; }
+  /* its bar (fahmi's Figma 501:16, Frame 1 508:1927): a 56 px band at the top, two panels on a darker base,
+     2 px apart and 2 px clear of the page under them (the page starts at 58). Left: the project's number (a 20 px box)
+     and name, cut short before the right panel; right: Visit site (once past the intro) and x, 24 px in, 12 apart.
+     It fades in with the open and out with the close; its label and pills come in in the text's blotches */
+  #pd-bar.pd-story { top: 0; left: 0; right: 0; transform: none; width: auto; aspect-ratio: auto; height: 58px; box-sizing: border-box; padding-bottom: 2px;
+    display: flex; align-items: stretch; gap: 2px; background: #e0dfdd; transform: translateY(-100%); }
+  /* (fahmi, Nov 29) it slides down from the top once the cover has grown (0.4 s, no overshoot), opaque the whole
+     time; closing, it slides up first (0.25 s, ease in), the cover's close after it */
+  #pd-bar.pd-story.pd-in { transform: none; transition: transform .4s cubic-bezier(.2, .7, .2, 1); }
+  #pd-bar.pd-story.pd-out { transform: translateY(-100%); transition: transform .25s cubic-bezier(.4, 0, 1, 1); }
+  #pd-bar.pd-story.pd-now { transition: none; }
+  @media (prefers-reduced-motion: reduce) { #pd-bar.pd-story.pd-in, #pd-bar.pd-story.pd-out { transition: none; } }
+  #pd-bar.pd-story h1 { position: static; left: auto; right: auto; top: auto; flex: 1 1 0; min-width: 0; height: auto; margin: 0; box-sizing: border-box; padding: 8px 60px 8px 24px;
+    display: flex; align-items: center; justify-content: flex-start; gap: 4px; background: #ecebe9; border-radius: 0 0 4px 4px; }
+  #pd-bar.pd-story h1 span { font: 400 16px/24px 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; letter-spacing: -0.32px; text-transform: uppercase; white-space: nowrap;
+    color: #1d1b18; background: none; -webkit-text-stroke: 0; filter: none; }
+  #pd-bar.pd-story h1 .pd-bar-n { flex: none; width: 20px; text-align: center; }
+  #pd-bar.pd-story h1 .pd-bar-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  #pd-bar.pd-story .pd-bar-r { position: static; flex: none; box-sizing: border-box; padding: 12px 24px; display: flex; align-items: center; gap: 0; background: #ecebe9; border-radius: 0 0 0 4px; }
+  /* (fahmi, Nov 29) while Visit site is hidden the panel hugs the x alone (77 px, 61 on phones); when it turns on the
+     panel widens to Visit + 12 + x in 0.3 s, ease-out, and back the same way. The pill sits in a one-track grid that
+     grows 0fr -> 1fr, kept against the x (its 12 px as a margin) and clipped at the grid's left edge, so the x never moves */
+  #pd-bar.pd-story .pd-bar-vw { display: grid; grid-template-columns: 0fr; justify-content: end; align-self: stretch; overflow: hidden; transition: grid-template-columns .3s cubic-bezier(0, 0, .2, 1); }
+  #pd-bar.pd-story .pd-bar-vw.on { grid-template-columns: 1fr; }
+  #pd-bar.pd-story .pd-bar-vi { min-width: 0; display: flex; align-items: center; justify-content: flex-end; }
+  #pd-bar.pd-story .pd-bar-vi .pd-bar-visit { margin-right: 12px; }
+  @media (prefers-reduced-motion: reduce) { #pd-bar.pd-story .pd-bar-vw { transition: none; } }
+  #pd-bar.pd-story .pd-bar-visit { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.3s ease, visibility 0s linear 0.3s; }
+  #pd-bar.pd-story .pd-bar-visit.on { opacity: 1; visibility: visible; pointer-events: auto; transition: opacity .3s ease, visibility 0s; }
+  /* the close (Figma Bar pill 541:173, Close): flat, round, 29 px, two soft shadows, the 10 px x; pressed a shade darker */
+  #pd-bar.pd-story .pd-x { position: relative; top: auto; right: auto; flex: none; width: 29px; height: 29px; padding: 0; border: 0; border-radius: 16px; display: grid; place-items: center;
+    background: #ebe9e5; box-shadow: 0 0 0.5px rgba(0, 0, 0, 0.3), 0 1px 1.5px rgba(0, 0, 0, 0.05); color: #1d1b18; transition: none; }
+  #pd-bar.pd-story .pd-x:hover { color: #1d1b18; }
+  #pd-bar.pd-story .pd-x:active { background: #e3e1dc; }
+  #pd-bar.pd-story .pd-x svg { filter: none; transform: none; transition: none; }
+  /* (fahmi, Nov 29, his reference) hovered, a thin ring draws itself round the button clockwise from 12 (0.2 s); away,
+     its end runs back to 12 (0.25 s), from wherever it is. The keyboard's focus shows it too. It never takes the pointer */
+  #pd-bar.pd-story .pd-x-r { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+  #pd-bar.pd-story .pd-x-r circle { fill: none; stroke: rgba(52, 49, 44, 0.45); stroke-width: 1; stroke-dasharray: 100 100; stroke-dashoffset: 100;
+    stroke-opacity: 0; transition: stroke-dashoffset .25s cubic-bezier(.4, 0, .2, 1), stroke-opacity 0s linear .25s; }   /* (off once back at 12: no sliver at rest) */
+  @media (hover: hover) { #pd-bar.pd-story .pd-x:hover .pd-x-r circle { stroke-dashoffset: 0; stroke-opacity: 1; transition: stroke-dashoffset .2s cubic-bezier(0, 0, .2, 1), stroke-opacity 0s; } }
+  #pd-bar.pd-story .pd-x:focus-visible .pd-x-r circle { stroke-dashoffset: 0; stroke-opacity: 1; transition: stroke-dashoffset .2s cubic-bezier(0, 0, .2, 1), stroke-opacity 0s; }
+  @media (prefers-reduced-motion: reduce) { #pd-bar.pd-story .pd-x-r circle { transition: none !important; } }
+  #pd-bar.pd-story .pd-x-i .pd-x-s { visibility: hidden; }   /* (the two strokes: only while it turns in or out; at rest the one path, as drawn before) */
+  #pd-bar.pd-story .pd-bar-visit:focus-visible, #pd-bar.pd-story .pd-x:focus-visible { outline: 2px solid rgba(29, 27, 24, 0.35); outline-offset: 2px; }
+  #pd-bar.pd-story .pd-bar-visit:focus:not(:focus-visible), #pd-bar.pd-story .pd-x:focus:not(:focus-visible) { outline: none; }
+  /* the stone pills (Figma Bar pill 541:173 Visit site, Let's Talk 541:183): a 1.5 px bevel (its gradient) round a face
+     (its gradient, three soft lights, a faint grain, the label with a light under it, the inset shadows over it);
+     Rest / Hover / Pressed, nothing moves on a press (fahmi). The intro's is drawn the same way (story-reveal.js) */
+  .stone { --fh: 29px; --r: 16px; --ab: 173.79deg; --af: 174.16deg;
+    --b0: #fbfaf8; --b1: #e3e1dc; --b1s: 45%; --b2: #ada9a1; --f0: #f5f4f1; --f1: #ecebe8; --f1s: 55%; --f2: #dedcd7;
+    --g1: rgba(255, 255, 255, 0.2); --g2: rgba(143, 138, 128, 0.1); --g3: rgba(255, 255, 255, 0.35);
+    --tc: #34312c; --ts: 0.4px 0.4px 0 rgba(255, 255, 255, 0.85);
+    --sh: inset 0 -4px 5px rgba(0, 0, 0, 0.05), inset -0.75px -1.5px 1.6px rgba(0, 0, 0, 0.13), inset 0.5px 1px 0.6px rgba(255, 255, 255, 0.95);
+    position: static; flex: none; box-sizing: border-box; display: inline-flex; align-items: flex-start; padding: 1.5px; border: 0; border-radius: var(--r);
+    background: linear-gradient(var(--ab), var(--b0) 0%, var(--b1) var(--b1s), var(--b2) 100%); text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .stone > span { position: relative; display: flex; align-items: center; justify-content: center; box-sizing: border-box; height: var(--fh); padding: 0 14px; border-radius: calc(var(--fh) / 2);
+    background: ${GRAIN}, radial-gradient(100% 62.5% at 50% 100%, var(--g1), rgba(255, 255, 255, 0)), radial-gradient(62.5% 33.33% at 20% 36.67%, var(--g2), rgba(143, 138, 128, 0)),
+      radial-gradient(55.56% 31.25% at 74.44% 62.5%, var(--g3), rgba(255, 255, 255, 0)), linear-gradient(var(--af), var(--f0) 0%, var(--f1) var(--f1s), var(--f2) 100%);
+    font: 400 12px/24px 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; letter-spacing: -0.24px; text-transform: uppercase; white-space: nowrap; color: var(--tc); text-shadow: var(--ts); }
+  .stone > span::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--sh); pointer-events: none; }
+  @media (hover: hover) { .stone:hover { --b0: #efeeeb; --b1: #dddbd6; --b2: #bdbab3; --f0: #ebeae7; --f1: #e4e3df; --f2: #d8d6d1;
+    --g1: rgba(255, 255, 255, 0.12); --g2: rgba(143, 138, 128, 0.06); --g3: rgba(255, 255, 255, 0.21); --tc: #2b2925;
+    --sh: inset -0.75px -1.25px 1.4px rgba(0, 0, 0, 0.11), inset 0.5px 1px 0.6px rgba(255, 255, 255, 0.6); } }
+  .stone:active { --b0: #a9a59d; --b1: #d2d0ca; --b1s: 50%; --b2: #f7f6f3; --f0: #d4d2cd; --f1: #dddbd7; --f1s: 40%; --f2: #e5e4e0;
+    --g1: rgba(255, 255, 255, 0.08); --g2: rgba(143, 138, 128, 0.04); --g3: rgba(255, 255, 255, 0.14); --tc: #837e78; --ts: 0.4px 1px 0 rgba(255, 255, 255, 0.85);
+    --sh: inset -0.5px -1px 0.5px rgba(255, 255, 255, 0.5), inset 0.75px 2px 2.5px rgba(0, 0, 0, 0.26); }
+  .stone:focus { outline: none; } .stone:focus-visible { outline: 2px solid rgba(29, 27, 24, 0.35); outline-offset: 2px; }
+  .stone-talk { --fh: 31px; --r: 17px; --ab: 174.05deg; --af: 174.39deg; }
+  /* (fahmi, Nov 25) the story's sections on a thin line at the left: one short mark a section, the one in view longer and
+     dark, the count over them; a click scrolls there. Not over the cover's intro, not on phones */
+  #ps-nav { position: fixed; left: 8px; top: calc(50% + 29px); z-index: 42; transform: translateY(-50%); display: flex; flex-direction: column; align-items: flex-start;
+    opacity: 0; visibility: hidden; transition: opacity .35s ease, visibility 0s linear .35s; }
+  #ps-nav.on { opacity: 1; visibility: visible; transition: opacity .35s ease, visibility 0s; }
+  #ps-nav .ps-nav-n { margin: 0 0 8px; display: grid; font: 400 12px/14px 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; letter-spacing: 0; color: rgba(29, 27, 24, 0.4);
+    font-variant-numeric: tabular-nums; }
+  #ps-nav .ps-nav-n b { font-weight: 400; color: rgba(29, 27, 24, 0.85); }
+  #ps-nav button { display: flex; align-items: center; width: 16px; height: 5px; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  #ps-nav button i { display: block; width: 8px; height: 1px; background: rgba(29, 27, 24, 0.25); transition: width .3s cubic-bezier(.2,.7,.2,1), background-color .3s ease; }
+  #ps-nav button:hover i { width: 12px; background: rgba(29, 27, 24, 0.55); }
+  #ps-nav button.cur i { width: 16px; background: rgba(29, 27, 24, 0.85); }
+  #ps-nav button:focus-visible { outline: none; } #ps-nav button:focus-visible i { box-shadow: 0 0 0 1.5px rgba(29, 27, 24, 0.3); }
+  @media (max-width: 759px) { #ps-nav { display: none; } }
+  @media (max-width: 759px) {
+    /* (phones: the same 56 px bar and 2 px strip, 16 px in) */
+    #pd-bar.pd-story h1 { padding: 8px 16px; }
+    #pd-bar.pd-story .pd-bar-r { padding: 12px 16px; }
+    #pd .ps-beat { min-height: 0; padding: 50px 16px 14px; flex-direction: column; gap: 40px; }
+    #pd .ps-left { flex-direction: column-reverse; }
+    #pd .ps-two { flex-direction: column; gap: 56px; width: 100%; }
+    #pd .ps-item, #pd .ps-row .ps-item { width: 100%; margin-left: 0; }
+    #pd .ps-col { flex: none; }
+    #pd .ps-rows { padding: 16px 16px 0; }
+    #pd .ps-rows { gap: 100px; }
+    #pd .ps-row { flex-direction: column; gap: 100px; }
+  }
   @media (max-width: 759px) {
     #pd-bar { top: 2px; }
-    #pd .pd-over { min-height: 0; grid-template-columns: minmax(0, 1fr); gap: 32px; padding: 88px 0 56px; }
-    #pd .pd-icon { order: -1; aspect-ratio: auto; height: 260px; }
+    #pd .pd-hero { grid-template-columns: minmax(0, 1fr); padding-left: 16px; padding-right: 16px; gap: 32px; }
+    #pd .pd-side, #pd .pd-l, #pd .pd-r { justify-self: stretch; width: auto; grid-row: auto; }
     #pd .pd-txt .pd-pill { margin-top: 12px; }
     #pd .pd-row, #pd .pd-row.wide-left, #pd .pd-row.wide-right { grid-template-columns: minmax(0, 1fr); aspect-ratio: auto; }
     #pd .pd-row .pd-tile { aspect-ratio: 734 / 585; }
-    #pd .pd-talk { flex-direction: column; gap: 12px; }
   }
 `;
+  // (every #pd rule also holds for a page sliding out (.pd-ghost, goTo): the same look while it leaves)
+  style.textContent = style.textContent.replace(/#pd(?![-\w])/g, ':is(#pd, .pd-ghost)');
   document.head.appendChild(style);
 
   const el = document.createElement('div');
@@ -118,7 +311,62 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   const bar = document.createElement('nav');
   bar.id = 'pd-bar'; bar.hidden = true; bar.setAttribute('aria-label', 'Project');
   document.body.appendChild(bar);
-  const barOn = (v) => { bar.hidden = !v; document.documentElement.classList.toggle('pd-bar-on', v); };
+  const barOn = (v) => { bar.hidden = !v; document.documentElement.classList.toggle('pd-bar-on', v); if (!v) { bar.classList.remove('pd-in', 'pd-out', 'pd-now'); barOn.offAt = performance.now(); } };
+  const navOff = (v) => document.documentElement.classList.toggle('pd-nav-off', v);   // the room's tab away (at the click, until the close)
+  // (fahmi, Nov 29) the bar's entrance: 0.1 s after the cover's glide (project-list.js), 0.4 s down, its label and x
+  // riding down with it (no carve: the slide is what shows), all before the hand-over at OPEN_S
+  const BAR = { at: OPEN_S_SHARED * OPEN_GLIDE + 0.1, slide: 0.4, up: 0.25 };
+  const barT = { enter: 0, carve: 0 };
+  const barClear = () => { clearTimeout(barT.enter); clearTimeout(barT.carve); barT.enter = barT.carve = 0; };
+  const barText = () => bar.querySelectorAll('.pd-bar-visit, .pd-x, .pd-bar-l > span');
+  function barIn(slide) {                              // the bar onto the screen: sliding (its text with it) or at once
+    barClear();
+    if (!slide) { bar.classList.add('pd-now'); bar.classList.remove('pd-out'); bar.classList.add('pd-in'); for (const b of barText()) showText(b); void bar.offsetWidth; bar.classList.remove('pd-now'); return; }
+    bar.classList.remove('pd-out'); bar.classList.add('pd-in');
+  }
+  // (fahmi, Nov 29, his reference) the bar's x: in, its two strokes grow out of the centre (the second 40 ms behind)
+  // while it turns a quarter, -90 to 0 (0.3 s, starting 0.15 s before the bar lands); out, it turns on to 90 while the
+  // strokes shrink back into the centre (0.2 s, easing in), then gone. Drawn per frame; at rest, the one path as before
+  const bez = (x1, y1, x2, y2) => (t) => {              // a CSS cubic-bezier, solved for x
+    if (t <= 0) return 0; if (t >= 1) return 1;
+    let u = t; for (let i = 0; i < 8; i++) { const x = 3 * x1 * u * (1 - u) ** 2 + 3 * x2 * u * u * (1 - u) + u ** 3 - t, dx = 3 * x1 * (1 - u) ** 2 + 6 * (x2 - x1) * u * (1 - u) + 3 * (1 - x2) * u * u; if (Math.abs(x) < 1e-5 || !dx) break; u = Math.min(1, Math.max(0, u - x / dx)); }
+    return 3 * y1 * u * (1 - u) ** 2 + 3 * y2 * u * u * (1 - u) + u ** 3;
+  };
+  const X_IN = { at: BAR.at + 0.25, dur: 0.3, lag: 0.04, ease: bez(0.2, 0.7, 0.2, 1) }, X_OUT = { dur: 0.2, ease: bez(0.4, 0, 1, 1) };
+  function xDraw(btn, rot, s1, s2) {                   // the x mid-turn: two strokes of share s1, s2 of their length, centred
+    const svg = btn && btn.querySelector('.pd-x-i'); if (!svg) return;
+    const g = svg.querySelector('g'), all = svg.querySelector('.pd-x-all'), st = svg.querySelectorAll('.pd-x-s');
+    all.style.visibility = 'hidden'; g.setAttribute('transform', `rotate(${rot.toFixed(2)} 5 5)`);
+    [s1, s2].forEach((s, i) => { const e = st[i]; e.style.visibility = s > 0.002 ? 'visible' : 'hidden'; e.style.strokeDasharray = `${(2 * s).toFixed(4)} 2`; e.style.strokeDashoffset = (-(1 - s)).toFixed(4); });
+  }
+  function xRest(btn, shown) {                         // at rest: the x as drawn before, or nothing
+    const svg = btn && btn.querySelector('.pd-x-i'); if (!svg) return;
+    if (btn.__xr) { cancelAnimationFrame(btn.__xr); btn.__xr = 0; }
+    svg.querySelector('g').removeAttribute('transform'); svg.querySelector('.pd-x-all').style.visibility = shown ? '' : 'hidden';
+    for (const e of svg.querySelectorAll('.pd-x-s')) e.style.visibility = '';
+  }
+  function xPlay(btn, dir) {                           // 'in' or 'out'
+    if (!btn) return;
+    if (btn.__xr) cancelAnimationFrame(btn.__xr);
+    if (reducedMotion) { xRest(btn, dir === 'in'); return; }
+    let t0 = 0;
+    const f = (now) => {
+      if (!t0) t0 = now;
+      const t = (now - t0) / 1000;
+      if (dir === 'in') {
+        const k = Math.min(1, t / X_IN.dur), s1 = X_IN.ease(Math.min(1, t / (X_IN.dur - X_IN.lag))), s2 = X_IN.ease(Math.max(0, Math.min(1, (t - X_IN.lag) / (X_IN.dur - X_IN.lag))));
+        if (k >= 1) { btn.__xr = 0; xRest(btn, true); return; }
+        xDraw(btn, -90 * (1 - X_IN.ease(k)), s1, s2);
+      } else {
+        const k = Math.min(1, t / X_OUT.dur), e = X_OUT.ease(k);
+        if (k >= 1) { btn.__xr = 0; xRest(btn, false); return; }
+        xDraw(btn, 90 * e, 1 - e, 1 - e);
+      }
+      btn.__xr = requestAnimationFrame(f);
+    };
+    btn.__xr = requestAnimationFrame(f);
+  }
+  const barH = () => 58;   // (the bar and its 2 px strip: the page starts under them)
 
   const parse = (hash) => {
     const m = HASH.exec(hash || ''); if (!m) return null;
@@ -129,20 +377,59 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
 
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const nameOf = (p) => { const info = projectInfo(p.slug); return info ? info.title : `${p.label} ${nn(p.n)}`; };
+  const storyOf = (p) => { const i = p && projectInfo(p.slug); return i && i.story ? i : null; };
+  // the page's cover box in CSS px, in the window (the open lands on it, the close lifts off it): a story page's own
+  // (fahmi's Figma 501:16: 836 x 627 at 1440 x 900, 4 : 3, centred across, 137 px under the bar: y 195; smaller when
+  // the window is too short to keep 54 px under it; phones: the window's width less 16 a side, centred under the bar),
+  // otherwise the room's (--bw, --bh, --btop, under the bar)
+  const COVER_TOP = 58 + 137, COVER_FOOT = 54;
+  function coverBox(p) {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    if (storyOf(p)) {
+      const ph = vw < 760;
+      let w = ph ? vw - 32 : Math.round(Math.max(240, Math.min(vw * 836 / 1440, (vh - COVER_TOP - COVER_FOOT) * 4 / 3))); if ((vw - w) % 2) w -= 1;
+      const h = Math.round(w * 3 / 4);
+      // (fahmi, Nov 29) centred under the bar, the same gap above and below; a window too short for that keeps the old top
+      const mid = Math.round(barH() + (vh - barH() - h) / 2);
+      return { w, h, top: ph || (vh - barH() - h) / 2 >= COVER_FOOT ? mid : COVER_TOP };
+    }
+    return { w: Math.round(cssPx('--bw') || vw * 0.515), h: Math.round(cssPx('--bh') || vh * 0.48), top: cssPx('--btop') + barH() };
+  }
+  const setStoryBox = (p) => { const b = coverBox(p); el.style.setProperty('--sw', b.w + 'px'); el.style.setProperty('--sh', b.h + 'px'); el.style.setProperty('--st', (b.top - barH()) + 'px'); };
   function renderBar(p) {
-    const name = esc(nameOf(p));
-    bar.innerHTML = `${plaqueBarArt('pd')}
-        <button type="button" class="pd-back" aria-label="Back to projects"><svg width="14" height="12" viewBox="0 0 14 12" aria-hidden="true"><path d="M6 1.5 1.5 6 6 10.5M1.5 6h11" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>
-        <h1 id="pd-title"><span>${name}</span></h1>
-        <button type="button" class="pd-x" aria-label="Close project (Esc)"><svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="m2 2 8 8M10 2 2 10" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></button>`;
-    bar.querySelector('.pd-back').onclick = () => close();
+    const name = esc(nameOf(p)), info = projectInfo(p.slug), url = info && info.url;
+    bar.classList.add('pd-story'); bar.classList.remove('ps-on', 'inv');   // (fahmi, Nov 25: every page has the story's bar: the name, Visit site, x)
+    // (fahmi's Figma 501:16: the number from the showcase's order, 01 Beam .. 04 Avea, and the name; the close's x is
+    // the design's icon/close as it is)
+    bar.innerHTML = `<h1 id="pd-title" class="pd-bar-l"><span class="pd-bar-n">${nn(p.n)}</span><span class="pd-bar-name">${name}</span></h1>
+        <div class="pd-bar-r">${url ? `<span class="pd-bar-vw"><span class="pd-bar-vi"><a class="pd-bar-visit stone" href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="Visit the ${name} site (opens in a new tab)"><span>Visit site</span></a></span></span>` : ''}<button type="button" class="pd-x" aria-label="Close project (Esc)"><svg class="pd-x-r" width="29" height="29" viewBox="0 0 29 29" aria-hidden="true"><circle cx="14.5" cy="14.5" r="13.75" pathLength="100" transform="rotate(-90 14.5 14.5)"/></svg><svg class="pd-x-i" width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><g><path class="pd-x-all" d="M1.66667 1.66667L8.33333 8.33333M8.33333 1.66667L1.66667 8.33333" stroke-width="1.1667" stroke-linecap="round" stroke="currentColor"/><path class="pd-x-s" d="M1.66667 1.66667L8.33333 8.33333" pathLength="2" stroke-width="1.1667" stroke-linecap="round" stroke="currentColor"/><path class="pd-x-s" d="M8.33333 1.66667L1.66667 8.33333" pathLength="2" stroke-width="1.1667" stroke-linecap="round" stroke="currentColor"/></g></svg></button></div>`;
     bar.querySelector('.pd-x').onclick = () => close();
   }
+  // the next and the previous project (fahmi, Nov 25): in its own set, looping (Selected 1..8, Recent Work 1..7)
+  // (only the ones with a page: Selected 01..04 today; a page reached by its link alone, a card still to come, loops
+  // through its whole set)
+  const neighbour = (p, dir) => {
+    const N = typeof count === 'function' ? count(p.key) : count, slug = (n) => `${p.key}-${nn(n)}`;
+    let ns = []; for (let n = 1; n <= N; n++) ns.push(n);
+    if (hasPage(slug(p.n))) ns = ns.filter((n) => hasPage(slug(n)));
+    if (ns.length < 2) return null;
+    const i = ns.indexOf(p.n); return parse('#project/' + slug(ns[((i + dir) % ns.length + ns.length) % ns.length]));
+  };
+  const RING_SVG = (d) => '<span class="ps-pull-b"><svg class="ps-pull-r" viewBox="0 0 29 29" width="29" height="29" aria-hidden="true"><circle class="ps-pull-t" cx="14.5" cy="14.5" r="13.75"/><circle class="ps-pull-f" cx="14.5" cy="14.5" r="13.75"/></svg>'
+    + `<svg class="ps-pull-a" width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><path d="${d}" stroke="currentColor" stroke-width="1.1667" stroke-linecap="round" stroke-linejoin="round"/></svg></span>`;
+  const ARROW_DOWN = 'M5 1.8V8.2M2 5.2L5 8.2L8 5.2', ARROW_UP = 'M5 8.2V1.8M2 4.8L5 1.8L8 4.8';
+  function ringsHTML(p) {
+    const nx = neighbour(p, 1), pv = neighbour(p, -1);
+    return (nx ? `<div class="ps-pull ps-next" aria-hidden="true">${RING_SVG(ARROW_DOWN)}<p class="ps-pull-l"><span>Next project</span><b>${esc(nameOf(nx))}</b></p></div>` : '')
+      + (pv ? `<div class="ps-pull ps-prev" aria-hidden="true">${RING_SVG(ARROW_UP)}<p class="ps-pull-l"><span>Previous project</span><b>${esc(nameOf(pv))}</b></p></div>` : '');
+  }
   function renderPage(p) {
-    unmountLive();
+    unmountLive(); storyOff();
     let img = 0;
     const tile = () => `<div class="pd-tile"><span>Image ${nn(++img)}</span></div>`;
     const info = projectInfo(p.slug), name = esc(nameOf(p));
+    el.classList.toggle('pd-story', !!(info && info.story));
+    if (info && info.story) { renderStory(p, info, name); return; }
     const shell = info && galleryShell(p.slug);
     const gallery = info
       ? (shell ? `<section class="pd-top pw-gal" aria-label="Gallery">${shell}</section>` : '')   // (a cover-only project: no gallery)
@@ -160,29 +447,53 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
             <p>A second line on what it helps people do, and what the work covered.</p>
             <a class="pd-pill" href="#">Visit site ↗</a>`;
     el.innerHTML = `
-      <div class="pd-hero"><div class="pd-img" role="img" aria-label="${name}"></div></div>
+      <section class="pd-hero" aria-label="Overview">
+        <div class="pd-side pd-l">
+          <p class="pd-name">${name}</p>
+          <p class="pd-tags">${info ? esc(info.category || '') : 'Tag · Tag · Tag · Tag'}</p>
+          <dl>
+            ${facts}
+          </dl>
+        </div>
+        <div class="pd-img" role="img" aria-label="${name}"></div>
+        <div class="pd-side pd-r pd-txt">
+          ${text}
+        </div>
+      </section>
       ${gallery}
-      <div class="pd-in">
-        <section class="pd-over">
-          <div>
-            <p class="pd-name">${name}</p>
-            <p class="pd-tags">${info ? esc(info.category || '') : 'Tag · Tag · Tag · Tag'}</p>
-            <dl>
-              ${facts}
-            </dl>
-          </div>
-          <div class="pd-icon"><i></i></div>
-          <div class="pd-txt">
-            ${text}
-          </div>
-        </section>
+      <div class="pd-in pd-foot">
         <footer class="pd-end">
-          <div class="pd-talk"><span>Have something that want to discuss</span><a class="pd-pill" href="https://t.me/fahmiauliya" target="_blank" rel="noopener">Let’s Talk</a></div>
-          <div class="pd-links"><a href="#">GitHub</a><a href="#">LinkedIn</a><a href="#">X</a><a href="#">Dribbble</a></div>
+          <div class="pd-talk"><span>Have something you want to discuss?</span><a class="pd-talk-btn stone stone-talk" href="https://t.me/fahmiauliya" target="_blank" rel="noopener"><span>Let’s Talk</span></a></div>
         </footer>
-      </div>`;
+      </div>
+      ${ringsHTML(p)}`;
     el.querySelector('.pd-img').appendChild(coverEl(p));
     if (info) addStills(el.querySelector('section.pw-gal'), p.slug);   // (no-op when the shell has them already)
+    for (const a of el.querySelectorAll('a[href="#"]')) a.onclick = (e) => e.preventDefault();
+  }
+
+  // a story page (src/projects/shell.js story): the cover held on the first screens with its intro (read out here, drawn
+  // by story-reveal.js), the beats and rows round the visuals' slots (the same figures the gallery has, so its live
+  // tiles mount there), the footer, the pull ring
+  function renderStory(p, info, name) {
+    setStoryBox(p);
+    const s = info.story, visit = info.url ? `<a class="ps-visit" href="${esc(info.url)}" target="_blank" rel="noopener noreferrer" aria-label="Visit the ${name} site (opens in a new tab)">Visit site ↗</a>` : '';
+    el.innerHTML = `
+      <section class="pd-hero" aria-label="Overview">
+        <div class="pd-stick"><div class="ps-cover">
+          <div class="pd-img" role="img" aria-label="${name}"></div>
+          <div class="ps-intro">${(info.description || []).map((t) => `<p>${esc(t)}</p>`).join('')}</div>${visit}
+        </div></div>
+      </section>
+      <section class="pd-top pw-gal ps-gal" aria-label="The story">${storyShell(p.slug) || ''}</section>
+      <div class="pd-in pd-foot">
+        <footer class="pd-end">
+          <div class="pd-talk"><span>Have something you want to discuss?</span><a class="pd-talk-btn stone stone-talk" href="https://t.me/fahmiauliya" target="_blank" rel="noopener"><span>Let’s Talk</span></a></div>
+        </footer>
+      </div>
+      ${ringsHTML(p)}`;
+    el.querySelector('.pd-img').appendChild(coverEl(p));
+    addStills(el.querySelector('section.pw-gal'), p.slug);
     for (const a of el.querySelectorAll('a[href="#"]')) a.onclick = (e) => e.preventDefault();
   }
 
@@ -197,12 +508,13 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   // A coded cover has size-matched stills (a list of widths, tools/project-covers.mjs): the smallest at least as wide
   // as the page's cover box needs at this window and density is loaded (the same pixels as its live cover where they
   // hand over), and the choice is made again after a resize.
-  const stillWidth = (list) => {                       // (the width the cover's frame is drawn at in the page's box)
-    const bw = cssPx('--bw') || window.innerWidth * 0.92, bh = cssPx('--bh') || bw / 2.08;
-    const need = Math.round(806 * Math.max(bw / 806, bh / 706) * Math.min(window.devicePixelRatio || 1, 2));
+  const stillWidth = (list, slug) => {                       // (the width the cover's frame is drawn at in the page's box)
+    const b0 = coverBox(slug ? { slug } : null), bw = b0.w || window.innerWidth * 0.92, bh = b0.h || bw / 2.08;
+    const [fw, fh] = (slug && projectInfo(slug) && projectInfo(slug).cover) || [806, 706];   // (its own design frame: Almanac's is 836 x 627)
+    const need = Math.round(fw * Math.max(bw / fw, bh / fh) * Math.min(window.devicePixelRatio || 1, 2));
     return list.find((w) => w >= need) || list[list.length - 1];
   };
-  const coverSrc = (slug) => { const v = realCovers[slug]; return Array.isArray(v) ? `/projects/${slug}/cover-${stillWidth(v)}.webp` : `/projects/${slug}/cover.webp`; };
+  const coverSrc = (slug) => { const v = realCovers[slug]; return Array.isArray(v) ? `/projects/${slug}/cover-${stillWidth(v, slug)}.webp` : `/projects/${slug}/cover.webp`; };
   const loadCover = (slug) => {
     const src = coverSrc(slug), have = realImgs.get(slug);
     if (have && have.dataset.src === src) return Promise.resolve();
@@ -288,7 +600,8 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   function copyOf(c, cls) { const n = document.createElement('canvas'); n.width = c.width; n.height = c.height; n.getContext('2d').drawImage(c, 0, 0); n.className = cls; return n; }
   function coverEl(p) {                                  // the page's image: made at its own size (sharp), and the card's picture for the move
     const dpr = Math.min(window.devicePixelRatio || 1, 2), f = document.createDocumentFragment();
-    f.appendChild(copyOf(cardCover(p, Math.round(cssPx('--bw') || window.innerWidth * 0.515), Math.round(cssPx('--bh') || window.innerHeight * 0.48), dpr), 'pd-big'));
+    const b = coverBox(p);
+    f.appendChild(copyOf(cardCover(p, b.w, b.h, dpr), 'pd-big'));
     f.appendChild(copyOf(cardCover(p, Math.round(cssPx('--cw') || window.innerWidth * 0.448), Math.round(cssPx('--ch') || window.innerHeight * 0.418), dpr), 'pd-small'));
     return f;
   }
@@ -305,7 +618,8 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   // picture of a page with its pieces mounted is the open's picture of its shell (and walks a few dozen elements)
   const pageElements = () => {
     const out = [], w = document.createTreeWalker(el, NodeFilter.SHOW_ELEMENT, { acceptNode(e) {
-      if (e.classList.contains('pd-live')) return NodeFilter.FILTER_REJECT;
+      if (e.classList.contains('pd-live') || e.classList.contains('ps-gl')) return NodeFilter.FILTER_REJECT;   // (the reveal: the pictures show the cover)
+      if (e.classList.contains('ps-pull')) return NodeFilter.FILTER_REJECT;   // (the next / previous rings: unseen at rest, never in the picture)
       const f = e.parentElement && e.parentElement.closest('section.pw-gal figure');
       return f && !(e.parentElement === f && (e.classList.contains('beam-visual-preview') || e.classList.contains('pw-still'))) ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT;
     } });
@@ -318,7 +632,8 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     if (cv.width !== Math.round(vw * dpr) || cv.height !== Math.round(vh * dpr)) { cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr); }   // (kept when the size is the same: no new 24 MB buffer per paint)
     const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.fillStyle = `rgb(${PLASTER.join(',')})`; g.fillRect(0, 0, vw, vh);   // the page's plaster, tiled from the window's top left as the CSS has it
-    if (plaster) for (let y = 0; y < vh; y += TILE) for (let x = 0; x < vw; x += TILE) g.drawImage(plaster, x, y, TILE, TILE);
+    const flat = !!storyOf(p); if (flat) { g.fillStyle = '#ecebe9'; g.fillRect(0, 0, vw, vh); }   // (a story page: the About page's flat wall)
+    if (plaster && !flat) for (let y = 0; y < vh; y += TILE) for (let x = 0; x < vw; x += TILE) g.drawImage(plaster, x, y, TILE, TILE);
     const box = (r, cs, bw) => {
       const rad = cs.borderTopLeftRadius.endsWith('%') ? r.width * parseFloat(cs.borderTopLeftRadius) / 100 : parseFloat(cs.borderTopLeftRadius) || 0;
       g.beginPath(); g.roundRect(r.left + bw / 2, r.top + bw / 2, r.width - bw, r.height - bw, Math.max(0, Math.min(rad - bw / 2, (r.height - bw) / 2)));
@@ -338,14 +653,6 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
           : (e.classList.contains('pw-still') ? stillImage(e.getAttribute('src')) || e : e);   // (a tile's still: decoded ahead, shell.js)
         const sw = src.naturalWidth || src.width, sh = src.naturalHeight || src.height;
         if (sw && sh) { const k = Math.max(r.width / sw, r.height / sh), dw = sw * k, dh = sh * k; g.save(); g.beginPath(); g.rect(r.left, r.top, r.width, r.height); g.clip(); g.drawImage(src, r.left + (r.width - dw) / 2, r.top + (r.height - dh) / 2, dw, dh); g.restore(); }
-      }
-      if (e.classList.contains('pd-icon')) {                       // its ::before: dots 7 px apart, faded out from the middle
-        const bs = getComputedStyle(e, '::before'), D = parseFloat(bs.width), cx = r.left + r.width / 2, cy = r.top + r.height / 2, R = D / 2;
-        for (let y = 3.5; y < D; y += 7) for (let x = 3.5; x < D; x += 7) {
-          const q = Math.hypot(x - R, y - R) / R; if (q >= 1) continue;
-          g.fillStyle = `rgba(29,27,24,${(0.2 * Math.min(1, (1 - q) / 0.7)).toFixed(3)})`;
-          g.beginPath(); g.arc(cx - R + x, cy - R + y, 1.05, 0, 7); g.fill();
-        }
       }
       for (const n of e.childNodes) {
         if (n.nodeType !== 3 || !n.textContent.trim()) continue;
@@ -395,30 +702,366 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   }
 
   // ---------------------------------------------------------------- open and close (the strip plays the move)
+  // a story page's motion: the scroll switches the cover for the intro (story-reveal.js), following it exactly over the
+  // first REVEAL_VH of a screen (the cover is pinned for one): stop and it stops, scroll up and it rewinds; each fact's line fades in once its screen is 40% in view, and stays; at the end, pushing
+  // on fills the ring at the bottom (it drains once you stop) and a full ring opens the next story. A flick's momentum
+  // running into the end does not count: only a new push (after a pause), or one still growing once it has sat there
+  // 0.3 s; a touch counts only the finger's own moves.
+  let reveal = null, beatIo = null;
+  const REVEAL_VH = 0.8;                             // (the text is whole by about 0.6 of it, then holds while still pinned)
+  const revealAt = () => { if (reveal) reveal.set(el.scrollTop / (REVEAL_VH * window.innerHeight)); };
+  // The next and the previous project (fahmi, Nov 25): at the end, pushing on fills the ring under the footer and a
+  // full ring opens the next project; at the very top, pulling up (wheel up, or a finger down) fills one under the bar
+  // and opens the previous. Each drains once you stop. Only a fresh gesture at the edge counts (a pause first, or one
+  // still growing once it has sat there 0.3 s): a flick's momentum into the edge, or the scroll that opened the page
+  // (LOCK_MS), never does. A touch counts only the finger's own moves.
+  const PULL_PX = 520, PULL_TOUCH = 220, RING = 86.39, LOCK_MS = 700, PULL_TOP = 140, HOLD_MS = 1000;   // (HOLD_MS: fahmi, Nov 25: a pull let go stays a second, so a new drag carries it on)   // (wheel px / finger px for a full pull; the ring's length; the page's most move)   // (px of wheel / of finger for a full ring; drain per s; the ring's length)
+  // (fahmi, Nov 29) letting go never jumps: scrolling back unwinds the pull with the wheel (UNWIND_PX a full one, twice
+  // as fast as it winds), held only REV_HOLD_MS after that; let go, held HOLD_MS, then the page eases back from where it
+  // is (ease-out cubic, SETTLE_MS + SETTLE_PER_MS for a full pull's 140 px), the ring and its name following
+  const UNWIND_PX = 260, REV_HOLD_MS = 150, SETTLE_MS = 250, SETTLE_PER_MS = 200;
+  const offOf = (v) => PULL_TOP * (1 - (1 - v) * (1 - v)), vOf = (off) => 1 - Math.sqrt(Math.max(0, 1 - off / PULL_TOP));
+  const UNWIND_TAU = 0.06;                           // (s: an unwind's wheel steps followed smoothly, not stepped)
+  const mkPull = (dir) => ({ dir, v: 0, ring: null, armed: false, last: 0, prev: 0, edgeAt: 0, input: 0, hold: HOLD_MS, settle: null, goal: null, t: 0, raf: 0 });
+  const pulls = { next: mkPull(1), prev: mkPull(-1) };
+  const pull = { going: false, touch: false, ty: 0, lock: 0 };
+  const atEnd = () => el.scrollTop + el.clientHeight >= el.scrollHeight - 2;
+  const atTop = () => el.scrollTop <= 0;
+  function pullSet(q, v) {
+    const was = q.v; q.v = Math.max(0, Math.min(1, v));
+    // its sound (fahmi, Nov 26): an inhale following the ring from rest; let go, it fades; full, a bell (goTo)
+    if (q.v > 0 && !q.snd && was === 0) q.snd = sound.pull();
+    if (q.snd) { if (q.v > 0) q.snd.set(q.v); else { q.snd.release(); q.snd = null; } }
+    const px = (o) => (reducedMotion ? 0 : PULL_TOP * (1 - (1 - o.v) * (1 - o.v)));
+    el.style.setProperty('--pull', (px(pulls.prev) - px(pulls.next)).toFixed(1) + 'px');   // (the page with the pull: down at the top, up at the end)
+    if (!q.ring) return;
+    const h = q.ring.offsetHeight || 90, p = px(q), y = reducedMotion ? (q.v > 0 ? 0 : h) : Math.max(0, h - p);
+    q.ring.style.setProperty('--ring-y', (q.dir < 0 ? -y : y).toFixed(1) + 'px');
+    q.ring.style.setProperty('--ring-o', Math.min(1, q.v * 2.5).toFixed(3));
+    q.ring.querySelector('.ps-pull-f').style.strokeDashoffset = (RING * (1 - q.v)).toFixed(2);
+    q.ring.classList.toggle('full', q.v >= 1);   // (full: the button pressed, as that project opens)
+  }
+  function pullTick(q, now) {
+    q.raf = 0;
+    if (pull.going || !q.ring) return;
+    const dt = q.t ? Math.min(1 / 20, (now - q.t) / 1000) : 1 / 60; q.t = now;
+    if (q.goal !== null) {                           // (unwinding: the page follows the wheel's goal, eased)
+      const off = offOf(q.v), to = offOf(q.goal), nx = off + (to - off) * (1 - Math.exp(-dt / UNWIND_TAU));
+      if (Math.abs(to - nx) < 0.3) { pullSet(q, q.goal); q.goal = null; } else pullSet(q, vOf(nx));
+    } else if (!pull.touch && now - q.input > q.hold) {   // (let go: held a moment, to be dragged on; then the page eases back from where it is)
+      if (!q.settle) { if (q.snd) { q.snd.release(); q.snd = null; } const off = offOf(q.v); q.settle = { off, t0: now, dur: SETTLE_MS + SETTLE_PER_MS * off / PULL_TOP }; }
+      const k = Math.min(1, (now - q.settle.t0) / q.settle.dur), e = 1 - Math.pow(1 - k, 3);
+      pullSet(q, k >= 1 ? 0 : vOf(q.settle.off * (1 - e)));
+    }
+    if (q.v > 0) q.raf = requestAnimationFrame((t) => pullTick(q, t)); else { q.t = 0; q.armed = false; q.settle = null; q.goal = null; }   // (back at rest: a new pull arms afresh)
+  }
+  function pullUnwind(q, dv) {                        // a wheel step the other way: the goal goes back, the page follows it
+    if (pull.going || !q.ring) return;
+    q.input = performance.now(); q.hold = REV_HOLD_MS; q.settle = null;
+    q.goal = Math.max(0, (q.goal === null ? q.v : q.goal) + dv);
+    if (!q.raf) { q.t = 0; q.raf = requestAnimationFrame((t) => pullTick(q, t)); }
+  }
+  function pullAdd(q, dv, hold = HOLD_MS) {           // (any input stops a settle; the pull goes on from where it is)
+    if (pull.going || !q.ring) return;
+    q.input = performance.now(); q.hold = hold; q.settle = null; q.goal = null;
+    pullSet(q, q.v + dv);
+    if (q.v <= 0) { q.armed = false; return; }        // (unwound to rest: as a reset did)
+    if (q.v >= 1) { if (q.snd) { q.snd.complete(); q.snd = null; } pull.going = true; setTimeout(() => goTo(q.dir), 180); return; }   // (a beat on the full ring)
+    if (q.v > 0 && !q.raf) { q.t = 0; q.raf = requestAnimationFrame((t) => pullTick(q, t)); }
+  }
+  // (fahmi, Nov 25) the next project slides in from below as this one goes up and out the top, one strip, both moving
+  // together from where the pull left this one (the previous: the mirror, down). This page's own nodes (its live tiles
+  // still running in them) move into a fixed layer for the slide; the next page is rendered at once in the page itself,
+  // at its top, a window below; both ride one offset over SWAP_MS, then the old layer and its tiles go.
+  const SWAP_MS = 800;
+  function goTo(dir) {                                 // the next (1) or previous (-1) project, in this page's place (and its history entry's)
+    const next = cur && neighbour(cur, dir);
+    if (!next || el.hidden) { pull.going = false; pullSet(pulls.next, 0); pullSet(pulls.prev, 0); return; }
+    const was = pushed, vh = el.clientHeight || window.innerHeight;   // (the page's own height: it starts under the bar)
+    let ghost = null, oldLive = null, y0 = 0;
+    if (!reducedMotion) {
+      y0 = parseFloat(el.style.getPropertyValue('--pull')) || 0;
+      // the page sliding out: this page's own nodes in a copy of the page's box (its classes and sizes, .pd-ghost: the
+      // page's rules hold for it), scrolled where this one is, so it looks the same as it leaves
+      document.documentElement.classList.add('project-vt-close');   // (its tiles hold as they are while it slides: useNearView)
+      ghost = document.createElement('div');
+      ghost.className = el.className.replace('pd-closing', '') + ' pd-ghost';
+      ghost.style.cssText = el.style.cssText; ghost.style.setProperty('--pull', '0px');
+      ghost.style.overflow = 'hidden'; ghost.style.pointerEvents = 'none'; ghost.setAttribute('aria-hidden', 'true');
+      const st = el.scrollTop;
+      for (const n of [...el.childNodes]) if (!(n.classList && n.classList.contains('ps-pull'))) ghost.appendChild(n);
+      document.body.appendChild(ghost); ghost.scrollTop = st;
+      ghost.style.transform = `translate3d(0, ${Math.round(y0)}px, 0)`;
+      oldLive = live; live = null;                    // (kept running through the slide: taken down after it)
+    }
+    close({ fromHistory: true, animate: false });
+    history.replaceState(was ? { pd: next.slug } : null, '', '#project/' + next.slug);
+    show(next, { push: false }); pushed = was;
+    el.style.overflowY = 'hidden'; clearTimeout(goTo.hold);
+    const done = () => {
+      document.documentElement.classList.remove('project-vt-close');
+      if (ghost) ghost.remove();
+      if (oldLive && oldLive.ctl) oldLive.ctl.destroy();
+      el.style.transform = '';
+      pull.lock = performance.now() + LOCK_MS; pull.rested = false;
+      crinkleHold = performance.now() + 1500;          // (the pull's own wheel momentum scrolling the new page on: no crinkle)
+      // (the push's own momentum would scroll the new page on: it starts at its top, held there a moment)
+      goTo.hold = setTimeout(() => { el.style.overflowY = ''; }, 300);
+    };
+    if (!ghost) { done(); return; }
+    pull.going = true; goTo.busy = true;               // (no input, no close, while it slides)
+    let t0 = 0; const end = -dir * vh;
+    const ease = (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2);
+    const frame = (now) => {
+      if (!t0) t0 = now;
+      const t = Math.min(1, (now - t0) / SWAP_MS), y = Math.round(y0 + (end - y0) * ease(t));
+      // (whole pixels, the two overlapping by one: no hairline of the room between them)
+      ghost.style.transform = `translate3d(0, ${y}px, 0)`;
+      el.style.transform = t < 1 ? `translate3d(0, ${y + dir * (vh - 1)}px, 0)` : '';
+      if (t < 1) requestAnimationFrame(frame); else { pull.going = false; goTo.busy = false; done(); }
+    };
+    el.style.transform = `translate3d(0, ${Math.round(y0) + dir * (vh - 1)}px, 0)`;
+    requestAnimationFrame(() => requestAnimationFrame(frame));   // (the new page's first paint before the move starts: no stutter in it)
+  }
+  // a wheel step at an edge: armed by a fresh push (a pause before it), or a growing one, or a mouse wheel's even steps
+  function edgeStep(q, d, now, gap, prev, at) {
+    if (!at) { if (q.v === 0) q.armed = false; q.edgeAt = 0; return; }   // (a pull still out, the page scrolled off the edge by an unwind: stays armed, to go on from there)
+    if (!q.edgeAt) q.edgeAt = now;
+    if (q.v > 0 && q.armed) { pullAdd(q, d / PULL_PX); return; }   // (a pull still held: the drag carries it on)
+    if (now < pull.lock || !pull.rested) { q.armed = false; return; }   // (only once the hand has rested since the page opened)
+    // (the top: only a fresh or growing push, not a wheel still spinning up into it: a fast scroll to the top stops there)
+    if (!q.armed) q.armed = (gap > 140 && now - q.edgeAt > 40) || (now - q.edgeAt > 300 && d > prev + 0.5);   // (a fast scroll into either end stops there)
+    if (q.armed) pullAdd(q, d / PULL_PX);
+  }
+  el.addEventListener('wheel', (e) => {
+    if (!cur || pull.going) return;
+    const now = performance.now(), d = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? window.innerHeight : 1);
+    const gap = now - (pulls.next.last || 0), prevD = pulls.next.prev;
+    pulls.next.last = pulls.prev.last = now; pulls.next.prev = d; pulls.prev.prev = -d;
+    if (gap > 350 && now > pull.lock) pull.rested = true;
+    const N = pulls.next, P = pulls.prev;
+    if (d > 0) {
+      // (scrolling the other way unwinds a pull with the wheel, no jump; the page scrolls as ever meanwhile)
+      if (P.v > 0) pullUnwind(P, -d / UNWIND_PX); else P.armed = false;
+      edgeStep(N, d, now, gap, prevD, atEnd());
+    } else if (d < 0) {
+      if (N.v > 0) pullUnwind(N, d / UNWIND_PX); else N.armed = false;
+      edgeStep(P, -d, now, gap, -prevD, atTop());
+    }
+  }, { passive: true });
+  el.addEventListener('touchstart', (e) => { pull.touch = true; pull.ty = e.touches[0].clientY; }, { passive: true });
+  el.addEventListener('touchmove', (e) => {
+    if (!cur || pull.going || performance.now() < pull.lock) return;
+    const y = e.touches[0].clientY, dy = pull.ty - y; pull.ty = y;
+    const N = pulls.next, P = pulls.prev;
+    if (atEnd() && (dy > 0 || N.v > 0)) pullAdd(N, dy / PULL_TOUCH);
+    if (atTop() && (dy < 0 || P.v > 0)) pullAdd(P, -dy / PULL_TOUCH);
+  }, { passive: true });
+  const touchUp = () => {
+    pull.touch = false;
+    for (const q of [pulls.next, pulls.prev]) { q.input = performance.now(); q.hold = HOLD_MS; q.settle = null; if (q.v > 0 && !q.raf && !pull.going) { q.t = 0; q.raf = requestAnimationFrame((t) => pullTick(q, t)); } }
+  };
+  el.addEventListener('touchend', touchUp, { passive: true });
+  el.addEventListener('touchcancel', touchUp, { passive: true });
+  // the showcase's cursor water on the page's pictures (fahmi, Nov 25; core/water-tile.js): the cover (on a story page
+  // only while its intro is not over it) and the visuals, by their stills; not the ones that keep moving (their still,
+  // the first frame, would show a jump): Beam's upload, Bifrost's hero, background, binary wave and carousel. Only
+  // while the page is open and still (not while it scrolls, opens or closes).
+  const STILL_ONLY = { 'selected-01': ['14'], 'selected-02': ['motion-02', 'motion-03', 'motion-12', 'motion-04'] };
+  let scrolledAt = 0, storyTiles = null;
+  fetch('/projects/story-tiles.json').then((r) => (r.ok ? r.json() : null)).then((j) => { storyTiles = j; }, () => {});
+  const stills = new Map();                              // src -> its Image (loading or loaded)
+  const storyStill = (src) => { let i = stills.get(src); if (!i) { i = new Image(); i.decoding = 'async'; i.src = src; stills.set(src, i); } return i.complete && i.naturalWidth ? i : null; };
+  const water = createWaterTiles({
+    targets: () => {
+      if (!cur || el.hidden) return [];
+      const out = [], skip = STILL_ONLY[cur.slug] || [];
+      const pi = el.querySelector('.pd-img'), big = pi && pi.querySelector('canvas.pd-big');
+      if (big && (!reveal || reveal.p === 0)) out.push({ el: pi, src: () => big });
+      // a story page's visuals: their own pictures as laid out there (tools/capture_story_stills.mjs, one set at a
+      // 2048 px window: they keep their proportions at every width), each loaded the first time it is hovered
+      if (el.classList.contains('pd-story')) {
+        const set = storyTiles && storyTiles[cur.slug]; if (!set) return out;
+        for (const f of el.querySelectorAll('.ps-gal figure[data-tile]')) {
+          const k = f.dataset.tile; if (skip.includes(k) || !set.keys.includes(k)) continue;
+          out.push({ el: f, src: () => storyStill(`/projects/${cur.slug}/story-${set.width}/${k}.webp`) });
+        }
+        return out;
+      }
+      for (const f of el.querySelectorAll('figure[data-tile]')) {
+        if (skip.includes(f.dataset.tile)) continue;
+        const img = f.querySelector('img.pw-still'); if (img) out.push({ el: f, src: () => img });
+      }
+      return out;
+    },
+    allowed: () => !!cur && !el.hidden && !el.classList.contains('pd-closing') && performance.now() - scrolledAt > 150,
+    zIndex: 40,                                          // (over the page, under its bar: a picture scrolled under it stays under it)
+  });
+  el.addEventListener('scroll', () => {
+    scrolledAt = performance.now(); water.hide();
+    if (!cur) return;
+    revealAt();
+    secsAt();
+    barVisit();
+  }, { passive: true });
+
+  // the bar's Visit site: only once the intro's own pill (.ps-visit) has gone up under the bar; back up, gone again
+  function barVisit() {
+    const v = bar.querySelector('.pd-bar-visit'); if (!v) return;
+    const iv = el.querySelector('.ps-visit');
+    const on = !iv || iv.getBoundingClientRect().bottom < barH();
+    v.classList.toggle('on', on); v.parentElement.parentElement.classList.toggle('on', on);   // (the panel widens with it: .pd-bar-vw)
+  }
+  function storyOff() {
+    secsOff();
+    if (beatIo) { beatIo.disconnect(); beatIo = null; }
+    if (reveal) { reveal.destroy(); reveal = null; }
+    for (const q of [pulls.next, pulls.prev]) { if (q.raf) cancelAnimationFrame(q.raf); if (q.snd) q.snd.release(); Object.assign(q, mkPull(q.dir), { snd: null }); }
+    Object.assign(pull, { touch: false, going: false });
+  }
+  function storyOn(p) {
+    storyOff();
+    // every page: the rings, the name, the sections and their marks
+    pulls.next.ring = el.querySelector('.ps-next'); pulls.prev.ring = el.querySelector('.ps-prev'); pullSet(pulls.next, 0); pullSet(pulls.prev, 0);
+    pull.lock = performance.now() + LOCK_MS; pull.rested = false;
+    secsOn();
+    const info = storyOf(p); bar.classList.toggle('ps-on', !!info);
+    if (!info) return;
+    const box = el.querySelector('.ps-cover');
+    if (box) reveal = createStoryReveal({ box, cover: box.querySelector('.pd-img'), paras: info.description || [], visit: box.querySelector('.ps-visit'), reducedMotion });
+    revealAt();
+    barVisit();
+    const beats = el.querySelectorAll('.ps-beat'); if (!beats.length) return;
+    if (reducedMotion || !('IntersectionObserver' in window)) { for (const b of beats) b.classList.add('in'); return; }
+    beatIo = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { e.target.classList.add('in'); beatIo.unobserve(e.target); } }, { root: el, threshold: 0.4 });
+    for (const b of beats) beatIo.observe(b);
+  }
+  window.addEventListener('resize', () => { if (cur) { setStoryBox(cur); if (reveal) { reveal.resize(); revealAt(); } secsMeasure(); secsAt(); } }, { passive: true });
+
+  // ---------------------------------------------------------------- the story's sections (fahmi, Nov 25)
+  // Every beat and every row is a screen of its own. As one leaves the middle of the window it slides up (SEC_Y px) and
+  // fades out, and the next rises from SEC_Y px below as it comes in: set from the scroll position itself, each frame it
+  // moves (no clock, no snap: still when the scroll is still; back up, it plays back). The two overlap, so there is no
+  // empty screen between them. With reduced motion they simply scroll. And the navigator at the left (#ps-nav): one
+  // mark a section, the one nearest the middle current, a click scrolls it to the middle.
+  // (fahmi, Nov 25: pictures share the screen now) by their edges: one arriving rises from SEC_Y px below and comes in
+  // as its top edge goes from the window's bottom to EDGE of a window above it; one leaving goes up and out as its
+  // bottom edge goes from EDGE of a window down to the top. Whatever is in the middle is always clear. Not the first
+  // section (the cover and its intro: their own motion) nor the last (the page's end stays still).
+  const SEC_Y = 100, EDGE = 0.3;
+  let secs = [], secTop = [], secH = [], secNav = null, secRaf = 0, secCur = -1, crinkleHold = 0;
+  function secsMeasure() {
+    if (!secs.length) return;
+    for (const s of secs) { s.style.transform = ''; s.style.opacity = ''; }
+    const top0 = el.getBoundingClientRect().top - el.scrollTop;
+    secTop = secs.map((s) => s.getBoundingClientRect().top - top0); secH = secs.map((s) => s.offsetHeight);
+  }
+  function secsApply() {
+    secRaf = 0; if (!secs.length) return;
+    const vh = el.clientHeight || window.innerHeight, mid = el.scrollTop + vh / 2;   // (the page under the bar)
+    let best = 0, bd = Infinity;
+    const st = el.scrollTop, last = secs.length - 1;
+    secs.forEach((s, i) => {
+      const dist = secTop[i] + secH[i] / 2 - mid;
+      if (Math.abs(dist) < bd) { bd = Math.abs(dist); best = i; }
+      if (reducedMotion || i === 0 || i === last || s.classList.contains('pd-hero')) return;
+      const top = secTop[i] - st, bottom = top + secH[i];
+      const kin = Math.min(1, Math.max(0, (vh - top) / (EDGE * vh))), kout = Math.min(1, Math.max(0, bottom / (EDGE * vh)));
+      const ease = (k) => k * k * (3 - 2 * k), k = ease(Math.min(kin, kout));
+      const y = kin < kout ? SEC_Y * (1 - ease(kin)) : -SEC_Y * (1 - ease(kout));
+      s.style.transform = k < 1 ? `translate3d(0, ${y.toFixed(1)}px, 0)` : '';
+      s.style.opacity = k < 1 ? k.toFixed(3) : '';
+    });
+    if (secNav) {
+      secNav.classList.toggle('on', secs.length > 1 && !el.classList.contains('pd-closing'));
+      if (best !== secCur) {
+        // (fahmi, Nov 26: a paper crinkle as the line steps down the page; one however many lines it skips; none going up,
+        // as a page opens or its lines are rebuilt (secCur -1), or while a pull or a slide to the next project is on)
+        if (secCur >= 0 && best > secCur && !pull.going && !goTo.busy && !pulls.next.v && !pulls.prev.v && performance.now() >= Math.max(pull.lock, crinkleHold)) sound.crinkle();
+        secCur = best;
+        secNav.querySelectorAll('button').forEach((b, i) => { b.classList.toggle('cur', i === best); if (i === best) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
+      }
+    }
+  }
+  const secsAt = () => { if (secs.length && !secRaf) secRaf = requestAnimationFrame(secsApply); };
+  function secsOn() {
+    secsOff();
+    secs = [...el.querySelectorAll('.pd-hero, .ps-beat, .ps-row, .pd-gal > .pd-row')]; if (!secs.length) return;
+    secNav = document.createElement('nav'); secNav.id = 'ps-nav'; secNav.setAttribute('aria-label', 'Sections');
+    secNav.innerHTML = secs.map((_, i) => `<button type="button" aria-label="Section ${i + 1} of ${secs.length}"><i></i></button>`).join('');
+    secNav.querySelectorAll('button').forEach((b, i) => b.addEventListener('click', () => {   // (its middle to the window's; a tall one: its top)
+      const vh = el.clientHeight || window.innerHeight, top = secH[i] > vh ? secTop[i] : secTop[i] + secH[i] / 2 - vh / 2;
+      el.scrollTo({ top: Math.max(0, top), behavior: reducedMotion ? 'auto' : 'smooth' });
+    }));
+    document.body.appendChild(secNav);
+    secsMeasure(); secCur = -1; secsApply();
+  }
+  function secsOff() {
+    if (secRaf) cancelAnimationFrame(secRaf); secRaf = 0;
+    for (const s of secs) { s.style.transform = ''; s.style.opacity = ''; }
+    secs = []; secTop = []; secH = []; secCur = -1;
+    if (secNav) { secNav.remove(); secNav = null; }
+  }
+
   let cur = null, pushed = false, began = null, handOff = null;
   const CLOSE_MS = 1350;                             // the close's reveal (project-list.js CLOSE_S, 1.2 s) and a little
   const onKey = (e) => { if (e.key === 'Escape') close(); };
   function begin(p, { push = true } = {}) {          // the move starts: the plaque takes the tabs' place, the link updates
-    began = p; renderBar(p); barOn(true); warmUp(p);
+    // (the band fades in with the open; kept as it is when another page takes this one's place: goTo, Back)
+    const fresh = bar.hidden && performance.now() - (barOn.offAt || 0) > 100;
+    began = p; renderBar(p); navOff(true); warmUp(p);
+    // (fahmi, Nov 29) a fresh open: nothing at the click but the tab going; the bar waits above the window (opaque,
+    // off-screen) and slides down after the cover has grown, its label and x on it the whole way. Replacing
+    // another page (next / previous, Back): it stays as it is
+    if (fresh && !reducedMotion) {
+      bar.classList.add('pd-now'); bar.classList.remove('pd-in', 'pd-out'); barOn(true); void bar.offsetWidth; bar.classList.remove('pd-now');
+      barClear(); barT.t0 = performance.now(); barT.enter = setTimeout(() => { barT.enter = 0; barIn(true); }, BAR.at * 1000);
+      const xb = bar.querySelector('.pd-x'); xRest(xb, false); clearTimeout(barT.x); barT.x = setTimeout(() => { barT.x = 0; xPlay(xb, 'in'); }, X_IN.at * 1000);
+    } else { barOn(true); barIn(false); }
     if (onOpen) onOpen(p);
     if (push) { history.pushState({ pd: p.slug }, '', '#project/' + p.slug); pushed = true; }
     document.addEventListener('keydown', onKey);
   }
   function show(p, { push = true } = {}) {           // the page itself, at once (where the stretch lands)
     if (!began || began.slug !== p.slug) begin(p, { push });
+    // (no move came before: a direct link, reduced motion, a card off screen) the bar there at once; after a move it is
+    // already in (or on its way): left as it is
+    if (barT.enter && performance.now() - (barT.t0 || 0) < BAR.at * 1000 - 50 && !bar.classList.contains('pd-in')) {
+      barIn(false); clearTimeout(barT.x); barT.x = 0; xPlay(bar.querySelector('.pd-x'), 'in');   // (its x turns in once, as the page shows)
+    }
     cur = p; began = null;
     renderPage(p);
     el.hidden = false; el.scrollTop = 0;
     document.documentElement.classList.add('pd-open');
-    bar.querySelector('.pd-x').focus({ preventScroll: true });
+    bar.querySelector('.pd-x').focus({ preventScroll: true, focusVisible: false });   // (no focus ring unless the keyboard moves it)
+    storyOn(p);
     mountLive(p);
+    // (fahmi, Nov 24: the hero text's appear on every text) the page's text blocks come in in blotches as they scroll
+    // into view and go out again when scrolled back up past (the bar's label comes in with the bar, begin)
+    if (texts) texts.stop();
+    texts = watchText(el.querySelectorAll('.pd-name, .pd-tags, .ps-line, .ps-cap, .pd-talk > span, .pd-links'));
   }
+  let texts = null;
   function close({ fromHistory = false, animate = !reducedMotion } = {}) {
-    if (el.hidden || !cur || el.classList.contains('pd-closing')) return;
+    if (el.hidden || !cur || el.classList.contains('pd-closing') || goTo.busy) return;
     const p = cur; cur = null;
     if (live && live.ctl) live.ctl.stop();                            // nothing mounts or unmounts from here
+    if (reveal) reveal.to(0, 0.45);                                   // (a story page: the cover back while it scrolls to its top)
+    pull.going = true;
     document.removeEventListener('keydown', onKey);
-    barOn(false); bar.innerHTML = '';
+    // (its buttons go out the same way, then the bar; at once when another page takes its place)
+    const gen = (close.gen = (close.gen || 0) + 1), btns = [...bar.querySelectorAll('.pd-bar-visit, .pd-x, .pd-bar-l > span')];
+    // (fahmi, Nov 29) animated: the bar slides up first (its text with it), the cover's close starts once it is up;
+    // the room's tab comes back 0.47 s into that close (as before). At once otherwise
+    barClear(); clearTimeout(barT.x); barT.x = 0;
+    if (animate && btns.length) {
+      xPlay(bar.querySelector('.pd-x'), 'out');                         // (its x turns out as the bar lifts)
+      bar.classList.remove('pd-in'); bar.classList.add('pd-out');
+      setTimeout(() => { if (close.gen === gen && !cur && !began) { barOn(false); bar.innerHTML = ''; } }, BAR.up * 1000 + 20);
+      setTimeout(() => { if (close.gen === gen && !cur && !began) navOff(false); }, (BAR.up + 0.47) * 1000);
+    } else { barOn(false); bar.innerHTML = ''; navOff(false); }
+    if (texts) { texts.stop(); texts = null; }
+    if (secNav) { secNav.remove(); secNav = null; }                  // (the section marks go with the bar)
     if (!fromHistory) {
       if (pushed) history.back();                                     // the entry the open added
       else history.replaceState(null, '', '#' + p.tab);               // opened from the link: back to the room's tab
@@ -431,9 +1074,11 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
         setTimeout(() => t.ctl.teardown(() => { if (live !== t) return; live = null; el.classList.remove('pd-closing'); el.hidden = true; el.innerHTML = ''; }), CLOSE_MS);
       } else { unmountLive(); el.hidden = true; el.innerHTML = ''; }
       document.documentElement.classList.remove('pd-open');
+      storyOff();
       if (onClose) onClose(p);
     };
-    if (animate && handOff) handOff(p, hide); else hide();
+    if (animate && handOff && btns.length && !reducedMotion) setTimeout(() => { if (close.gen === gen) handOff(p, hide); }, BAR.up * 1000);
+    else if (animate && handOff) handOff(p, hide); else hide();
   }
 
   window.addEventListener('popstate', () => {
@@ -455,5 +1100,5 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   }
 
   const project = (key, n) => { const set = sets.find(([k]) => k === key); return { key, label: set[1], tab: set[2], n, slug: `${key}-${nn(n)}` }; };
-  return { project, begin, warm: warmUp, isReal: (p) => !!projectInfo(p.slug), firstStills: (p) => preloadStills(p.slug, { first: true }), show, close, paint, parse, coverLight, wallTile, realCanvas, cardCover, get el() { return el; }, get wallReady() { return Promise.all([wallReady, coversReady]); }, setHandOff(fn) { handOff = fn; }, get current() { return cur; } };
+  return { project, begin, coverBox, isStory: (p) => !!storyOf(p), warm: warmUp, isReal: (p) => !!projectInfo(p.slug), firstStills: (p) => preloadStills(p.slug, { first: true }), show, close, paint, parse, coverLight, wallTile, realCanvas, cardCover, get el() { return el; }, get wallReady() { return Promise.all([wallReady, coversReady]); }, setHandOff(fn) { handOff = fn; }, get current() { return cur; } };
 }

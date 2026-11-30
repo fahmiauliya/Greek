@@ -1,0 +1,72 @@
+/* A trader's profile (Portfolio v1.0 372:1164, 656.4 x 523.5): Almanac's profile page at 0.4153x (its 1440 px page
+   drawn 598 px wide) over the dithered artwork at half strength. Everything below is the product's 1x; Figma's
+   strokes sit inside a box and take no room, so the hairlines are inset shadows. */
+.pf { position: relative; width: 656.4px; height: 523.5px; overflow: hidden; background: #080808; }
+.pf-art { position: absolute; left: -89px; top: -294.2px; width: 834px; height: 1112px; transform: scaleX(-1); opacity: .5; object-fit: cover; pointer-events: none; }
+.pf-win { position: absolute; left: 29px; top: 74.925px; width: 598px; height: 373.75px; overflow: hidden; background: #0d0d0d; }
+.pf-page { width: 1440px; transform-origin: 0 0; }
+.pf-page .almc-nav .menu span:nth-child(2) { color: #fff; box-shadow: inset 0 -1px #8d8da5; }
+.pf-mono { font-family: var(--alm-mono); text-transform: uppercase; white-space: nowrap; }
+
+.pf-main { padding: 0 64px; background: #0d0d0d; }
+.pf-sec { display: flex; flex-direction: column; align-items: center; }
+.pf-sec.a { box-shadow: inset 1px 0 #1b1b1b, inset -1px 0 #1b1b1b, inset 0 -1px #1b1b1b; }
+.pf-sec.c { box-shadow: inset 1px 0 #1b1b1b, inset -1px 0 #1b1b1b, inset 0 -1px #1b1b1b; background: #0d0d0d; }
+.pf-box { width: 806px; padding: 8px; background: #0d0d0d; display: flex; }
+.pf-box.h { box-shadow: inset 1px 0 #1b1b1b, inset -1px 0 #1b1b1b, inset 0 -1px #1b1b1b; }
+.pf-box.s { box-shadow: inset 0 0 0 1px #1b1b1b; gap: 8px; }
+
+/* an L corner mark: `--c` its colour, `--l` its arm, `--t` its weight, `--o` its offset from the corner */
+.pf-l { position: absolute; width: var(--l); height: var(--l); border: 0 solid var(--c); pointer-events: none; }
+.pf-l.tl { left: var(--o); top: var(--o); border-left-width: var(--t); border-top-width: var(--t); }
+.pf-l.tr { right: var(--o); top: var(--o); border-right-width: var(--t); border-top-width: var(--t); }
+.pf-l.bl { left: var(--o); bottom: var(--o); border-left-width: var(--t); border-bottom-width: var(--t); }
+.pf-l.br { right: var(--o); bottom: var(--o); border-right-width: var(--t); border-bottom-width: var(--t); }
+
+/* the trader card */
+.pf-card { position: relative; flex: 1; display: flex; gap: 69px; align-items: flex-start; padding: 16px; background: linear-gradient(#1c1c1c, #121111);
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
+.pf-who { flex: 1; display: flex; gap: 16px; align-items: center; }
+.pf-av { display: block; position: relative; width: 64px; height: 64px; flex: none; overflow: hidden; background: #fff; }
+.pf-av > i { position: absolute; left: 0; top: 0; width: 50%; height: 100%; background: #c8d7ef; }
+.pf-av > i + i { top: 50%; width: 100%; height: 50%; background: #52ad95; }
+.pf-av::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 2.667px rgba(255,255,255,.2); }
+.pf-avw { display: block; position: relative; flex: none; }
+.pf-name { display: flex; flex-direction: column; gap: 8px; }
+.pf-name b { font: 400 20px/28.9px var(--alm-mono); letter-spacing: .6px; color: #fff; }
+.pf-name span, .pf-rank span { font: 400 14px/19.26px var(--alm-mono); letter-spacing: .42px; color: #8f8f8f; }
+.pf-rank { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
+.pf-rank > div { display: flex; gap: 8px; align-items: center; }
+.pf-rank b { font: 500 24px/26.49px var(--alm-sans); letter-spacing: -.24px; color: #fff; }
+
+/* the four stats */
+.pf-stat { position: relative; flex: 1 1 0; min-width: 0; height: 120px; display: flex; flex-direction: column; gap: 16px; align-items: center; justify-content: center;
+  background: linear-gradient(#1c1c1c, #121111); box-shadow: 0 0 0 1px #0d0d0d, inset 0 0 0 1px rgba(255,255,255,.2); }
+.pf-ic { position: relative; width: 32px; height: 32px; display: grid; place-items: center; background: linear-gradient(#1c1c1c, #121111); box-shadow: inset 0 0 0 .727px rgba(255,255,255,.2); }
+.pf-ic img { width: 18px; height: 18px; display: block; }
+.pf-sv { display: flex; flex-direction: column; gap: 4px; align-items: center; }
+.pf-sv b { font: 500 14px/19.26px var(--alm-mono); letter-spacing: .42px; color: #fff; font-variant-numeric: tabular-nums; }
+.pf-sv span { display: flex; gap: 2px; align-items: center; font: 400 12px/16.86px var(--alm-mono); letter-spacing: .36px; color: #8f8f8f; }
+.pf-sv span img { width: 12px; height: 12px; display: block; }
+
+/* active positions */
+.pf-ttl { width: 806px; padding: 12px 16px; background: #0d0d0d; box-shadow: inset 1px 0 #1b1b1b, inset -1px 0 #1b1b1b, inset 0 1px #1b1b1b;
+  font: 500 16px/21.67px var(--alm-sans); color: rgba(255,255,255,.8); }
+.pf-tbl { width: 806px; background: #0d0d0d; box-shadow: inset 0 0 0 1px #1b1b1b; display: flex; flex-direction: column; }
+.pf-tr { display: flex; box-shadow: inset 0 -1px #1b1b1b; }
+.pf-tr > div { flex: none; display: flex; align-items: center; padding: 0 16px; }
+.pf-tr.h > div { height: 44px; justify-content: flex-end; box-shadow: inset 0 -1px rgba(255,255,255,.1); font: 400 14px/19.26px var(--alm-mono); letter-spacing: .42px;
+  text-transform: uppercase; color: #8f8f8f; white-space: nowrap; }
+.pf-tr.h > div:nth-child(1) { width: 206px; justify-content: flex-start; }
+.pf-tr.h > div:nth-child(n+2) { width: 200px; }
+.pf-tr.r > div { height: 65px; justify-content: flex-end; }
+.pf-tr.r > div:nth-child(1) { width: 318px; justify-content: flex-start; gap: 8px; }
+.pf-tr.r > div:nth-child(2) { width: 88px; }
+.pf-tr.r > div:nth-child(n+3) { width: 200px; }
+.pf-mk { position: relative; width: 40px; height: 40px; flex: none; overflow: hidden; background: linear-gradient(#1c1c1c, #121111); }
+.pf-mk img { width: 100%; height: 100%; display: block; }
+.pf-mk::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
+.pf-mt { font: 500 14px/19.26px var(--alm-sans); color: #fff; white-space: nowrap; }
+.pf-v { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; white-space: nowrap; text-transform: uppercase; }
+.pf-v b { font: 500 14px/19.26px var(--alm-mono); letter-spacing: .42px; color: #fff; font-variant-numeric: tabular-nums; }
+.pf-v span { font: 400 12px/16.86px var(--alm-mono); letter-spacing: .36px; color: #7bb95c; }

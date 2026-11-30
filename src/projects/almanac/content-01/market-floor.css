@@ -1,0 +1,34 @@
+/* Visual 01's market grid (MarketFloor.tsx), at the product's 1x size: the toolbar and the trade cards of the
+   "Less Busy" homepage (a 437 px cell, 8 px round the card). Figma's strokes sit inside a box and take no room, so
+   the hairlines here are inset shadows, not borders. */
+.mf-grid { position: relative; padding: 0 64px; background: #0d0d0d; }
+.mf-col { box-shadow: inset 1px 0 #1b1b1b, inset -1px 0 #1b1b1b; padding: 16px 0; display: flex; flex-direction: column; gap: 8px; }
+.mf-rows { display: flex; flex-direction: column; }
+.mf-row { display: flex; }
+.mf-cell { flex: 1 1 0; min-width: 0; padding: 8px; background: #0d0d0d; display: flex; flex-direction: column; justify-content: center; }
+.mf-row:first-child .mf-cell { box-shadow: inset 0 1px #1b1b1b; }
+
+.mf-card { position: relative; overflow: hidden; display: flex; flex-direction: column; }
+.mf-card::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.05); pointer-events: none; }
+.mf-head { position: relative; background: #121212; padding: 16px 16px 0; display: flex; flex-direction: column; gap: 8px; }
+.mf-path { display: flex; justify-content: space-between; align-items: flex-start; }
+.mf-path span { font: 400 12px/1.4 var(--alm-sans); color: #b8b8b8; }
+.mf-path i { width: 24px; height: 24px; opacity: 0.54; display: grid; place-items: center; }
+.mf-title { display: flex; align-items: center; gap: 8px; }
+.mf-icon { position: relative; width: 44px; height: 44px; flex: none; overflow: hidden; outline: 1px solid rgba(255, 255, 255, 0.2); outline-offset: -1px; background: linear-gradient(to bottom, #1c1c1c, #121111); }
+.mf-icon img { position: absolute; object-fit: cover; }
+.mf-title p { flex: 1; min-width: 0; margin: 0; font: 500 14px/1.4 var(--alm-sans); color: #fff; }
+.mf-odds { background: #121212; padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.mf-line { display: flex; align-items: center; justify-content: space-between; }
+.mf-line .v, .mf-line .p { font: 400 14px/1.4 var(--alm-mono); letter-spacing: 0.42px; text-transform: uppercase; color: #fff; white-space: nowrap; }
+.mf-line .r { display: flex; align-items: center; gap: 12px; }
+.mf-yn { display: flex; gap: 6px; }
+.mf-yn > span { display: flex; }
+.mf-yn b { position: relative; width: 50px; display: flex; align-items: center; justify-content: center; padding: 6px 8px; box-shadow: inset 0 0 0 1px #000, inset 0 0 0 2px rgba(255, 255, 255, 0.1);
+  font: 500 14px/16px var(--alm-mono); letter-spacing: 0.42px; text-transform: uppercase; }
+.mf-yn .y { color: #7ab95b; background: linear-gradient(180deg, rgba(99, 158, 70, 0.12), rgba(122, 185, 91, 0.12)), linear-gradient(180deg, #1c1c1c, #121111); }
+.mf-yn .n { color: #ff5751; background: linear-gradient(180deg, rgba(233, 39, 32, 0.12), rgba(248, 103, 98, 0.12)), linear-gradient(180deg, #1c1c1c, #121111); }
+.mf-foot { position: relative; background: #121212; box-shadow: inset 0 1px rgba(255, 255, 255, 0.05); padding: 16px; display: flex; align-items: center; justify-content: space-between; }
+.mf-chip { display: flex; align-items: center; padding: 6px 10px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.2); border-radius: 320px; background: linear-gradient(to bottom, #1c1c1c, #121111);
+  font: 500 12px/1 var(--alm-mono); letter-spacing: 0.72px; text-transform: uppercase; white-space: nowrap; }
+.mf-meta { display: flex; gap: 4px; font: 400 12px/1.4 var(--alm-mono); letter-spacing: 0.36px; text-transform: uppercase; color: #b8b8b8; white-space: nowrap; }

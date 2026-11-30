@@ -1,0 +1,71 @@
+/* Almanac Market (fahmi's 3rd project, Figma "Almanac Market - Mega Design File" rBuv5BZxufe7unOJby53MN): its type and
+   colours as the product's own tokens (base/text, base/fill, base/stroke), and the kit's pieces (kit.tsx). Everything
+   is drawn at the product's own 1x size; a scene scales it (SceneFit, or a transform on a group). */
+@font-face { font-family: 'Almanac Mono'; src: url('/projects/almanac-fonts/jetbrains-mono-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: block; }
+@font-face { font-family: 'Almanac Mono'; src: url('/projects/almanac-fonts/jetbrains-mono-latin-500-normal.woff2') format('woff2'); font-weight: 500; font-display: block; }
+@font-face { font-family: 'Almanac Sans'; src: url('/projects/almanac-fonts/inter-latin-400-normal.woff2') format('woff2'); font-weight: 400; font-display: block; }
+@font-face { font-family: 'Almanac Sans'; src: url('/projects/almanac-fonts/inter-latin-500-normal.woff2') format('woff2'); font-weight: 500; font-display: block; }
+
+.alm {
+  --alm-text-white: #ffffff;
+  --alm-text-gray: #666666;
+  --alm-text-muted: #8d8da5;          /* gray/gray-futuristic/500 */
+  --alm-text-success: #247f4e;
+  --alm-text-danger: #c44945;
+  --alm-gain: #6fb33f;                 /* the leaderboard's profit green */
+  --alm-fill-medium: #121212;
+  --alm-fill-strong: #0d0d0d;
+  --alm-stroke-strong: #0d0d0d;
+  --alm-stroke-muted: #1b1b1b;          /* base/stroke/strong-muted */
+  --alm-stroke-white: rgba(255, 255, 255, 0.1);   /* base/stroke/alpha-white-800 */
+  --alm-stroke-white-2: rgba(255, 255, 255, 0.2);
+  --alm-corner-dark: rgba(0, 0, 0, 0.6);
+  --alm-banner: #2f4a1f;
+  --alm-mono: 'Almanac Mono', 'JetBrains Mono', ui-monospace, monospace;
+  --alm-sans: 'Almanac Sans', Inter, system-ui, sans-serif;
+  font-family: var(--alm-sans);
+  color: var(--alm-text-white);
+  -webkit-font-smoothing: antialiased;
+}
+.alm * { box-sizing: border-box; }
+.alm-mono { font-family: var(--alm-mono); text-transform: uppercase; line-height: 1.4; white-space: nowrap; }
+
+/* the dark gradient fill of buttons and chips (Bg/dark-gradient) */
+.alm-btn-bg { background: linear-gradient(to bottom, #1c1c1c, #121111); }
+
+/* Yes / No: a 1 px near-black frame round a 1 px white-alpha gradient button (the file's "-" button) */
+.alm-yn { width: 50px; height: 32px; border: 1px solid var(--alm-stroke-strong); display: flex; }
+.alm-yn > span { flex: 1; display: flex; align-items: center; justify-content: center; border: 1px solid var(--alm-stroke-white);
+  background: linear-gradient(to bottom, #1c1c1c, #121111); font: 500 14px/1.4 var(--alm-mono); letter-spacing: 0.42px; text-transform: uppercase;
+  text-shadow: 0 0.5px 0.5px rgba(0, 0, 0, 0.25); transition: background-color .2s, filter .2s; }
+.alm-yn.yes > span { color: var(--alm-text-success); }
+.alm-yn.no > span { color: var(--alm-text-danger); }
+
+/* the market card (Home Card, 1x: 421 px wide) */
+.alm-card { position: relative; width: 421px; background: var(--alm-fill-medium); border: 1px solid var(--alm-stroke-white); display: flex; flex-direction: column; }
+.alm-card-head { display: flex; gap: 8px; align-items: flex-start; padding: 16px 16px 0; }
+.alm-card-head > .alm-card-main { flex: 1; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.alm-card-path { font: 400 10px/1.4 var(--alm-mono); letter-spacing: 0.3px; text-transform: uppercase; color: var(--alm-text-gray); }
+.alm-card-title { display: flex; gap: 8px; align-items: center; }
+.alm-card-icon { width: 44px; height: 44px; border: 1px solid var(--alm-stroke-white-2); flex: none; overflow: hidden; position: relative; background: #fff; }
+.alm-card-icon img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.alm-card-title p { margin: 0; flex: 1; font: 500 16px/1.4 var(--alm-sans); color: var(--alm-text-white); }
+.alm-card-mark { width: 24px; height: 24px; flex: none; display: grid; place-items: center; }
+.alm-card-rows { padding: 16px; display: flex; flex-direction: column; gap: 8px; }
+.alm-card-row { display: flex; gap: 8px; align-items: center; }
+.alm-card-row .v { flex: 1; font: 400 14px/1.4 var(--alm-mono); letter-spacing: 0.42px; color: var(--alm-text-white); }
+.alm-card-row .p { font: 400 14px/1.4 var(--alm-mono); letter-spacing: 0.42px; color: var(--alm-text-white); margin-right: 4px; font-variant-numeric: tabular-nums; }
+.alm-card-row .yn { display: flex; gap: 8px; }
+.alm-card-foot { border-top: 1px solid var(--alm-stroke-muted); padding: 16px; display: flex; align-items: center; justify-content: space-between; }
+.alm-chip { display: inline-flex; align-items: center; gap: 4px; padding: 3px 8px; border: 1px solid var(--alm-stroke-white-2); border-radius: 320px;
+  background: linear-gradient(to bottom, #1c1c1c, #121111); font: 500 10px/1.4 var(--alm-mono); letter-spacing: 0.3px; text-transform: uppercase; color: #fff; }
+.alm-card-meta { font: 400 12px/1.4 var(--alm-mono); letter-spacing: 0.36px; text-transform: uppercase; color: var(--alm-text-gray); display: flex; gap: 4px; }
+
+/* the corner marks (2 x 2 px squares at each corner: one grey, two dark) */
+.alm-corners > i { position: absolute; width: 2px; height: 2px; }
+
+/* a story visual's slot (AlmanacGallery.tsx; shell.js draws the same figure for the page's shell) and, live, its
+   own figure over the still (gallery.css .pw-host > figure places it); see-through while live, as Beam's */
+.almanac-visual { position: relative; margin: 0; overflow: hidden; width: 100%; aspect-ratio: var(--r); }
+.almanac-visual-stage { position: absolute; inset: 0; overflow: hidden; }
+.pw-gal .pw-host .almanac-visual { background: transparent !important; }

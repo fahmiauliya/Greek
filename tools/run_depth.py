@@ -9,7 +9,8 @@ from transformers import AutoImageProcessor, AutoModelForDepthEstimation
 
 src, out = sys.argv[1], sys.argv[2]
 SIDE = int(sys.argv[3]) if len(sys.argv) > 3 else 518
-M = 'depth-anything/Depth-Anything-V2-Small-hf'
+import os
+M = os.environ.get('DEPTH_MODEL', 'depth-anything/Depth-Anything-V2-Small-hf')   # (DEPTH_MODEL=...-Large-hf: finer forms)
 img = Image.open(src).convert('RGB')
 proc = AutoImageProcessor.from_pretrained(M)
 model = AutoModelForDepthEstimation.from_pretrained(M).eval()   # CPU only

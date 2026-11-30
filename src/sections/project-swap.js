@@ -20,7 +20,8 @@ import { TEST, REDUCED_MOTION } from '../core/hero-core.js';
 import { projectInfo, hasPage, RECENT_COUNT } from '../projects/shell.js';
 
 const SETS = [['selected', 'Selected Project', 'selected-project'], ['recent', 'Recent Work', 'recent-work']];
-const COUNT = { selected: 8, recent: RECENT_COUNT }, MAX = Math.max(...Object.values(COUNT));   // (Selected: the Personal Website's 8)
+// (Selected: Beam and Bifrost only for now (fahmi, Nov 24); the other 6 of the Personal Website's 8 stay in shell.js)
+const COUNT = { selected: 4, recent: RECENT_COUNT }, MAX = Math.max(...Object.values(COUNT));
 const ROOM = '#1d1b18';
 // the room's wall behind everything: the same bake as the column halves' wall (tools/make_hero.py COLUMN=room with
 // nothing carved, the room-v5 recipe), made to tile in x (its wrap cross-faded over 600 px), shown at the halves' scale
@@ -38,6 +39,23 @@ export function cardWidth(vw, vh) {
   return Math.max(320, Math.min(CARD_MAX, free - 2 * COL_CLEAR, (vh - 220) / 0.75));
 }
 const SLIDE_MS = 250, STAGGER_MS = 40;            // per card, and between cards: 0.25 + 5 x 0.04 = 0.45 s in all
+// The gallery wall (fahmi, ref 14.44.53): each project one picture and one line of text, placed across the space between
+// the two columns at composed spots (fixed, not random), in two sizes, about two to a screen. A pattern of 8 (Selected's
+// count), by index: s the size (L or S), x where in the free width (0 its left end .. 1 its right end), t the text
+// beside the picture (left / right, where there is room) or below it. WALL_GAP: window heights from one picture (or the
+// text under it) to the next. Phones: one column, the text below.
+const WALL = [{ s: 'L', x: 0, t: 'below' }, { s: 'S', x: 1, t: 'left' }, { s: 'L', x: 1, t: 'below' }, { s: 'S', x: 0.14, t: 'right' },
+  { s: 'S', x: 0.6, t: 'below' }, { s: 'L', x: 0, t: 'right' }, { s: 'S', x: 1, t: 'below' }, { s: 'L', x: 0.35, t: 'below' }];
+const WALL_GAP = [0.11, 0.15, 0.09, 0.13, 0.12, 0.10, 0.14, 0.11], TEXT_W = 240, TEXT_GAP = 40, TEXT_BELOW = 18;
+// Selected (fahmi's Figma 299:473 v2, at 1440 x 900): one screen each, between 200 px edges (his guides). Beam: a
+// 700 x 450 picture at the left edge, its preview under it (558 px wide); Beam itself (the first card only) in the
+// middle of the window instead (fahmi, Nov 26 01:39 "first project at the center of the screen", 01:41 "just for that
+// beam, dont change the other"), its preview from the picture's left edge. Bifrost, 11% of a window into its screen: a
+// 600 x 400 picture at the right edge, its preview 48 px to its left (300 px wide), the text's foot on the picture's foot
+// (where the window has room for it, 16 px to spare; else under it, at the left edge). Other windows: the edges scale
+// with the width, the pictures with the smaller of width and height; the type stays. Phones: as the wall (one column).
+const SEL = [{ w: 700, h: 450, t: 'below', tw: 558, off: 0, at: 'left' }, { w: 600, h: 400, t: 'left', tw: 300, off: 0.11, at: 'right' }];
+const SEL_GAP = 48, SEL_EDGE = 200;
 
 // The burn's p at which its edge has left the window entirely, by the window's shape (it depends on how far the
 // corners are from the centre). Measured in the browser for scroll 11 (corner sparkles off, the wall zooming to
@@ -77,34 +95,40 @@ export function createProjectSwap() {
     --cw: 560px; --gap: ${CARD_GAP}px; }
   #room-spacer { height: 300vh; }
   #room-panel { display: grid; padding-top: max(24px, calc((100vh - var(--cw) * 0.75) / 2)); padding-bottom: max(24px, calc((100vh - var(--cw) * 0.75) / 2)); }
-  #room .set { grid-area: 1 / 1; display: grid; grid-template-columns: var(--cw); justify-content: center; gap: var(--gap); }
+  #room .set { grid-area: 1 / 1; display: grid; grid-template-columns: 100%; justify-items: start; align-content: start; gap: 0; }
   #room .set[hidden] { display: grid; visibility: hidden; }
   #room .card { display: block; color: inherit; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
-  #room .card { position: relative; width: var(--cw); aspect-ratio: 4 / 3; box-sizing: border-box; border: 1.5px solid rgba(255, 255, 255, 0.14); }
+  #room .card { position: relative; width: var(--w, var(--cw)); margin: var(--mt, 0px) 0 var(--mb, 0px) var(--x, 0px); aspect-ratio: 4 / 3; box-sizing: border-box; border: 1.5px solid rgba(255, 255, 255, 0.14); }
   #room .card:hover, #room .card:focus-visible { border-color: rgba(255, 255, 255, 0.3); outline: none; }
-  #room-panel.gl-on .card { border-color: transparent; aspect-ratio: auto; height: var(--ch); }   /* drawn in WebGL (project-list.js): the project's cover; the boxes stay for layout and input */
-  #room-panel.gl-on .set { gap: var(--cgap); }
-  #room-panel.gl-on { padding-top: var(--htop); padding-bottom: calc(100vh - var(--htop) - var(--ch)); }
+  #room-panel.gl-on .card { border-color: transparent; aspect-ratio: auto; height: var(--h, var(--ch)); }   /* drawn in WebGL (project-list.js): the project's cover; the boxes stay for layout and input */
+  #room-panel.gl-on { padding-top: var(--ptop, var(--htop)); }
   #room-panel.gl-on .card span { color: transparent; }
-  /* one project per screen, the card centred (fahmi): its title in the space on one side and its category on the
-     other, swapping sides from one project to the next (title, card, category; category, card, title; ...), each
-     vertically centred on the card, 48 px from it and aligned toward it; drawn out of the card's own smoke
-     (project-list.js), transparent here */
+  /* the gallery wall (fahmi, ref 14.44.53): one line of text a project in one type (the site's serif), beside its
+     picture toward the open space or under it (placeCards); drawn out of the card's own smoke (project-list.js),
+     transparent here */
   #room .card.pl-locked { cursor: default; }
   #room-panel.gl-on { padding-bottom: 6vh; }   /* (fahmi: a little of the same dark wall before the pillar rises) */
-  #room .card .ct { position: absolute; top: 50%; bottom: auto; left: auto; right: auto; transform: translateY(-50%);
-    width: max(120px, calc((100vw - var(--cw)) / 2 - 48px - 5vw)); display: block; pointer-events: none; }
-  #room .card .ct-title { font: 400 clamp(28px, 2.9vw, 64px)/1.1 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; letter-spacing: 0.005em; color: rgba(232, 228, 222, 0.88); }
-  #room .card .ct-sub { font: 400 13px/1.45 'Geist', system-ui, sans-serif; letter-spacing: 0.02em; color: rgba(232, 228, 222, 0.5); }
-  #room .card:nth-child(odd) .ct-title, #room .card:nth-child(even) .ct-sub { right: calc(100% + 48px); text-align: right; }
-  #room .card:nth-child(odd) .ct-sub, #room .card:nth-child(even) .ct-title { left: calc(100% + 48px); text-align: left; }
+  #room .card .cx { position: absolute; top: auto; right: auto; bottom: auto; left: auto; transform: none; width: var(--tw, ${TEXT_W}px); display: block; pointer-events: none; text-align: left; }
+  #room .card .cx .ct { position: static; display: block; transform: none; }
+  #room .card .ct-title { font: 400 20px/26px 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; letter-spacing: 0.01em; color: rgba(232, 228, 222, 0.88); }
+  /* (Selected: fahmi's Figma 299:859) the preview's lines, then its tags as small dark pills */
+  #room .card .cx .ct-desc { font: 400 16px/1.4 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; letter-spacing: 0.02em; color: rgba(255, 255, 255, 0.88); white-space: pre-line; }
+  #room .card .cx .ct-tags { position: static; display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+  #room .card .cx .ct-tag { padding: 0 4px; font: 400 12px/14px 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; letter-spacing: 0.01em; text-transform: uppercase; white-space: nowrap; color: rgba(255, 255, 255, 0.64); background: rgba(0, 0, 0, 0.4); }
+  #room .card.t-below .cx { left: 0; top: calc(100% + ${TEXT_BELOW}px); }
+  #room .card.t-left .cx { right: calc(100% + var(--tg, ${TEXT_GAP}px)); bottom: 0; }
+  #room .card.t-right .cx { left: calc(100% + var(--tg, ${TEXT_GAP}px)); top: 0; }
   #room-panel.gl-on .card .ct { color: transparent; }
+  #room-panel.gl-on .card .ct-tag { background: transparent; }   /* (drawn in WebGL, the pill with its text) */
   #room .card span { position: absolute; left: 14px; bottom: 12px; font: 400 11px/1 'Geist', system-ui, sans-serif; letter-spacing: 0.06em; color: rgba(255, 255, 255, 0.28); }
   @media (max-width: 699px) {
-    #room { --gap: 24px; }
-    #room .card .ct { transform: none; left: 0 !important; right: auto !important; width: 100%; text-align: left !important; }
-    #room .card .ct-title { top: auto; bottom: calc(100% + 14px); font-size: 26px; }
-    #room .card .ct-sub { top: calc(100% + 14px); }
+    #room .card .cx { width: 100%; }
+    #room .card .ct-title { font-size: 17px; line-height: 23px; }
+    #room .card .cx .ct-desc { white-space: normal; }
+    /* (fahmi, Nov 26: a screen of empty dark after the last card) the set not shown takes no height (Recent is the
+       longer one), and the wall after the last card's text is the cards' own gap (placeCards: its --mb) */
+    #room .set[hidden] { height: 0; }
+    #room-panel.gl-on { padding-bottom: 0; }
   }
 `;
   document.head.appendChild(style);
@@ -113,11 +137,13 @@ export function createProjectSwap() {
   const track = document.createElement('div'); track.id = 'room-track';
   // placeholder cards: an outline and a faint name, so the two sets can be told apart until the real cards come
   const set = ([key, label, id], i) => `<div class="set set-${key}" data-key="${key}"${i ? ' hidden' : ''}>`
-    + Array.from({ length: COUNT[key] }, (_, k) => { const n = String(k + 1).padStart(2, '0'); const info = projectInfo(`${key}-${n}`), title = info ? info.title : `${label} ${n}`, sub = info ? info.category || '' : '';
+    + Array.from({ length: COUNT[key] }, (_, k) => { const n = String(k + 1).padStart(2, '0'); const info = projectInfo(`${key}-${n}`), title = info ? info.title : `${label} ${n}`, sub = info ? info.category || '' : '', line = sub ? `${title} — ${sub}` : title;
+      const pv = info && info.preview, txt = pv ? `<span class="ct ct-desc">${pv.text}</span><span class="ct-tags">${pv.tags.map((t) => `<span class="ct ct-tag">${t}</span>`).join('')}</span>`
+        : `<span class="ct ct-title">${line}</span>`;   // (Beam, Bifrost: the preview and tags; the others: one line)
       if (!openable(key, k + 1)) return `<a class="card pl-locked" data-n="${k + 1}" role="group" aria-label="${title}${sub ? ', ' + sub : ''} (coming soon)"><span>${label} · ${n}</span>`
-        + `<span class="ct ct-title" aria-hidden="true">${title}</span>${sub ? `<span class="ct ct-sub" aria-hidden="true">${sub}</span>` : ''}</a>`;
+        + `<span class="cx" aria-hidden="true">${txt}</span></a>`;
       return `<a class="card" href="#project/${key}-${n}" data-n="${k + 1}"><span>${label} · ${n}</span>`
-        + `<span class="ct ct-title">${title}</span>${sub ? `<span class="ct ct-sub">${sub}</span>` : ''}</a>`; }).join('') + '</div>';
+        + `<span class="cx">${txt}</span></a>`; }).join('') + '</div>';
   track.innerHTML = `<div id="room"><div id="room-panel" role="tabpanel" aria-labelledby="tab-${SETS[0][2]}">${SETS.map(set).join('')}</div></div><div id="room-spacer"></div>`;
   document.body.appendChild(track);
   const panel = track.querySelector('#room-panel');
@@ -129,13 +155,60 @@ export function createProjectSwap() {
   // height between cards; the open page's image 15% bigger about the card-size spot's centre (top 29.1% at the card's
   // size), the gallery 8.2% of the height below it (79.1% before the 15%).
   // Phones: the full width less 16 px a side. Whole px, so the card and the page's image land on the same pixels.
+  // the wall: each card's size, place and text side (WALL), in the space between the columns where they sit pinned to
+  // the window's edges (32 px clear of their leaves, as cardWidth); under 360 px of it, the window less 24 px a side.
+  // Large: 40% of the window's width (at most 74% of the space, and the window's height); small: 27% (at most half the
+  // space); both the cards' 2.08 : 1 made 20% taller. Whole px. Text under a card pushes the next card down by its height.
+  const placeCards = (vw, vh) => {
+    const phone = vw < 700, w0 = vh * HALF_ASPECT;
+    let zl = LEFT_HI * w0 + COL_CLEAR, zr = vw - w0 + RIGHT_LO * w0 - COL_CLEAR;
+    if (zr - zl < 360) { zl = 24; zr = vw - 24; }
+    const Z = zr - zl, L = Math.round(Math.min(0.40 * vw, 0.74 * Z, 0.95 * vh)), S = Math.round(Math.min(0.27 * vw, 0.5 * Z));
+    for (const [key] of SETS) {
+      let below = 0;
+      if (key === 'selected' && !phone) {             // (Selected: SEL, one screen each; y the previous card's foot)
+        const m = Math.round(SEL_EDGE * vw / 1440), s = Math.min(vw / 1440, vh / 900);
+        let y = 0;
+        [...setEl[key].children].forEach((c, i) => {
+          const P = i === 0 ? { ...SEL[0], at: 'centre' } : SEL[i % SEL.length], w = Math.round(P.w * s), h = Math.round(P.h * s), top = Math.round((i + P.off) * vh);
+          const at = P.at === 'right' ? vw - m - w : P.at === 'centre' ? Math.round((vw - w) / 2) : m, t = P.t !== 'below' && at - SEL_GAP - P.tw >= 16 ? P.t : 'below';
+          c.classList.remove('t-below', 't-left', 't-right'); c.classList.add('t-' + t);
+          const st = c.style; st.setProperty('--w', w + 'px'); st.setProperty('--h', h + 'px');
+          st.setProperty('--x', (t === 'below' && P.at !== 'centre' ? m : at) + 'px');
+          st.setProperty('--tw', (t === 'below' ? Math.min(558, w) : P.tw) + 'px'); st.setProperty('--tg', SEL_GAP + 'px');
+          st.setProperty('--mt', (top - y) + 'px'); st.setProperty('--mb', '0px'); y = top + h;
+        });
+        const last = setEl[key].lastElementChild;     // (the last card's screen, to its end)
+        if (last) last.style.setProperty('--mb', Math.max(0, setEl[key].children.length * vh - y) + 'px');
+        continue;
+      }
+      // (perf, 26 Nov) every card's size and side written first, then the texts' heights read in one layout, then the
+      // gaps: the same values as writing and reading card by card, without a forced layout per card
+      const kids = [...setEl[key].children], ts = [];
+      kids.forEach((c, i) => {
+        const P = WALL[i % WALL.length], w = phone ? vw - 32 : P.s === 'L' ? L : S, h = Math.round(w / 2.08 * 1.2);
+        const t = phone || (P.t !== 'below' && Z - w < TEXT_W + TEXT_GAP + 20) ? 'below' : P.t;
+        const free = Z - w - (t === 'below' ? 0 : TEXT_W + TEXT_GAP);
+        const x = phone ? 16 : Math.round(zl + (t === 'left' ? TEXT_W + TEXT_GAP : 0) + P.x * Math.max(0, free));
+        c.classList.remove('t-below', 't-left', 't-right'); c.classList.add('t-' + t);
+        const st = c.style; st.setProperty('--w', w + 'px'); st.setProperty('--h', h + 'px'); st.setProperty('--x', x + 'px');
+        const st2 = c.style; st2.removeProperty('--tw'); st2.removeProperty('--tg');   // (back from Selected's own: phones)
+        ts.push(t);
+      });
+      const belows = kids.map((c, i) => { const cx = c.querySelector('.cx'); return ts[i] === 'below' && cx ? TEXT_BELOW + cx.offsetHeight : 0; });
+      kids.forEach((c, i) => {
+        c.style.setProperty('--mt', (i ? belows[i - 1] + Math.round((phone ? 0.08 : WALL_GAP[(i - 1) % WALL.length]) * vh) : 0) + 'px');
+      });
+      if (kids.length) below = belows[kids.length - 1] + (phone ? Math.round(0.08 * vh) : 0);   // (phones: the cards' gap after it, then the contact section)
+      const last = setEl[key].lastElementChild; if (last) last.style.setProperty('--mb', below + 'px');   // (the last card's text)
+    }
+  };
   const sizeCards = () => {
     const vw = window.innerWidth, vh = window.innerHeight, el = track.querySelector('#room'), root = document.documentElement.style;
     let cw = vw < 700 ? vw - 32 : Math.round(0.448 * vw); if ((vw - cw) % 2) cw -= 1;
     // the cards: the sketch's 2.08 : 1, made 20% taller (fahmi's ask), the cover showing more of its top and bottom
     const ch = Math.round(cw / 2.08 * 1.2), htop = Math.round(0.291 * vh);
-    // one project per screen (fahmi): the gap is the rest of the window, so each card sits alone where the first one does
-    const gap = Math.max(Math.round(0.049 * vh), vh - ch);
+    // (--cw, --ch: the sketch's card, kept for the open page's image; the wall's cards have their own sizes, placeCards)
     for (const t of [el.style, root]) { t.setProperty('--cw', cw + 'px'); t.setProperty('--ch', ch + 'px'); }
     // the open page's image: 15% wider than the card about the same centre, and 4 : 3 (as the other project images), so
     // the cover shows more of its top and bottom than the card's crop; the gallery moves down by the extra height,
@@ -145,7 +218,11 @@ export function createProjectSwap() {
     root.setProperty('--htop', htop + 'px'); root.setProperty('--bw', bw + 'px'); root.setProperty('--bh', bh + 'px'); root.setProperty('--btop', btop + 'px');
     // (the gallery where it was before the cards grew: the cover's centre moved down by half the extra height)
     const ch0 = Math.round(cw / 2.08);
-    root.setProperty('--hgap', Math.max(16, Math.round(0.791 * vh - htop - ch0 / 2 - ch / 2)) + 'px'); el.style.setProperty('--cgap', gap + 'px');
+    root.setProperty('--hgap', Math.max(16, Math.round(0.791 * vh - htop - ch0 / 2 - ch / 2)) + 'px');
+    placeCards(vw, vh);
+    // (fahmi, Nov 25) the showcase's first card arrives in the middle of the window: the panel's top pad centres it
+    const first = track.querySelector('#room .set .card'), h0 = first ? parseFloat(first.style.getPropertyValue('--h')) || ch : ch;
+    root.setProperty('--ptop', Math.max(24, Math.round((vh - h0) / 2)) + 'px');
   };
   sizeCards();
   window.addEventListener('resize', sizeCards);                 // (before the columns' own resize: they read the cards)
@@ -172,7 +249,19 @@ export function createProjectSwap() {
     onOpenStart: (p) => detail.begin(p),
     onLanded: (p) => detail.show(p),
   });
-  detail.setHandOff((p, hide) => list.close(p, cardOf(p), hide));
+  // the close lands on the card of the project open now (it may be another one than was clicked: next / previous,
+  // fahmi Nov 25): its card brought to the middle of the window first, under the page, so the move lands on it there
+  detail.setHandOff((p, hide) => {
+    const card = cardOf(p);
+    if (card && window.scrollY < burnEnd() - 1) { select(p.key, { scroll: false, animate: false }); window.scrollTo({ top: burnEnd(), behavior: 'instant' }); }   // (opened from its link: the room under it first)
+    if (card) {
+      const r = card.getBoundingClientRect(), y = Math.max(burnEnd(), Math.round(window.scrollY + r.top + r.height / 2 - window.innerHeight / 2));
+      if (Math.abs(y - window.scrollY) > 1) window.scrollTo({ top: y, behavior: 'instant' });
+    }
+    list.close(p, card, hide);
+  });
+  // (the text under a card sets the next one's place: placed again once the serif has loaded)
+  if (document.fonts) document.fonts.load("19px 'GFS Neohellenic'").then(() => { sizeCards(); if (columns.relayout) columns.relayout(); if (list.ready) list.draw(); }, () => {});
   const prep = (e) => { const card = e.target.closest && e.target.closest('.card'); if (card && !card.classList.contains('pl-locked')) list.prepare(detail.project(card.parentElement.dataset.key, +card.dataset.n)); };
   panel.addEventListener('pointerover', prep); panel.addEventListener('focusin', prep);   // the page's picture, made ahead
   panel.addEventListener('click', (e) => {
@@ -199,10 +288,11 @@ export function createProjectSwap() {
     let restT = 0;
     const warmOther = () => {
       if (!list.ready || window.scrollY < burnEnd() - 1) return;
-      const other = SETS.map(([k]) => k).find((k) => k !== active), vh = window.innerHeight;
-      const at = Math.round((window.scrollY - burnEnd()) / vh) + 1;   // (one card per screen: the one in view)
-      const todo = [at, at + 1, at - 1].filter((n) => n >= 1 && n <= COUNT[other]);
-      const next = () => { const n = todo.shift(); if (n === undefined) return; idle(() => { list.warm(other, n); next(); }); };
+      const other = SETS.map(([k]) => k).find((k) => k !== active), mid = window.innerHeight / 2;
+      let at = 1, best = Infinity;                                    // (the card nearest the window's middle)
+      [...setEl[active].children].forEach((c, i) => { const r = c.getBoundingClientRect(), d = Math.abs(r.top + r.height / 2 - mid); if (d < best) { best = d; at = i + 1; } });
+      const todo = [at, at + 1, at - 1, at + 2].filter((n) => n >= 1 && n <= COUNT[other]);
+      const next = () => { const n = todo.shift(); if (n === undefined) return; idle(() => { const c = setEl[other].children[n - 1]; if (c) list.warm(other, n, c.offsetWidth, c.offsetHeight); next(); }); };
       next();
     };
     window.addEventListener('scroll', () => { clearTimeout(restT); restT = setTimeout(warmOther, 300); }, { passive: true });
@@ -255,7 +345,9 @@ export function createProjectSwap() {
   const api = {
     el: track.querySelector('#room'),
     show(on) { track.classList.toggle('rm-on', on); },
-    progress(p) { if (p !== heroP) { heroP = p; update(); } if (list.setBurn) list.setBurn(p); },
+    progress(p) {
+      if (p !== heroP) { heroP = p; update(); } if (list.setBurn) list.setBurn(p);
+    },
     setColour(rgb) {                                          // the room keeps its own colour; called once the hero is ready,
       if (TEST) window.__wallRGB = rgb;                       // so the stone loads now, not against the hero's maps
       if (stoneAsked) return;

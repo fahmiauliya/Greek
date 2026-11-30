@@ -10,20 +10,110 @@
 import { beamProject, beamVisuals } from './beam/beamData';
 import { bifrostProject } from './bifrost/bifrostData';
 import { motionLayout, motionSlots } from './bifrost/bifrostMotions';
+import { almanacVisuals, almanacProject } from './almanac/almanacData';
+import './almanac/almanac.css';
+import { aveaVisuals, aveaProject } from './avea/aveaData';
+import './avea/avea.css';
 import './gallery.css';
 
 // cover: the coded cover's design frame (Figma px), shown whole in its box (contained), centred, on whole device pixels, its
 // panel colour around it (as the Personal Website's cover box shows it): the
 // card's still (public/projects/<slug>/cover.webp, its t = 0 frame) and the live cover are placed the same way
+// Beam's story page (fahmi's Figma 322:5, Nov 24): its facts told as four lines, one screen each, beside their own
+// visuals; then the rest of the visuals scattered, a caption under each (04 and 07 are not in his design). Sizes and
+// places are his, in px of a 1440 px wide window (scaled with it); line widths in px.
+const BEAM_STORY = {
+  beats: [
+    { kind: 'right', tiles: [1], w: 973, lw: 235, line: 'Made in 2026, while Beam\nwas turning into a real product.' },
+    { kind: 'left', tiles: [2], w: 919, lw: 280, line: 'It needed two things at once, the product itself and a website to explain it.' },
+    { kind: 'under', tiles: [3], w: 888, lw: 310, line: 'I designed the product, then built the front end myself, so the design and the code stayed one thing.' },
+    { kind: 'pair', tiles: [5, 6], w: 656, lw: 360, line: 'By the end it was a product UI, a design system to hold it together, and a responsive website, all shipped.' },
+  ],
+  rows: [[[8, 120, 814]], [[9, 58, 425], [10, 495, 888]], [[11, 664, 656]], [[12, 120, 656]], [[13, 120, 965]], [[14, 499, 821]]],
+  captions: { 1: 'The workflow problem', 2: 'Secrets that travel', 3: 'The workspace demo', 5: 'The footer key visual', 6: 'Files on demand',
+    8: 'App icons', 9: 'Folders in the forge', 10: 'File browser', 11: 'Choosing a plan', 12: 'Switching to Pro', 13: 'The account menu', 14: 'Upload in motion' },
+  next: { slug: 'selected-02', title: 'Bifrost' },
+};
+// Bifrost's story page (fahmi's pick, Figma 338:5, Nov 24): Beam's shape, its four facts beside four of its motions,
+// then the rest scattered with a caption each; the ring at the end opens Beam (the two stories loop). Tiles are its
+// motion ids (bifrostMotions.ts); sizes in px of a 1440 px wide window.
+const BIFROST_STORY = {
+  beats: [
+    { kind: 'right', tiles: ['motion-02'], w: 973, lw: 260, line: 'Made in 2025, for an open-source AI gateway that teams run in production.' },
+    { kind: 'left', tiles: ['motion-05'], w: 919, lw: 290, line: 'AI infrastructure is mostly invisible, so the website had to make it something you can see.' },
+    { kind: 'under', tiles: ['motion-03'], w: 1200, lw: 330, line: 'I designed the site, then built it in Framer myself, so the motion made it to the live site intact.' },
+    { kind: 'pair', tiles: ['motion-09', 'motion-11'], w: 656, lw: 360, line: 'By the end it was a full website design, responsive on every screen, and live in Framer.' },
+  ],
+  rows: [[['motion-01', 120, 814]], [['motion-06', 58, 425], ['motion-07', 495, 692]], [['motion-08', 664, 656]],
+    [['motion-10', 120, 425], ['motion-12', 665, 656]], [['motion-04', 120, 821]], [['motion-13', 355, 965]]],
+  captions: { 'motion-02': 'Hero in motion', 'motion-05': 'Features', 'motion-03': 'The hero’s background', 'motion-09': 'Feature cards',
+    'motion-11': 'Drop-in SDK', 'motion-01': 'The benchmark', 'motion-06': 'A vertical banner', 'motion-07': 'Built for enterprise',
+    'motion-08': 'Governance', 'motion-10': 'Architecture layers', 'motion-12': 'Binary wave', 'motion-04': 'Social carousel', 'motion-13': 'Guardrails' },
+  next: { slug: 'selected-03', title: 'Almanac Market' },
+};
+// Almanac Market's story page (fahmi's Portfolio v1.0 372:1102 and the words of "Almanac · story v2" 379:13635, Nov 25):
+// Beam's shape, its four facts beside the product's markets, sign-up money and leaderboard, then six more screens.
+// Tiles are its visual ids (almanac/almanacData.ts); sizes in px of a 1440 px wide window. The ring opens Beam (the
+// three stories loop: Beam, Bifrost, Almanac).
+const ALMANAC_STORY = {
+  beats: [
+    { kind: 'right', tiles: ['1'], w: 973, lw: 235, line: 'Made in 2026, as Almanac got ready for its first launch.' },
+    { kind: 'left', tiles: ['2'], w: 919, lw: 280, line: 'Prediction markets all look alike, so it needed its own face while still feeling familiar to traders.' },
+    { kind: 'under', tiles: ['3'], w: 1320, lw: 310, line: 'I designed the product, from the market floor to the leaderboard, so every screen felt like one place.' },
+    { kind: 'pair', tiles: ['5', '6'], w: 656, lw: 360, line: 'By the end it was a product UI and a design system to hold it together, from markets to rewards.' },
+  ],
+  rows: [[['8', 120, 814]], [['9', 58, 425], ['10', 495, 888]], [['11', 664, 656]], [['12', 120, 656]], [['13', 238, 965]]],
+  captions: { 1: 'The market floor', 2: 'Questions about tomorrow', 3: 'Sports, futures and finance', 5: 'Funding in one step', 6: 'The weekly leaderboard',
+    8: 'Invite and earn', 9: 'Profit over time', 10: 'One market, every outcome', 11: 'Quiet by default', 12: "A trader's profile", 13: 'Odds at a glance' },
+  next: { slug: 'selected-04', title: 'Avea' },
+};
+// Avea's story page (fahmi's Portfolio v1.0 381:135117 and the words of "Avea · story v2" 404:15727, Nov 25): Beam's
+// shape, its four facts beside the deck's market and partner slides, three pages of the website and the billboard and
+// poster (a pair of two widths: ws), then five more pieces. Tiles are its visual ids (avea/aveaData.ts); sizes in px of
+// a 1440 px wide window. The ring opens Beam (the four stories loop: Beam, Bifrost, Almanac, Avea).
+const AVEA_STORY = {
+  beats: [
+    { kind: 'right', tiles: ['1'], w: 973, lw: 280, line: 'Avea was getting ready to meet investors and its first customers.' },
+    { kind: 'left', tiles: ['2'], w: 919, lw: 300, line: 'Robot infrastructure is hard to picture, so every page had to make one complex idea feel simple.' },
+    { kind: 'under', tiles: ['3'], w: 1320, lw: 340, line: 'I designed the pitch deck, the website and the VR interface operators use to take over a robot.' },
+    { kind: 'pair', tiles: ['5', '6'], ws: [852, 456], lw: 360, line: 'By the end it was a pitch deck, a website and a VR interface, all speaking one language.' },
+  ],
+  rows: [[['8', 120, 814]], [['9', 58, 425], ['10', 495, 888]], [['11', 313, 814]]],
+  captions: { 1: 'Sizing the market', 2: 'Building with design partners', 3: 'Three pages of the website', 5: 'One control layer, on the street',
+    6: 'A poster in Avea blue', 8: 'Where teams get in touch', 9: 'A label for every robot', 10: 'Teleoperation out of the box', 11: 'The foundation of physical AI' },
+  next: { slug: 'selected-01', title: 'Beam' },
+};
+
 const PROJECTS = {
-  'selected-01': { id: 'beam', cover: [806, 706], panel: '#fafafa', ...beamProject },
-  'selected-02': { id: 'bifrost', cover: [806, 706], panel: '#00281e', ...bifrostProject },
+  'selected-01': { id: 'beam', cover: [806, 706], panel: '#fafafa', ...beamProject,
+    // the room card's preview (fahmi's Figma 299:859): a few lines (a line break where his frame breaks it) and the tags
+    preview: { text: 'Beam is a shared workspace that keeps files and context available\nacross laptops, cloud environments, CI, sandboxes, and AI agents.',
+      tags: ['Product UI', 'Design System', 'Website', 'Responsive Design', 'Implementation'] },
+    story: BEAM_STORY },
+  'selected-02': { id: 'bifrost', cover: [806, 706], panel: '#00281e', ...bifrostProject,
+    preview: { text: 'Bifrost is an open-source enterprise AI gateway built to help teams run AI workloads with reliability, governance, and scale.',
+      tags: ['Website Design', 'Responsive Design', 'Framer Implementation'] },
+    story: BIFROST_STORY },
   // the Personal Website's other selected projects (data/portfolio.ts, in its order): a title, a category and a cover
   // image there (public/projects/<slug>/cover.webp, copied from its selected-projects/<name>/cover.webp), no page yet
-  'selected-03': { id: 'lasting-learn', title: 'Lasting Learn', category: 'Web App Design' },
-  'selected-04': { id: 'talentpluto', title: 'TalentPluto', category: 'Website Design + Implementation' },
-  'selected-05': { id: 'avea', title: 'Avea Robotics', category: 'Website Design, Deck, VR Interface' },
-  'selected-06': { id: 'almanac-market', title: 'Almanac Market', category: 'Web App Design' },
+  // (fahmi, Nov 25: Almanac Market is the third selected project, with its own story page; Lasting Learn takes its old
+  // place, 06: their card covers were swapped with it)
+  'selected-03': { id: 'almanac', cover: [836, 627], panel: '#000000', ...almanacProject,
+    description: ['Almanac is a prediction market where people trade on what happens next, in crypto, sports, finance and politics.',
+      'The sharpest traders climb a weekly leaderboard and earn rewards on top of their profits.'],
+    preview: { text: 'A prediction market where people trade on what happens next,\nwith a weekly leaderboard for the sharpest traders.',
+      tags: ['Product UI', 'Design System', 'Web App'] },
+    story: ALMANAC_STORY },
+  // (fahmi, Nov 25: Avea is the fourth selected project, with its own story page; TalentPluto takes its old place, 05:
+  // their card covers were swapped with it)
+  'selected-04': { id: 'avea', cover: [836, 627], panel: '#ffffff', ...aveaProject,
+    description: ['Avea builds the operations layer for robots out in the real world. When a robot gets stuck, a remote operator steps in and gets it moving again.',
+      'Every session is recorded as data, so robotics teams can train the next generation of their robots.'],
+    preview: { text: 'The operations layer for robots in the real world, told through a pitch deck, a website and the brand around them.',
+      tags: ['Pitch deck', 'Website', 'VR design'] },
+    story: AVEA_STORY },
+  'selected-05': { id: 'talentpluto', title: 'TalentPluto', category: 'Website Design + Implementation' },
+  'selected-06': { id: 'lasting-learn', title: 'Lasting Learn', category: 'Web App Design' },
   'selected-07': { id: 'eden-ai', title: 'Eden AI', category: 'Website Design + Implementation' },
   'selected-08': { id: 'tika-security', title: 'Tika Security', category: '' },   // (its site still has a placeholder description)
 };
@@ -67,10 +157,56 @@ function beamShell(slug) {
   return `<section class="beam-gallery" aria-label="Beam project visuals">${rows}</section>`;
 }
 
+// one Bifrost motion's slot, as bifrostShell draws it
+function motionFig(slug, id) {
+  const s = motionSlots[id];
+  return `<figure class="bifrost-motion" data-tile="${id}" style="--frame-width:${s.width};--frame-ratio:${s.width} / ${s.height};background:${s.background}">${still(slug, id)}</figure>`;
+}
 function bifrostShell(slug) {
-  const frame = (id) => { const s = motionSlots[id]; return `<figure class="bifrost-motion" data-tile="${id}" style="--frame-width:${s.width};--frame-ratio:${s.width} / ${s.height};background:${s.background}">${still(slug, id)}</figure>`; };
+  const frame = (id) => motionFig(slug, id);
   return `<section class="bifrost-gallery" aria-label="Bifrost motion gallery"><div class="bifrost-gallery-rows">${motionLayout.map((cols) =>
     `<div class="bifrost-gallery-row">${cols.map((stack) => `<div class="bifrost-gallery-column">${stack.map(frame).join('')}</div>`).join('')}</div>`).join('')}</div></section>`;
+}
+
+// one Almanac visual's slot (as almanac/AlmanacGallery.tsx draws its figure)
+function almanacFig(slug, v) {
+  return `<figure class="almanac-visual" data-tile="${v.id}" style="--r:${v.width} / ${v.height};background:${v.background}">${still(slug, v.id)}</figure>`;
+}
+// one Avea visual's slot (as avea/AveaGallery.tsx draws its figure)
+function aveaFig(slug, v) {
+  return `<figure class="avea-visual" data-tile="${v.id}" style="--r:${v.width} / ${v.height};background:${v.background}">${still(slug, v.id)}</figure>`;
+}
+// one Beam visual's slot, as beamShell draws it
+function beamFig(slug, v) {
+  const p = v.preview;
+  const pv = p ? `<div class="beam-visual-preview" style="left:${pct(p.x, v.width)};top:${pct(p.y, v.height)};width:${pct(p.width, v.width)};height:${pct(p.height, v.height)};background:${p.background}"></div>` : '';
+  return `<figure class="beam-visual${v.dark ? ' beam-visual--dark' : ''}" data-tile="${v.id}" style="--visual-ratio:${v.width} / ${v.height}">${pv}${still(slug, v.id)}</figure>`;
+}
+const escT = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+// a story page's visuals and lines (project-detail.js lays the page round them): one beat per fact, then the rows.
+// Each visual keeps its slot (figure[data-tile]), so island.jsx mounts its live tile there as in the grid.
+export function storyShell(slug) {
+  const p = PROJECTS[slug], s = p && p.story; if (!s) return null;
+  // a visual's slot and proportions: Beam's by its number (beamVisuals), Bifrost's by its motion id (motionSlots)
+  const vis = (id) => {
+    if (p.id === 'beam') { const v = beamVisuals.find((x) => x.id === id); return v && { r: v.width / v.height, fig: beamFig(slug, v) }; }
+    if (p.id === 'bifrost') { const m = motionSlots[id]; return m && { r: m.width / m.height, fig: motionFig(slug, id) }; }
+    if (p.id === 'almanac') { const v = almanacVisuals.find((x) => x.id === id); return v && { r: v.width / v.height, fig: almanacFig(slug, v) }; }
+    if (p.id === 'avea') { const v = aveaVisuals.find((x) => x.id === id); return v && { r: v.width / v.height, fig: aveaFig(slug, v) }; }
+    return null;
+  };
+  const item = (id, w, ml) => {
+    const v = vis(id); if (!v) return '';
+    return `<div class="ps-item" style="--w:${w};--r:${v.r.toFixed(4)}${ml != null ? `;--ml:${ml}` : ''}">${v.fig}${s.captions[id] ? `<p class="ps-cap">${escT(s.captions[id])}</p>` : ''}</div>`;
+  };
+  const beats = s.beats.map((b) => {
+    const line = `<p class="ps-line" style="--lw:${b.lw}px">${escT(b.line)}</p>`, figs = b.tiles.map((id, i) => item(id, b.ws ? b.ws[i] : b.w)).join('');
+    const body = b.kind === 'right' ? `${figs}<div class="ps-col">${line}</div>` : b.kind === 'left' ? `<div class="ps-col">${line}</div>${figs}`
+      : b.kind === 'under' ? `${line}${figs}` : `${line}<div class="ps-two">${figs}</div>`;   // (fahmi, Nov 25: an 'under' beat's line opens it, above its visual: never just under the caption before)
+    return `<div class="ps-beat ps-${b.kind}">${body}</div>`;
+  }).join('');
+  const rows = s.rows.map((r) => { let end = 0; return `<div class="ps-row">${r.map(([id, x, w]) => { const ml = x - end; end = x + w; return item(id, w, ml); }).join('')}</div>`; }).join('');
+  return `<div class="ps-beats">${beats}</div><div class="ps-rows">${rows}</div>`;
 }
 
 export function galleryShell(slug) {
@@ -120,11 +256,15 @@ export function preloadStills(slug, { first = false } = {}) {
     const keys = first ? t.keys.slice(0, 2) : t.keys;
     return Promise.all(keys.map((k) => {
       const src = stillSrc(slug, k); if (!src || decoded.has(src)) return null;
-      const im = new Image(); im.src = src;
-      return im.decode().then(() => { decoded.set(src, im); }, () => {});
+      const im = new Image(); pendingStills.add(im); im.src = src;
+      return im.decode().then(() => { decoded.set(src, im); }, () => {}).finally(() => pendingStills.delete(im));
     }));
   });
 }
+// (phones, 26 Nov) the hero's hand-off to About (greek-hero.js) stops the stills still coming, so the page's own request
+// is not queued behind them on a slow link; asked again on the next preloadStills (they are not in `decoded`)
+const pendingStills = new Set();
+window.addEventListener('hero:handoff-leave', () => { for (const im of pendingStills) im.src = ''; pendingStills.clear(); });
 
 // the island (React, and the project's gallery, cover and tile chunks): warmed when a real project's card is hovered,
 // focused or clicked (project-detail.js), so it is fetched and parsed before its open lands; mounted only then

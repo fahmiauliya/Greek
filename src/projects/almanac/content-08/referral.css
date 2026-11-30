@@ -1,0 +1,46 @@
+/* Invite and earn (Portfolio v1.0 373:41610, 814 x 540): the referral card beside the dithered hands artwork */
+.rf { position: relative; width: 814px; height: 540px; overflow: hidden; background: #0d0d0d; }
+.rf-ln { position: absolute; background: #1b1b1b; pointer-events: none; }
+
+/* the band the artwork sits in (its edges are hairlines) and the artwork, clipped to its 407 x 420.6 box */
+.rf-band { position: absolute; left: 0; top: 69.91px; width: 814px; height: 392.3px; overflow: hidden; background: #0d0d0d; isolation: isolate; }
+.rf-art { position: absolute; left: 0; top: 12.44px; width: 407px; height: 420.567px; overflow: hidden; isolation: isolate; background: #0d0d0d; }
+.rf-art > img { position: absolute; display: block; max-width: none; pointer-events: none; }
+.rf-dots { left: -32.22px; top: -103.01px; width: 471.442px; height: 628.589px; object-fit: cover; mix-blend-mode: plus-lighter; opacity: .5; }
+.rf-glow { left: 182.02px; top: 172.98px; width: 50.31px; height: 59.919px; }
+.rf-hands { left: 0; top: 52.57px; width: 429.02px; height: 286.048px; object-fit: cover; }
+.rf-fade { position: absolute; pointer-events: none; }
+.rf-fade.r { left: 290.55px; top: 0; width: 128.318px; height: 399.086px; background: linear-gradient(to left, #0d0d0d 11.021%, rgba(13, 13, 13, 0)); }
+.rf-fade.l { left: 0; top: -2.35px; width: 116px; height: 401px; background: linear-gradient(to right, #0d0d0d 11.021%, rgba(13, 13, 13, 0)); }
+.rf-fade.t { left: 0; top: 7.52px; width: 399px; height: 70px; background: linear-gradient(to bottom, #0d0d0d 11.021%, rgba(13, 13, 13, 0)); }
+.rf-fade.b { left: 0; top: 322.65px; width: 399px; height: 70px; background: linear-gradient(to top, #0d0d0d 11.021%, rgba(13, 13, 13, 0)); }
+
+/* the chips over the artwork and their connectors */
+.rf-chip { position: absolute; display: inline-flex; align-items: center; padding: 4.522px 6.783px; border-radius: 180.889px; overflow: hidden;
+  background: linear-gradient(#1c1c1c, #121111); box-shadow: inset 0 0 0 .565px rgba(255, 255, 255, .2); }
+.rf-chip > img { position: absolute; width: 41.8306px; height: 41.8306px; max-width: none; pointer-events: none; }
+.rf-chip-grain { position: absolute; left: -.56px; top: -.56px; width: 44.657px; height: 15.828px; opacity: .15; box-shadow: inset 0 -.565px #000;
+  background: var(--rf-grain) top left / 3.3917px 3.3917px; }
+.rf-chip b { position: relative; font: 400 6.783px/6.783px var(--alm-mono); letter-spacing: .407px; text-transform: uppercase; color: #8d8da5; white-space: nowrap; }
+.rf-wire { position: absolute; pointer-events: none; }
+.rf-wire i { position: absolute; left: 0; top: 0; background: #fff; }
+
+/* the invite card */
+.rf-card { position: absolute; left: 408.72px; top: 278.18px; transform: translateY(-50%); width: 369.126px; padding: 4.522px; background: #0d0d0d;
+  box-shadow: inset 0 .565px #1b1b1b, inset -.565px 0 #1b1b1b, inset 0 -.565px #1b1b1b; }
+.rf-in { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 22.611px; padding: 9.044px; background: #121212; box-shadow: inset 0 0 0 .565px #1b1b1b; }
+.rf-tag { display: flex; padding: 1.696px 4.522px; border-radius: 180.889px; background: linear-gradient(#1c1c1c, #121111); box-shadow: inset 0 0 0 .565px rgba(255, 255, 255, .2);
+  font: 500 5.653px/8px var(--alm-mono); letter-spacing: .1696px; text-transform: uppercase; color: #fff; white-space: nowrap; }
+.rf-copy { width: 100%; display: flex; flex-direction: column; gap: 4.522px; }
+.rf-copy h2 { margin: 0; font: 500 15.828px/19px var(--alm-sans); letter-spacing: -.1583px; color: #fff; }
+.rf-copy p { margin: 0; width: 288.857px; font: 400 7.914px/11px var(--alm-sans); color: #ccc; }
+.rf-field { width: 341.993px; display: flex; flex-direction: column; gap: 2.261px; }
+.rf-label { font: 400 7.914px/11px var(--alm-sans); color: #fff; }
+.rf-input { display: flex; align-items: center; gap: 5.653px; padding: 2.261px 2.261px 2.261px 9.044px; background: #0d0d0d; box-shadow: inset 0 0 0 .565px rgba(255, 255, 255, .1); }
+.rf-link { flex: 1; min-width: 0; min-height: 11px; font: 500 7.914px/11px var(--alm-sans); color: #fff; white-space: nowrap; }
+.rf-copybtn { position: relative; flex: none; width: 56.528px; height: 18.089px; display: flex; box-shadow: inset 0 0 0 .565px #0d0d0d; }
+.rf-cb-in { position: relative; flex: 1; display: flex; align-items: center; justify-content: center; padding: 2.261px 6.783px; overflow: hidden;
+  background: linear-gradient(#1c1c1c, #121111); box-shadow: inset 0 0 0 .565px rgba(255, 255, 255, .1); }
+.rf-copy-grain { position: absolute; left: -.56px; top: -.56px; width: 263.419px; height: 18.089px; opacity: .2; background: var(--rf-grain) top left / 3.3917px 3.3917px; }
+.rf-copybtn b { position: relative; font: 500 7.914px/11px var(--alm-mono); letter-spacing: .2374px; text-transform: uppercase; color: #fff; white-space: nowrap;
+  text-shadow: 0 .283px .283px rgba(0, 0, 0, .25); }

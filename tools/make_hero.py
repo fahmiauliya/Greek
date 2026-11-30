@@ -342,6 +342,11 @@ PIT = PIT * (smoothstep(0.0, 0.004, EDGE) * (1 - SIDEM) + smoothstep(EB * px, EB
 CRK = CRK * smoothstep(-0.050, -0.006, EDGE)                         # cracks fade out just past the pot
 PIT = PIT * RISE; CRK = CRK * RISE                                   # v5-rise: the objects' pits and cracks rise with them
 CRK = CRK + more_cracks()                                           # v4: an old wall's cracks (seeded, tunable)
+# (the solid coins, 26 Nov: work/col_NAME_clean.npy, from make_coin_height.py SOLID=1) inside the coin's inner ring no
+# pits, cracks, small bumps or grain: a clean, honed field and motif; the rim keeps all of today's stone (the same seeds)
+CLEAN = load_hero('clean') if MODE == 'column' and os.path.exists(os.path.join(HERE, 'work', 'col_%s_clean.npy' % os.environ.get('COLUMN', ''))) else None
+if CLEAN is not None:
+    PIT = PIT * (1 - CLEAN); CRK = CRK * (1 - CLEAN); WALL = WALL_BIG + (WALL - WALL_BIG) * (1 - CLEAN)
 if os.environ.get('SAVE_CRACKS'): np.save(os.path.join(OUT, 'cracks.npy'), CRK)   # (the showcase panels: their fracture map follows these)
 SHAPE = (HP + WALL + PIT + CRK).astype(F32)                          # the carved shape
 stone.LOOK['grime'] = env('STONE_GRIME', 0.45)                       # light dirt in the hollows, so the pot reads smooth
@@ -352,7 +357,7 @@ STONE = stone.Stone(W, H, px).make(SHAPE, breaks=CHIPMASK, inside=np.clip(EDGE /
 del FINISH, NEAR
 calm = 1 - 0.85 * (1 - smoothstep(0.0, EB * px, np.abs(EDGE))) * SIDEM   # v5: edge band calmed on the side figures only (core as v2)
 for _k in ('height', 'damage', 'surface'):
-    STONE[_k] = STONE[_k] * calm
+    STONE[_k] = STONE[_k] * calm * (1 - CLEAN if CLEAN is not None else 1)
 HF = (SHAPE + STONE['height']).astype(F32)
 MHF = (SHAPE + STONE['damage']).astype(F32)                         # the polished surface the metal shows
 del SHAPE
@@ -397,6 +402,8 @@ if MODE in ('room', 'column'):        # the grain at the dark level, per band: f
         _d = _d * (1 - _w) + _w * (env('COL_OBJ_GRAIN', 2.0) / env('ROOM_GRAIN', 1.0)) * _d / env('ROOM_FINE', 1.0); _m = _m * (1 - _w); _b = _b * (1 - _w)
     tone = np.clip(1 + env('ROOM_GRAIN', 1.0) * (env('ROOM_FINE', 1.0) * (_d - _m) + env('ROOM_MID', 1.0) * (_m - _b)
                                                + env('ROOM_BROAD', 1.0) * _b), 0.2, None)
+if CLEAN is not None:                 # (the solid coins: the colour's grain calmed inside the inner ring too)
+    tone = tone + CLEAN * env('CLEAN_TONE', 0.9) * (float(np.median(tone[CLEAN > 0.5])) - tone)
 rim = 1 - smoothstep(env('RIM_W0', 0) * px, env('RIM_W', 5) * px, np.abs(EDGE))   # a few px either side of the outline (full to RIM_W0, gone at RIM_W px)
 if env('RIM_LF', 0) > 0:              # (room columns) wash only the broad dirt at the foot, keep the grain: the clean
     rim = rim * smoothstep(0.0, 2 * px, -EDGE) + (1 - smoothstep(0.0, 5 * px, np.abs(EDGE)))   # band outside the outline, plus the hero's 5 px

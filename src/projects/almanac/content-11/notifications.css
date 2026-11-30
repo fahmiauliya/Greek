@@ -1,0 +1,63 @@
+/* Notifications, empty (Portfolio v1.0 372:1160, 656.4 x 523.5): the homepage at 0.8941x, dimmed, under the open
+   notifications dropdown. The page is built at the product's 1x (chrome.tsx + the kit's Home Card) and scaled. */
+.nt { position: relative; width: 656.4px; height: 523.5px; overflow: hidden; background: #0d0d0d; }
+.nt-page { position: absolute; left: -631.16px; top: .3px; width: 1440px; transform-origin: 0 0; }
+
+/* the announcement banner in its grey kind (gray-futuristic/800), the dot field at its right edge */
+.nt-banner { position: relative; height: 44px; overflow: hidden; display: flex; align-items: center; gap: 8px; padding: 12px 324px; background: #535365; }
+.nt-banner p { flex: 1; min-width: 0; margin: 0; font: 500 12px/17px var(--alm-sans); color: #fff; white-space: nowrap; position: relative; }
+.nt-banner .coin { position: relative; width: 20px; height: 20px; flex: none; border-radius: 50%; background: linear-gradient(#787891, #8d8da5); box-shadow: inset 0 0 0 .769px rgba(255,255,255,.2); }
+.nt-banner .x { position: relative; width: 16px; height: 16px; flex: none; display: block; }
+.nt-dots { position: absolute; right: 0; top: calc(50% + 7px); transform: translateY(-50%); width: 139px; display: flex; flex-direction: column; gap: 14px; opacity: .7; }
+.nt-dots > div { display: flex; gap: 14px; }
+.nt-dots i { width: 3px; height: 3px; border-radius: 50%; background: rgba(217,217,217,.2); flex: none; }
+.nt-dots i.b { background: #b5b5c9; }
+.nt-dots .glow { position: absolute; left: 12px; top: -6px; width: 227px; height: 225px; border-radius: 50%;
+  background: radial-gradient(closest-side, #535365 45%, rgba(83,83,101,.6) 70%, rgba(83,83,101,0) 100%); }
+
+/* the grid (two rows of the 3-up Home Cards; the third row sits below the frame) */
+.nt-grid { position: relative; padding: 0 64px; background: #0d0d0d; }
+.nt-col { box-shadow: inset 1px 0 #1b1b1b, inset -1px 0 #1b1b1b; padding: 16px 0; display: flex; flex-direction: column; gap: 8px; }
+.nt-rows { box-shadow: inset 0 1px #1b1b1b; }
+.nt-row { display: flex; }
+.nt-cell { width: 437.33px; height: 255.81px; flex: none; padding: 8px; display: flex; align-items: center; box-shadow: inset -1px 0 #1b1b1b, inset 0 -1px #1b1b1b; }
+.nt-cell > .alm-card { width: 421.33px; }
+
+/* the dimming: one shade fading off to the right, one deepening downwards */
+.nt-dim-x { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(13,13,13,.89), rgba(13,13,13,0) 640px); pointer-events: none; }
+.nt-dim-y { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(13,13,13,0) 40px, rgba(13,13,13,.86) 523.5px); pointer-events: none; }
+
+/* the bell, lit */
+.nt-bell { position: absolute; left: 532.11px; top: 61.1px; width: 25.036px; height: 25.036px; background: #1b1b1b; display: grid; place-items: center; }
+
+/* the dropdown */
+.nt-dd { position: absolute; left: 347.92px; top: 89.71px; width: 233.37px; height: 343.349px; padding: 3.577px; display: flex; background: #0d0d0d;
+  box-shadow: inset 0 0 0 .894px #1b1b1b, 0 52.754px 16.094px rgba(0,0,0,.28), 0 23.248px 11.624px rgba(0,0,0,.48), 0 6.259px 6.259px rgba(0,0,0,.55); }
+.nt-dd.in { animation: nt-in .55s cubic-bezier(.2,.75,.25,1) .35s both; }
+@keyframes nt-in { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: none; } }
+.nt-in { position: relative; flex: 1; overflow: hidden; background: #121212; padding: 14.306px; display: flex; flex-direction: column; gap: 17.883px; align-items: center; justify-content: center; }
+.nt-pat { position: absolute; left: 50%; top: -69.74px; width: 344.243px; height: 344.243px; transform: translateX(-50%); opacity: .3; pointer-events: none;
+  background: repeating-conic-gradient(#d4dffa 0 25%, #2c3b47 0 50%) 0 0 / 2.682px 2.682px;
+  --m: linear-gradient(180deg, #000 0, rgba(0,0,0,.89) 18%, rgba(0,0,0,.67) 36%, rgba(0,0,0,.33) 55%, rgba(0,0,0,.11) 64%, transparent 70%),
+       linear-gradient(90deg, rgba(0,0,0,.6), #000 30%, #000 70%, rgba(0,0,0,.6));
+  -webkit-mask-image: var(--m); mask-image: var(--m); -webkit-mask-composite: source-in; mask-composite: intersect; }
+.nt-ic { position: relative; width: 50.072px; height: 50.072px; flex: none; }
+.nt-ic > span { position: absolute; left: 5.01px; top: 5.01px; width: 40.057px; height: 40.057px; overflow: hidden; background: linear-gradient(#787891, #8d8da5);
+  box-shadow: 0 0 1.252px .626px rgba(0,0,0,.25), 0 0 0 .626px #65657b; }
+.nt-ic > span::before { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 .626px #8d8da5, inset -.626px -.626px .313px .626px rgba(0,0,0,.1), inset .626px .626px .313px .626px rgba(255,255,255,.2); }
+.nt-ic svg { position: absolute; left: 8.76px; top: 8.76px; display: block; }
+.nt-tx { position: relative; width: 100%; display: flex; flex-direction: column; gap: 3.577px; text-align: center; }
+.nt-tx p { margin: 0; }
+.nt-tx p:first-child { font: 500 12.518px/18px var(--alm-sans); color: #fff; }
+.nt-tx p + p { font: 400 10.73px/15px var(--alm-sans); color: #8f8f8f; }
+.nt-crn { position: absolute; inset: 4.47px; pointer-events: none; }
+
+@media (prefers-reduced-motion: reduce) { .nt-dd.in { animation: none; } }
+
+/* the Home Card's strokes as Figma draws them (inside, taking no room), so the card keeps its 421 x 240 */
+.nt-cell > .alm-card { border: 0; box-shadow: inset 0 0 0 1px rgba(255,255,255,.1); }
+.nt-cell > .alm-card .alm-card-foot { border-top: 0; box-shadow: inset 0 1px #1b1b1b; }
+.nt-col > .almc-bar { height: 25px; }
+.nt-cell > .alm-card .alm-card-path { line-height: 14.54px; }
+.nt-cell > .alm-card .alm-chip { border: 0; padding: 3px 8px; line-height: 14.54px; box-shadow: inset 0 0 0 1px rgba(255,255,255,.2); }
+.nt-cell > .alm-card .alm-card-title p { letter-spacing: -.12px; }

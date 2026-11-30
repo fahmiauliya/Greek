@@ -14,6 +14,7 @@ name, src = sys.argv[1], sys.argv[2]
 env = lambda k, d: float(os.environ.get(k, d))
 PH = int(env('PANEL_H', 3072)); PW = int(round(PH * env('PANEL_ASPECT', 1 / 3))) // 2 * 2
 FW = int(round(4608 * PH / 2400)) // 2 * 2                 # the frame: the columns' 4608 px at 2400 tall, scaled
+FW = int(env('FRAME_W', FW)) // 2 * 2                    # (plaquep, phones: a taller panel in the plaque's own frame width, so its px are the same stone)
 H0 = np.load(os.path.join(src, f'{name}-height.npy')).astype(np.float32)
 M0 = np.load(os.path.join(src, f'{name}-mask.npy')).astype(np.float32)
 up = PH / H0.shape[0]                                      # bake px per model grid px
@@ -51,6 +52,9 @@ os.makedirs('work', exist_ok=True)
 for n, a in (('relief', place(RELIEF)), ('cut', place(CUT)), ('mask', place(Mp)), ('words', Z), ('edge', EDGE),
              ('height', place(RELIEF)), ('side', SIDE)):
     np.save(f'work/col_{name}_{n}.npy', a.astype(np.float32))
+cp = os.path.join(src, f'{name}-clean.npy')                # (the solid coins: where the bake leaves out its pits, cracks and grain)
+if os.path.exists(cp): np.save(f'work/col_{name}_clean.npy', place(np.clip(rs(np.load(cp).astype(np.float32)), 0, 1)))
+elif os.path.exists(f'work/col_{name}_clean.npy'): os.remove(f'work/col_{name}_clean.npy')
 json.dump({'frame_w': FW, 'h': PH, 'x0': x0, 'w': PW, 'relief_k': env('RELIEF_K', 0.6)}, open(f'work/col_{name}.json', 'w'))
 pv = np.concatenate([np.clip(RELIEF / max(float(RELIEF.max()), 1e-6), 0, 1), Mp], 1)
 Image.fromarray((pv * 255).astype(np.uint8)).resize((PW, PH // 2)).save(f'work/col_{name}_preview.png')

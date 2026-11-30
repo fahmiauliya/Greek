@@ -22,6 +22,7 @@
 //   One field over the window; new stirs only while the page is still (after a scroll, only once the water has calmed).
 //   Off on touch screens, with reduced motion and while a page opens, is open or closes.
 // Nothing runs at rest.
+import { sound } from '../core/sound.js';
 import * as THREE from 'three';
 import { TEST } from '../core/hero-core.js';
 import QUAD_VERT from '../core/glsl/hero.vert.glsl?raw';
@@ -34,7 +35,11 @@ export const COVER_WATER = { scale: 3.0, push: 3.0 };
 const coverTune = ({ scale: k, push }) => ({ sigma: CURRENT.sigma * k, maxD: CURRENT.maxD * k, maxBlur: CURRENT.maxBlur * k, margin: CURRENT.margin * k,
   gain: CURRENT.gain * push });
 
-const OPEN_S = 1.6, CLOSE_S = 1.2, TILT = 22 * Math.PI / 180, TILT_FAST = 32 * Math.PI / 180;
+// (Nov 29) the open's length and the end of its glide (curves(): glide = sine(s / 0.28)), shared with the project
+// page's top bar, which slides in just after the cover has grown (project-detail.js BAR)
+export const OPEN_S_SHARED = 1.6, OPEN_GLIDE = 0.28;
+const OPEN_S = OPEN_S_SHARED, CLOSE_S = 1.2, TILT = 32 * Math.PI / 180, TILT_FAST = 44 * Math.PI / 180;   // (fahmi's reel reference: a deeper curve past the flat middle)
+const BOW = 0.3, ZOOM = 0.14, WOB = 3.5;    // (the ends' cards x (1 + BOW (1 - cos th)) wide about their middle; the reel at least 1 - ZOOM small while it scrolls; the card's own move: WOB of the water's, max 10 px at 1800)
 const SCROLL_SMOKE = false;                 // the cards (and titles) turning into smoke away from the window's middle
 const FAST = 3.0;                          // px per ms of scroll that counts as a fast flick (the gooey look in full)
 // ?trace=1 (debug only): every frame of an open or a close logged in window.__openTrace (its values per frame)
@@ -43,6 +48,12 @@ const TRACE = new URLSearchParams(location.search).has('trace') ? (window.__open
 const VERT = `
 uniform vec4 uRect;                // the card's box: left, top, width, height (CSS px, from the window's top left)
 uniform float uVW, uVH, uY0, uR, uG, uBendK;
+uniform float uZoom, uBow, uRr;     // (fahmi's reel: the whole reel drawn smaller while it scrolls; the ends' cards wider about their own middle, by the curve at rest: uRr)
+uniform sampler2D curTex;          // the cursor's water (as in FRAG): here the card itself moves with it (fahmi: the card is the water)
+uniform vec4 curBox;
+uniform float curOn, curShift, uCur, uWob;   // uWob: px of the card's own move per px of the water's, capped at uWobMax
+uniform float uWobMax;
+uniform vec2 uJelly;               // the open's image only: its edges bowed out (+) or in (-), px: sides, top and bottom
 uniform float uPad;                // the room's cards: the quad reaches this far (CSS px) past the card, for its smoke
 varying vec2 vUv;
 varying vec2 vWin;                 // the window position where this point is drawn (CSS px, from the top left): the water's
@@ -56,15 +67,38 @@ vec3 bend(vec2 p) {                // flat in the middle (V.y0 each side); beyon
       Y = sign(yc) * (uY0 + uR * sin(T) + l * cos(T)); Z = uR * (1.0 - cos(T)) + l * sin(T);
     }
   }
-  vec3 b = vec3((p.x - 0.5 * uVW) * (1.0 - 0.02 * uG), -Y * (1.0 + 0.06 * uG), Z);   // gooey: stretched along, squashed across
+  float zr = 0.0;                  // (the bow: by where the point sits on the curve at rest, not with the scroll's pulse)
+  if (ay > uY0) zr = 1.0 - cos(min((ay - uY0) / max(uRr, 1.0), 1.75));
+  float sx = 1.0 - 0.02 * uG, cx = (uRect.x + 0.5 * uRect.z - 0.5 * uVW) * sx;
+  vec3 b = vec3(cx + ((p.x - 0.5 * uVW) * sx - cx) * (1.0 + uBow * zr), -Y * (1.0 + 0.06 * uG), Z);   // gooey: stretched along, squashed across; the ends' cards wider about their own middle
   vec3 o = mix(vec3(p.x - 0.5 * uVW, -yc, 0.0), b, uBendK);
+  o.xy *= uZoom;                   // (about the window's middle)
   return o;
 }
 void main() {
   vUv = uv;
+  // jelly: each edge pushed along its normal by a parabola across it (none at the corners, so they lag), the picture
+  // following the mesh
+  vec2 u = uv * 2.0 - 1.0;
+  vec2 j = vec2(uJelly.x * (1.0 - u.y * u.y) * u.x, -uJelly.y * (1.0 - u.x * u.x) * u.y);
   vec4 rc = uRect + vec4(-uPad, -uPad, 2.0 * uPad, 2.0 * uPad);
   if (uPad > 0.0) vUv = (uv * rc.zw - uPad) / uRect.zw;            // (the card's own uv: outside 0-1 in the margin)
-  vec2 P = vec2(rc.x + uv.x * rc.z, rc.y + (1.0 - uv.y) * rc.w);
+  vec2 P = vec2(rc.x + uv.x * rc.z, rc.y + (1.0 - uv.y) * rc.w) + j;
+  if (uWob > 0.0 && curOn > 0.0 && uCur > 0.5) {   // the water moves the card's own mesh, its edges too (the picture's smear stays in FRAG)
+    vec2 f = (P + vec2(0.0, curShift) - curBox.xy) / curBox.zw, fc = clamp(f, 0.0, 1.0);
+    vec2 ef = 40.0 / curBox.zw;    // (fading out over the field's last 40 px only: the cards' left and right edges alike)
+    vec2 e2 = smoothstep(vec2(0.0), ef, fc) * smoothstep(vec2(0.0), ef, 1.0 - fc);
+    // the field low-passed (9 taps over 48 px): the outline bends in long smooth waves, no corners or notches
+    vec2 rr = 48.0 / curBox.zw, q = vec2(fc.x, 1.0 - fc.y), acc = texture2D(curTex, q).xy * 2.0;
+    for (int i = 0; i < 8; i++) {
+      float a = 1.5707963 * float(i) + (i < 4 ? 0.0 : 0.7853982);   // (two rings of four: 48 px and 24 px, turned 45 degrees)
+      acc += texture2D(curTex, clamp(q + rr * (i < 4 ? 1.0 : 0.5) * vec2(cos(a), sin(a)), 0.0, 1.0)).xy;
+    }
+    vec2 d = acc / 10.0 * uWob * e2.x * e2.y;
+    float l = length(d);           // soft cap (fahmi: no clipped swell): cap * tanh(l / cap)
+    if (l > 1e-4) { float t = exp(-2.0 * l / uWobMax); d *= uWobMax * (1.0 - t) / (1.0 + t) / l; }
+    P += d;
+  }
   gl_Position = projectionMatrix * viewMatrix * vec4(bend(P), 1.0);
   vec2 ndc = gl_Position.xy / gl_Position.w;
   vWin = vec2((0.5 + 0.5 * ndc.x) * uVW, (0.5 - 0.5 * ndc.y) * uVH);
@@ -88,25 +122,35 @@ uniform float uTxt, uRev;          // (outline) a title or category drawn in two
 uniform vec4 uTxtCol;              // its colour and strength
 uniform float uTxtDir;             // 1: the reveal starts at the text's left end (it sits right of its card), -1: at its right end
 uniform vec2 uTxtX;                // the text's own extent across its box (uv x): the reveal travels across it, left to right
+uniform float uTxtBg;              // (a tag) its box's strength under the text (B channel), black: 0 none
 uniform float uBand, uBandH, uVH;  // (a room card's cover) swallowed by the window's top and bottom: uBandH px bands where it fades to the edge; uBand its strength
 uniform float uRelic;              // (locked) the cover as an excavated relic: greyscale, chipped edges, hairline cracks, dust
 uniform float uFade;               // the card's strength as it comes in (1: full); premultiplied, so the room behind shows, never a grey   // curShift: the page's scroll since the field was laid; uCur 0: not this mesh
 varying vec2 vUv;
 varying vec2 vWin;
-vec4 pic(vec2 uv) { return texture2D(uImg, uCrop.xy + clamp(uv, 0.0, 1.0) * uCrop.zw); }
+vec4 pic(vec2 uv) {               // (a title's: nothing outside its box, so the water never stretches its edge texels)
+  if (uTxt > 0.5 && (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0)) return vec4(0.0);
+  return texture2D(uImg, uCrop.xy + clamp(uv, 0.0, 1.0) * uCrop.zw); }
 float hash(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
 float fbm2(vec2 p) { return 0.5 * vnoise(p) + 0.25 * vnoise(p * 2.02 + 17.1) + 0.0625; }
-// (outline) the hero's carved reveal on a title: a faint ghost outline arrives letter by letter across the word, the
-// solid fill following it; uRev 1: exactly the solid text (the outline gone under it), 0: nothing
+// a title, its category or a tag coming in (fahmi, Nov 24: the hero text's own appear on every text): the blotch
+// reveal (composite9.frag.glsl inkUp): a large noise gives each region of the line its own start and rise, a fine one
+// breaks the strokes into fragments that close up; uRev 0: nothing, 1: exactly the solid text (the outline unused)
+float txE(float n) { n = clamp(0.5 + 0.8 * n, 0.0, 1.0); return 0.5 - sin(asin(1.0 - 2.0 * n) / 3.0); }
 vec4 txtOf(vec4 raw, vec2 uv) {
-  float u = clamp((uv.x - uTxtX.x) / max(uTxtX.y - uTxtX.x, 1e-3), 0.0, 1.0);
-  if (uTxtDir < 0.0) u = 1.0 - u;                                    // (from the side nearest its card, outward)
-  const float S = 0.14, L = 0.45;                                    // the fronts' softness, the fill's lag (shares of the word)
-  float g = uRev * (1.0 + S + L);
-  float o = smoothstep(0.0, 1.0, (g - u) / S), f = smoothstep(0.0, 1.0, (g - L - u) / S);
-  return vec4(uTxtCol.rgb, (raw.r * f + 0.55 * raw.g * o * (1.0 - f)) * uTxtCol.a);
+  vec2 pt = uv * uSize + uSeed * 37.0;                               // (CSS px on the text, its own place in the noise)
+  float u = uRev;
+  float big = txE(2.0 * vnoise(pt / 30.0) - 1.0 + 0.3 * (2.0 * vnoise(pt / 13.0 + 5.0) - 1.0));
+  float rise = 0.35 + 0.2 * txE(2.0 * vnoise(pt / 34.0 + 6.4) - 1.0);
+  float s0 = 0.5 * big - 0.12;
+  float fine = txE(2.0 * vnoise(pt / 3.2 + 2.7) - 1.0 + 0.4 * (2.0 * vnoise(pt / 7.0 + 9.1) - 1.0));
+  float k = smoothstep(s0, s0 + rise, u) * smoothstep(fine - 0.3, fine + 0.3, 1.6 * u + 0.15);
+  float ta = raw.r * k * uTxtCol.a;
+  float ba = raw.b * uTxtBg * k;                                     // (a tag's dark box: with its text)
+  float a = ta + ba * (1.0 - ta);
+  return vec4(uTxtCol.rgb * ta / max(a, 1e-4), a);
 }
 // (locked) an excavated relic: the picture kept, greyed toward old stone with a faint grain, a little dust; thin
 // branching fractures across it (some of the borders of a Voronoi tiling, so they branch at junctions and never close
@@ -178,16 +222,18 @@ void main() {
   vec2 ib = step(vec2(0.0), vUv) * step(vUv, vec2(1.0));
   float inBox = ib.x * ib.y;                                         // 1 on the card, 0 in the smoke's margin
   vec4 tx = uHas > 0.5 ? texture2D(uImg, uCrop.xy + clamp(vUv, 0.0, 1.0) * uCrop.zw) : vec4(vec3(27.0 / 255.0), 1.0);
+  if (uTxt > 0.5 && inBox < 0.5) tx = vec4(0.0);                     // (a title's margin: only what the water carries into it)
   vec3 c = tx.rgb; float ta = tx.a;                                  // (a title's picture has its own alpha; a cover's is 1)
   vec4 raw = tx;
   if (uSmoke <= 0.0) {
-    if (inBox < 0.5) discard;
+    if (inBox < 0.5 && uTxt < 0.5) discard;                         // (a title keeps its margin: its letters carried past the box by the water)
     if (curOn > 0.0 && uCur > 0.5 && uHas > 0.5) {                   // the water: the picture seen through it (the hero's way)
       vec2 f = (vWin + vec2(0.0, curShift) - curBox.xy) / curBox.zw;
       if (f.x >= 0.0 && f.y >= 0.0 && f.x <= 1.0 && f.y <= 1.0) {
         vec4 m = texture2D(curTex, vec2(f.x, 1.0 - f.y));
         vec2 dT = vec2(m.x, -m.y) / uSize, bT = vec2(m.z, -m.w) / uSize;
         float w = clamp(max(length(m.xy), length(m.zw)) / 0.75, 0.0, 1.0);   // under 0.75 px it eases into the exact texels
+        if (uTxt < 0.5) { vec2 ed = min(vUv, 1.0 - vUv) * uSize; w *= smoothstep(0.0, 24.0, min(ed.x, ed.y)); }   // (a card: none at its edges, no stretched band)
         vec4 sm = vec4(0.0);
         for (int i = 0; i < CUR_TAPS; i++) sm += pic(vUv - dT - bT * ((float(i) + 0.5) / float(CUR_TAPS) - 0.5));
         vec4 wt = mix(tx, sm / float(CUR_TAPS), w);
@@ -350,12 +396,51 @@ void main() {
 // in the band nearest the edge fades out toward it (ENTER.band of the window's height), the middle stays whole; its size
 // never changes; the first card also comes in with the burn (setBurn). Its title and category come in as the hero's text
 // does (outline, then fill), starting from the side nearest the card, with its growth (enterK), going out backwards.
-export const ENTER = { band: 0.18, reach: 0.6 };   // (reach: window heights from the rest place over which the text comes in)
-const FLAT = 0.7, WATER_OFF = 4;                   // (the share of the height the cards stay flat in; the covers' water off after 4 s still)
+export const ENTER = { band: 0.18, reach: 0.25 };   // (reach: window heights outside the middle 64% over which the text comes in)
+const FLAT = 0.54, WATER_OFF = 4;                  // (the share of the height the cards stay flat in; the covers' water off after 4 s still)
 // the gooey stretch and its spring are half strength and settle soon (fahmi: less boing); the open and close start from
-// (and land on) the card exactly as it is drawn, with no jelly
-const GOO = 0.5, GOO_Z = 0.85;
+// (and land on) the card exactly as it is drawn; the image's boing in between at half strength
+const GOO = 0.5, GOO_Z = 0.85, JELLY = 0.5;   // (JELLY: the open's boing, of its old strength)
+// phones (under 700 px wide; fahmi, Nov 26): the covers lie flat (no bend under the nav, no band at the window's edges,
+// no smoke); each comes in sliding up y px and fading in, with its text's own scroll-driven growth (enterK, eased)
+const PHONE_IN = { y: 24 };
+const phone = () => window.innerWidth < 700;
 export function createProjectList({ room, cards, reducedMotion = false, active = () => true, onOpenStart, onLanded }) {
+  // the reel's zoom (fahmi: with the hand, not after it; Nov 25: "not smooth", it pumped in and out with every flick):
+  // from the page's own scroll speed each frame (wheel, trackpad and its momentum alike), smoothed over ZOOM_TAU so a
+  // flick gives one soft dip and quick flicks in a row hold one steady zoom; the size then eases to that with no
+  // overshoot (ZOOM_EASE; ZOOM_BACK once the page is still) and never faster than the full ZOOM in ZOOM_MIN_S (no jolt
+  // as a scroll starts). 1 - ZOOM at ZOOM_FAST and over. Once the page is still, back to exactly 1 in ZOOM_BACK_S,
+  // easing out (the cap only holds the zoom-out). No hold, no spring. A frame loop only while it moves.
+  const ZOOM_FAST = 2.0, ZOOM_TAU = 200, ZOOM_EASE = 90, ZOOM_BACK = 70, ZOOM_MIN_S = 0.35, ZOOM_BACK_S = 0.2;   // px/ms, ms, ms, ms, s, s
+  const zs = { z: 1, vs: 0, y: 0, last: 0, still: 0, raf: 0 };
+  if (TEST) window.__zoom = zs;
+  const zoomNow = () => zs.z;
+  const restR = () => (V.vh / 2 - V.y0) / TILT;
+  function zoomTick(now) {
+    zs.raf = 0;
+    const y = window.scrollY;
+    if (!zs.last) { zs.last = now - 16.7; zs.y = y; }
+    const dtm = Math.min(50, Math.max(1, now - zs.last)); zs.last = now;
+    const v = Math.abs(y - zs.y) / dtm; zs.y = y;
+    zs.still = v === 0 ? zs.still + 1 : 0;
+    zs.vs += (v - zs.vs) * (1 - Math.exp(-dtm / ZOOM_TAU));                    // the speed, smoothed
+    let done = false;
+    if (zs.still >= 2) {                                                       // the page still: back to 1 in ZOOM_BACK_S, easing out
+      if (!zs.back) zs.back = { z0: zs.z, t: 0 };
+      zs.back.t += dtm;
+      const k = Math.min(1, zs.back.t / (ZOOM_BACK_S * 1000));
+      zs.z = zs.back.z0 + (1 - zs.back.z0) * (1 - (1 - k) ** 3);
+      done = k >= 1;
+    } else {
+      zs.back = null;
+      const goal = 1 - ZOOM * Math.min(1, zs.vs / ZOOM_FAST), cap = ZOOM * dtm / (ZOOM_MIN_S * 1000);
+      zs.z += Math.max(-cap, Math.min(cap, (goal - zs.z) * (1 - Math.exp(-dtm / (goal > zs.z ? ZOOM_BACK : ZOOM_EASE)))));
+    }
+    if (done) zs.z = 1;
+    if (!run && !covered) draw();
+    if (!done) zs.raf = requestAnimationFrame(zoomTick); else { zs.vs = 0; zs.last = 0; zs.still = 0; zs.back = null; }
+  }
   const bendR = () => (V.vh / 2 - V.y0) / (TILT + (TILT_FAST - TILT) * goo.g);
   let burnK = 1;                                         // (enter: the burn's progress, eased: the room arriving)
   const canvas = document.createElement('canvas');
@@ -375,9 +460,9 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
     let m = meshes.get(el);
     if (!m) {
       m = new THREE.Mesh(geo, new THREE.ShaderMaterial({
-        uniforms: { uRect: { value: new THREE.Vector4() }, uVW: { value: 1 }, uVH: { value: 1 }, uY0: { value: 1 }, uR: { value: 1 }, uG: { value: 0 }, uBendK: { value: 1 }, uFade: { value: 1 }, uBand: { value: 0 }, uBandH: { value: 1 }, uTxtDir: { value: 1 },
-          uTxt: { value: 0 }, uRelic: { value: 0 }, uRev: { value: 1 }, uTxtCol: { value: new THREE.Vector4(1, 1, 1, 1) }, uTxtX: { value: new THREE.Vector2(0, 1) },
-          uImg: { value: blankTex }, uHas: { value: 0 }, uSink: { value: 0 }, uSeed: { value: Math.random() * 50 }, uSize: { value: new THREE.Vector2(1, 1) }, uCrop: { value: new THREE.Vector4(0, 0, 1, 1) }, uPad: { value: 0 }, uSmoke: { value: 0 }, uTime: { value: 0 }, uCloud: { value: 1 }, uFeat: { value: 100 }, uDisp: { value: 0 },
+        uniforms: { uRect: { value: new THREE.Vector4() }, uVW: { value: 1 }, uVH: { value: 1 }, uY0: { value: 1 }, uR: { value: 1 }, uG: { value: 0 }, uBendK: { value: 1 }, uZoom: { value: 1 }, uBow: { value: BOW }, uRr: { value: 1 }, uWob: { value: 0 }, uWobMax: { value: 10 }, uFade: { value: 1 }, uBand: { value: 0 }, uBandH: { value: 1 }, uTxtDir: { value: 1 },
+          uTxt: { value: 0 }, uRelic: { value: 0 }, uRev: { value: 1 }, uTxtCol: { value: new THREE.Vector4(1, 1, 1, 1) }, uTxtX: { value: new THREE.Vector2(0, 1) }, uTxtBg: { value: 0 },
+          uImg: { value: blankTex }, uHas: { value: 0 }, uSink: { value: 0 }, uSeed: { value: Math.random() * 50 }, uSize: { value: new THREE.Vector2(1, 1) }, uCrop: { value: new THREE.Vector4(0, 0, 1, 1) }, uJelly: { value: new THREE.Vector2(0, 0) }, uPad: { value: 0 }, uSmoke: { value: 0 }, uTime: { value: 0 }, uCloud: { value: 1 }, uFeat: { value: 100 }, uDisp: { value: 0 },
           ...water.uniforms, curShift: water.shift, uCur: { value: 1 } },
         defines: { CUR_TAPS: CURRENT_TAPS },
         vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false,
@@ -410,24 +495,33 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
     let t = txts.get(el);
     if (t && t.key === key) return t.tex;
     const cv = (t && t.cv) || document.createElement('canvas'), dpr = V.dpr;
+    // (fahmi, Nov 26: phone captions squeezed or stretched) a texture keeps the size it was first uploaded at (three's
+    // texStorage), so a canvas of another size (a new width: a resize, a phone's layout) gets a new texture
+    if (t && (cv.width !== Math.round(w * dpr) || cv.height !== Math.round(h * dpr))) { t.tex.dispose(); txts.delete(el); t = null; }
     cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
     const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
     const cs = getComputedStyle(el), right = cs.textAlign === 'right' || cs.textAlign === 'end';
+    const pl = parseFloat(cs.paddingLeft) || 0, pr = parseFloat(cs.paddingRight) || 0, iw = w - pl - pr;   // (a tag: its text inside its padding)
     g.font = `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`; g.fillStyle = el.classList.contains('ct-sub') ? 'rgba(232, 228, 222, 0.5)' : 'rgba(232, 228, 222, 0.88)';
-    { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'lighter'; g.fillStyle = '#f00'; g.strokeStyle = '#0f0';
+    { g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.globalCompositeOperation = 'lighter';
+      if (el.classList.contains('ct-tag')) { g.fillStyle = '#00f'; g.fillRect(0, 0, w, h); }   // (B: a tag's box)
+      g.fillStyle = '#f00'; g.strokeStyle = '#0f0';
       g.lineWidth = Math.max(0.6, 0.022 * parseFloat(cs.fontSize)); g.lineJoin = 'round'; }   // (two channels: R the fill, G the outline)
     g.textBaseline = 'middle'; g.textAlign = right ? 'right' : 'left';
     if ('letterSpacing' in g) g.letterSpacing = cs.letterSpacing;
-    const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2, x = right ? w : 0, lines = [];
-    let line = '';                                                     // (wrapped as the DOM wraps it, at its width)
-    for (const word of el.textContent.split(' ')) {
-      const tryL = line ? line + ' ' + word : word;
-      if (line && g.measureText(tryL).width > w + 0.5) { lines.push(line); line = word; } else line = tryL;
+    const lh = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.2, x = right ? w - pr : pl, lines = [];
+    const text0 = cs.textTransform === 'uppercase' ? el.textContent.toUpperCase() : el.textContent;
+    for (const para of /pre/.test(cs.whiteSpace) ? text0.split('\n') : [text0.replace(/\s*\n\s*/g, ' ')]) {   // (pre-line: its own breaks too)
+      let line = '';                                                   // (wrapped as the DOM wraps it, at its width)
+      for (const word of para.trim().split(/ +/)) {
+        const tryL = line ? line + ' ' + word : word;
+        if (line && g.measureText(tryL).width > iw + 0.5) { lines.push(line); line = word; } else line = tryL;
+      }
+      if (line) lines.push(line);
     }
-    if (line) lines.push(line);
     lines.forEach((l, i) => { g.fillText(l, x, lh / 2 + i * lh); g.strokeText(l, x, lh / 2 + i * lh); });
     g.globalCompositeOperation = 'source-over';
-    const tw = Math.min(w, Math.max(0, ...lines.map((l) => g.measureText(l).width))), ext = right ? [(w - tw) / w, 1] : [0, tw / w];
+    const tw = Math.min(iw, Math.max(0, ...lines.map((l) => g.measureText(l).width))), ext = right ? [(w - pr - tw) / w, (w - pr) / w] : [pl / w, (pl + tw) / w];
     if (!t) { const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.NoColorSpace; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; t = { tex, cv, key }; txts.set(el, t); }
     else { t.tex.needsUpdate = true; t.key = key; }
     t.key = key; t.ext = ext;
@@ -465,32 +559,40 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
   const fontSizes = new Map();                          // (a title's font size: read once, again after a resize, its clamp() in vw)
   const fontPx = (te) => { let v = fontSizes.get(te); if (!v) { v = parseFloat(getComputedStyle(te).fontSize) || 16; fontSizes.set(te, v); } return v; };
   window.addEventListener('resize', () => fontSizes.clear(), { passive: true });
-  // (enter) a card's growth as it comes in: 0 entering .. 1 at its rest place (and no more than the burn has opened)
-  function enterK(off) {
+  // (enter) a card's growth as it comes in: 0 entering .. 1 with its centre in the window's middle 64% (the gallery
+  // wall: several cards to a screen), over ENTER.reach of a window outside it (and no more than the burn has opened)
+  function enterK(r) {
     if (reducedMotion) return 1;
-    const e = Math.min(Math.max(1 - (Math.abs(off) - 0.02) / ENTER.reach, 0), 1), k = Math.min(e, burnK);
+    const d = Math.max(0, Math.abs((r.top + r.height / 2) / V.vh - 0.5) * zs.z - 0.32);   // (where it is drawn: the zoom too)
+    const e = Math.min(Math.max(1 - d / ENTER.reach, 0), 1), k = Math.min(e, burnK);
     return k * k * (3 - 2 * k);
   }
+  // the room's arrival (fahmi): the cards and their titles rise into place from 80 px below as the burn clears, eased out (backwards if it goes back)
+  const riseY = () => (reducedMotion ? 0 : 80 * (1 - burnFade()));   // (on the fade's own curve: at half strength still 40 px low)
+  if (TEST) window.__arrive = () => ({ fade: burnFade(), rise: riseY() });
   const burnFade = () => (reducedMotion ? 1 : burnK * burnK * (3 - 2 * burnK));   // (the first card: in with the burn)
   function setCover(u) { u.uFade.value = burnFade(); u.uBand.value = reducedMotion ? 0 : 1; u.uBandH.value = ENTER.band * V.vh; }
   function drawTxt(te, s, off, k = 1) {   // a card's title: out of the same smoke as its card, at the same time
     const r = te.getBoundingClientRect();
-    if (!r.width || r.bottom < -200 || r.top > V.vh + 200) return;
+    if (!r.width || r.bottom < -Math.max(200, 0.25 * V.vh) || r.top > V.vh * 1.25 + 200) return;   // (the zoom and the curve show past the window)
     const tex = txtTexFor(te, Math.round(r.width), Math.round(r.height)); if (!tex) return;
     const m = meshFor(te), u = m.material.uniforms;
     const fs = fontPx(te), pad = Math.round(1.6 * fs);   // (a letter's margin: its wisps drift past the line's box)
     m.visible = true;
-    u.uBendK.value = 1; u.uRect.value.set(r.left, r.top, r.width, r.height); u.uVW.value = V.vw; u.uVH.value = V.vh; u.uY0.value = V.y0;
-    u.uR.value = bendR(); u.uG.value = goo.g * GOO;
+    const ph = phone();                                  // (phones: flat, as their card)
+    u.uBendK.value = ph ? 0 : 1; u.uRect.value.set(r.left, r.top + riseY(), r.width, r.height); u.uVW.value = V.vw; u.uVH.value = V.vh; u.uY0.value = V.y0;
+    u.uR.value = bendR(); u.uG.value = ph ? 0 : goo.g * GOO; u.uZoom.value = ph ? 1 : zoomNow(); u.uRr.value = restR(); u.uWob.value = 0;
     u.uSink.value = run && run.sink ? run.sink : 0; u.uSize.value.set(r.width, r.height); u.uImg.value = tex; u.uHas.value = 1;
-    u.uSmoke.value = s; u.uPad.value = s > 0 ? pad : 0; u.uTime.value = 1.1 * off + 7.0; u.uCloud.value = 1;
+    u.uSmoke.value = s; u.uPad.value = s > 0 ? pad : Math.round(16 * V.vw / 1800); u.uTime.value = 1.1 * off + 7.0; u.uCloud.value = 1;   // (no smoke: room for the water)
     u.uFeat.value = 0.9 * fs; u.uDisp.value = 2.2 * fs;   // (letter-sized curls, carried about a letter's height)
     u.uFade.value = burnFade(); u.uBand.value = 0;
     {                                                    // (outline then fill, with the card's growth: solid well before its rest place)
-      const t = txts.get(te), sub = te.classList.contains('ct-sub');
+      const t = txts.get(te), sub = te.classList.contains('ct-sub'), tag = te.classList.contains('ct-tag'), white = tag || te.classList.contains('ct-desc');
       u.uTxt.value = 1; u.uRev.value = reducedMotion ? 1 : Math.min(Math.max((k - 0.1) / 0.8, 0), 1);
-      u.uTxtCol.value.set(232 / 255, 228 / 255, 222 / 255, sub ? 0.5 : 0.88); if (t && t.ext) u.uTxtX.value.set(t.ext[0], t.ext[1]);
-      u.uTxtDir.value = r.left + r.width / 2 < V.vw / 2 ? -1 : 1;
+      u.uTxtCol.value.set(white ? 1 : 232 / 255, white ? 1 : 228 / 255, white ? 1 : 222 / 255, tag ? 0.64 : sub ? 0.5 : 0.88); u.uTxtBg.value = tag ? 0.4 : 0;   // (Selected's preview: his white)
+      if (t && t.ext) u.uTxtX.value.set(t.ext[0], t.ext[1]);
+      const cl = te.closest('.card').classList;       // (from the end nearest its card; under it, from the left)
+      u.uTxtDir.value = cl.contains('t-left') ? -1 : cl.contains('t-right') || cl.contains('t-below') ? 1 : r.left + r.width / 2 < V.vw / 2 ? -1 : 1;
     }
   }
   function draw() {
@@ -503,26 +605,32 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
       const now = performance.now(), dt = smokeT && now - smokeT < 100 ? (now - smokeT) / 1000 : 1 / 60;   // (after a rest: one frame's step)
       const k = 1 - Math.exp(-dt / 0.12); smokeT = now;
       for (const { el, key, n } of cards()) {
-        const r = el.getBoundingClientRect(), dy = 0;
+        const r = el.getBoundingClientRect(), dy = riseY();
         const { off, u: target } = smokeOf(r, htop);
         let sv = smokeV.get(el);
         if (sv === undefined || reducedMotion) sv = target;   // (a card first seen: where it is)
         else { sv += (target - sv) * k; if (Math.abs(target - sv) < 0.002) sv = target; else pending = true; }
         smokeV.set(el, sv);
-        const ek = el === shift.el ? 1 : enterK(off);
+        const ek = el === shift.el ? 1 : enterK(r);
         for (const te of el.querySelectorAll('.ct')) drawTxt(te, el === shift.el ? 0 : sv, off, ek);
         if (el === shift.el) { after = true; continue; }   // (the card in the move is the page itself now)
         const pad = Math.round(0.2 * r.width);          // (the quad about 40% wider: the smoke drifts past the card)
-        if (r.bottom + dy < -40 - pad || r.top + dy > V.vh + 40 + pad || !r.width) continue;
+        if (r.bottom + dy < -0.25 * V.vh - pad || r.top + dy > 1.25 * V.vh + pad || !r.width) continue;   // (drawn, not the DOM's: the zoom and the curve show past the window)
         const m = meshFor(el), u = m.material.uniforms, tex = texFor(detail.project(key, n), Math.round(r.width), Math.round(r.height));
         m.visible = true;
-        u.uBendK.value = 1; u.uRect.value.set(r.left, r.top + dy, r.width, r.height); u.uVW.value = V.vw; u.uVH.value = V.vh; u.uY0.value = V.y0; u.uR.value = R; u.uG.value = goo.g * GOO;
+        const ph = phone();
+        u.uBendK.value = 1; u.uRect.value.set(r.left, r.top + dy + (ph ? PHONE_IN.y * (1 - ek) : 0), r.width, r.height); u.uVW.value = V.vw; u.uVH.value = V.vh; u.uY0.value = V.y0; u.uR.value = R; u.uG.value = goo.g * GOO; u.uZoom.value = zoomNow(); u.uRr.value = restR();
+        u.uWob.value = run || reducedMotion ? 0 : WOB; u.uWobMax.value = 10 * V.vw / 1800;   // (the card itself in the water; still while a page opens)
         u.uSink.value = run && run.sink ? run.sink : 0; u.uSize.value.set(r.width, r.height);   // (sinking while another opens)
         u.uImg.value = tex || blankTex; u.uHas.value = tex ? 1 : 0;
         u.uSmoke.value = sv; u.uPad.value = sv > 0 ? pad : 0; u.uTime.value = 1.1 * off; u.uCloud.value = 1;   // its smoke (trailing)
         u.uRelic.value = el.classList.contains('pl-locked') ? 1 : 0;
         u.uFeat.value = 0.35 * Math.min(r.width, r.height); u.uDisp.value = 0.4 * r.width;   // (carried about a fifth of its width at the end)
         setCover(u);
+        if (ph) {                                        // (phones, fahmi Nov 26: no bend, band or water; up PHONE_IN.y px and in, with the scroll)
+          u.uBendK.value = 0; u.uG.value = 0; u.uZoom.value = 1; u.uWob.value = 0; u.uBand.value = 0; u.uPad.value = 0; u.uSmoke.value = 0;
+          u.uFade.value = burnFade() * ek;
+        }
       }
       if (pending && !smokeRaf) smokeRaf = requestAnimationFrame(smokeTick);
     }
@@ -602,7 +710,8 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
     run.sink = cv.sink;
     const box = new THREE.Vector4(spot.left + (c.left - spot.left) * k, spot.top + (c.top - spot.top) * k, spot.width + (c.width - spot.width) * k, spot.height + (c.height - spot.height) * k);
     const ru = revealMesh.material.uniforms;
-    ru.uBox.value.copy(box); ru.uR.value = cv.R * run.rmax; ru.uInk.value = cv.ink; ru.uTime.value = run.el || 0;
+    const zz = 1 - (1 - (run.z0 ?? 1)) * k, cx = V.vw / 2, cy = V.vh / 2;   // (the smoke round the card where it is drawn: its zoom too)
+    ru.uBox.value.set(cx + (box.x - cx) * zz, cy + (box.y - cy) * zz, box.z * zz, box.w * zz); ru.uR.value = cv.R * run.rmax; ru.uInk.value = cv.ink; ru.uTime.value = run.el || 0;
     ru.uBright.value = cv.bright; ru.uRelief.value = cv.relief; ru.uColour.value = cv.colour; ru.uPageOut.value = cv.pageOut; ru.uFill.value = cv.fill;
     ru.uRise.value = cv.rise; ru.uRiseY.value = spot.top + spot.height; ru.uVH.value = V.vh;
     const iu = imgMesh.material.uniforms;
@@ -610,13 +719,27 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
     // the start, opening up to the whole 4 : 3 as the box grows
     const A = box.z / box.w, T = spot.width / spot.height;
     if (A >= T) iu.uCrop.value.set(0, (1 - T / A) / 2, 1, T / A); else iu.uCrop.value.set((1 - A / T) / 2, 0, A / T, 1);
-    iu.uRect.value.copy(box); iu.uBendK.value = k;   // (bent exactly as the card was, easing flat)
-    iu.uFade.value = 1; iu.uBand.value = reducedMotion ? 0 : k; iu.uBandH.value = ENTER.band * V.vh;   // (the band as on the card, easing off)
+    iu.uRect.value.copy(box); iu.uBendK.value = phone() ? 0 : k;   // (bent exactly as the card was, easing flat; phones: flat)
+    iu.uFade.value = 1; iu.uBand.value = reducedMotion || phone() ? 0 : k; iu.uBandH.value = ENTER.band * V.vh;   // (the band as on the card, easing off)
     iu.uImg.value = run.big; iu.uHas.value = 1;
+    // jelly (fahmi: the boing, back at half its old strength): the image's growth speed (px/s, from its box frame to
+    // frame) is the target of a spring per axis (w 14, z 0.65): growing bows the edges out, shrinking (the close) bows
+    // them in; when it stops, one small bounce and then exactly flat (well before the page takes over)
+    const now = TEST && window.__stripAt != null ? window.__stripAt : performance.now() / 1000;
+    const J = run.jelly || (run.jelly = { x: 0, vx: 0, y: 0, vy: 0, last: now, w: box.z, h: box.w });
+    const dt = Math.min(0.05, Math.max(0, Math.abs(now - J.last)));
+    const tx = dt ? run.jk * 0.03 * (box.z - J.w) / dt : 0, ty = dt ? run.jk * 0.035 * (box.w - J.h) / dt : 0;
+    for (let n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n; n > 0; n--) {
+      J.vx += (196 * (tx - J.x) - 2 * 0.65 * 14 * J.vx) * h; J.x += J.vx * h;
+      J.vy += (196 * (ty - J.y) - 2 * 0.65 * 14 * J.vy) * h; J.y += J.vy * h;
+    }
+    J.last = now; J.w = box.z; J.h = box.w;
+    const flat = s >= 0.999 || s <= 0.001;                // (at the hand-overs, the run's ends: exactly flat, so no jump)
+    iu.uJelly.value.set(flat ? 0 : Math.max(-60 * JELLY, Math.min(60 * JELLY, J.x)), flat ? 0 : Math.max(-80 * JELLY, Math.min(80 * JELLY, J.y)));
     if (TRACE) TRACE.push({ t: Math.round(performance.now() - run.t0), dir: run.dir, s: +s.toFixed(4), x: +box.x.toFixed(2), y: +box.y.toFixed(2), w: +box.z.toFixed(2), h: +box.w.toFixed(2),
-      ink: +(cv.R * cv.ink).toFixed(4), bright: +cv.bright.toFixed(4),
+      bend: +iu.uJelly.value.y.toFixed(3), bendX: +iu.uJelly.value.x.toFixed(3),      ink: +(cv.R * cv.ink).toFixed(4), bright: +cv.bright.toFixed(4),
       relief: +cv.relief.toFixed(4), colour: +cv.colour.toFixed(4), pageOut: cv.pageOut, fill: +cv.fill.toFixed(4), rise: +cv.rise.toFixed(3), sink: +cv.sink.toFixed(4) });
-    for (const u of [iu]) { u.uVW.value = V.vw; u.uVH.value = V.vh; u.uY0.value = V.y0; u.uR.value = run.R0; u.uG.value = run.g0 * k; }
+    for (const u of [iu]) { u.uVW.value = V.vw; u.uVH.value = V.vh; u.uY0.value = V.y0; u.uR.value = run.R0; u.uG.value = run.g0 * k; u.uZoom.value = 1 - (1 - run.z0) * k; u.uRr.value = restR(); u.uWob.value = 0; }   // (from the card's zoom, easing to 1)
     draw();
   }
   function tick() {
@@ -637,14 +760,16 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
   }
   const onScreen = (r) => r && r.width && r.bottom > 0 && r.top < window.innerHeight;
   function begin(p, el, c, dir) {
-    const bw = Math.round(cssPx('--bw')), bh = Math.round(cssPx('--bh'));
-    const spot = { left: (V.vw - bw) / 2, top: cssPx('--btop'), width: bw, height: bh };
+    const box = detail.coverBox ? detail.coverBox(p) : { w: Math.round(cssPx('--bw')), h: Math.round(cssPx('--bh')), top: cssPx('--btop') };   // (a story page has its own)
+    const bw = box.w, bh = box.h;
+    const spot = { left: (V.vw - bw) / 2, top: box.top, width: bw, height: bh };
     const big = texFor({ ...p, slug: p.slug + '@page' }, bw, bh, p);
     const corners = [[0, 0], [V.vw, 0], [0, V.vh], [V.vw, V.vh]];
     const far = (bx) => Math.max(...corners.map(([x, y]) => Math.hypot(Math.max(bx.left - x, 0, x - bx.left - bx.width), Math.max(bx.top - y, 0, y - bx.top - bx.height))));
     const small = texFor(p, Math.round(c.width), Math.round(c.height));
     run = { p, el, c, spot, big, small, dir, t0: performance.now(), rmax: Math.max(far(c), far(spot)) + 0.015 * V.vw + 420,
-      R0: bendR(), g0: goo.g * GOO };   // (the card as drawn now)
+      jk: detail.isStory && detail.isStory(p) ? 0 : JELLY,   // (a story page's cover lands still: no boing, fahmi Nov 24)
+      R0: bendR(), g0: goo.g * GOO, z0: zoomNow() };   // (the card as drawn now)
     shift.el = el; revealMesh.visible = imgMesh.visible = true; canvas.style.zIndex = '3';
   }
   function open(p, el) {
@@ -686,7 +811,7 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
     renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = THREE.LinearSRGBColorSpace;   // the shader writes display values itself
     scene = new THREE.Scene(); cam = new THREE.PerspectiveCamera(30, 1, 10, 100000);
-    geo = new THREE.PlaneGeometry(1, 1, 32, 48);
+    geo = new THREE.PlaneGeometry(1, 1, 64, 96);   // (fine enough for the water's swell on the edges)
     const b = document.createElement('canvas'); b.width = b.height = 1; blankTex = new THREE.CanvasTexture(b);
     const FINE = !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
     water.current = createTextCurrent({ renderer, VERT: QUAD_VERT, clock: () => performance.now() / 1000,
@@ -773,9 +898,11 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
     if (!ready || run || covered) return;
     const now = performance.now(), y = window.scrollY;
     if (!reducedMotion && active()) {                    // (still while the burn is on: only once the room has arrived)
+      const py = goo.t && now - goo.t < 120 ? goo.y : y;   // (where the page was before this move: the zoom's first frame counts it)
       if (goo.t && now - goo.t < 100) goo.vs = goo.vs * 0.6 + 0.4 * (y - goo.y) / Math.max(1, now - goo.t);
       goo.y = y; goo.t = now;
       if (!goo.raf) goo.raf = requestAnimationFrame(gooTick);
+      // (fahmi, Nov 25: no zoom-out while the reel scrolls: "it makes the scroll experience bad"; the reel stays its size: zs.z = 1)
     } else { goo.t = 0; goo.vs = 0; }
     draw();
   }, { passive: true });
@@ -797,8 +924,11 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
     if (cur.alive || now - water.lastMove < 120) water.raf = requestAnimationFrame(waterTick);
     else water.lastT = 0;
   }
+  let soundOn = null;                                    // (the card the pointer is on: its water wakes with a pebble tick)
   window.addEventListener('pointermove', (e) => {
     if (!water.current || !ready || (e.pointerType && e.pointerType !== 'mouse')) return;
+    const card = e.target && e.target.closest ? e.target.closest('#room .card') : null;
+    if (card !== soundOn) { soundOn = card; if (card && !covered) sound.hover(); }
     water.lastMove = performance.now();
     if (!water.raf) water.raf = requestAnimationFrame(waterTick);
   }, { passive: true });
@@ -806,10 +936,10 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
   // (enter) the burn's progress: the first card grows with it
   function setBurn(p) { const k = Math.min(Math.max(p, 0), 1); if (k !== burnK) { burnK = k; if (ready && !run && !covered) draw(); } }
   // (warm) a card of the set not shown: its cover resampled and uploaded now (an idle moment), not in the tab swap's
-  // first frame; the cards are all the same size
-  function warm(key, n) {
+  // first frame, at that card's own size (the wall's cards differ)
+  function warm(key, n, w0, h0) {
     if (!ready || run || covered) return;
-    const w = Math.round(cssPx('--cw')), h = Math.round(cssPx('--ch')); if (!w || !h) return;
+    const w = Math.round(w0 || cssPx('--cw')), h = Math.round(h0 || cssPx('--ch')); if (!w || !h) return;
     texFor(detail.project(key, n), w, h);
   }
   return { load, draw, animate, prepare, open, close, setBurn, warm, get ready() { return ready; }, get busy() { return !!run; },

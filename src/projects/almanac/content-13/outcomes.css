@@ -1,0 +1,68 @@
+/* Bitcoin Up or Down (Portfolio v1.0 373:92949, 965 x 769.6): Almanac's market detail at the frame's own 0.8584x */
+.oc { position: relative; width: 965px; height: 769.6px; overflow: hidden; background: #0d0d0d; }
+.oc-mono { font-family: var(--alm-mono); text-transform: uppercase; white-space: nowrap; }
+.oc-col { position: absolute; left: 83px; top: 0; width: 800px; display: flex; flex-direction: column; }
+.oc-top { height: 109.871px; flex: none; box-shadow: inset .858px 0 #1b1b1b, inset -.858px 0 #1b1b1b; }
+/* an L corner mark (`--c` its colour, `--l` its arm, .858 px thick) */
+.oc-l { position: absolute; width: var(--l); height: var(--l); border: 0 solid var(--c); pointer-events: none; }
+.oc-l.tl { left: 0; top: 0; border-left-width: .858px; border-top-width: .858px; }
+.oc-l.tr { right: 0; top: 0; border-right-width: .858px; border-top-width: .858px; }
+.oc-l.bl { left: 0; bottom: 0; border-left-width: .858px; border-bottom-width: .858px; }
+.oc-l.br { right: 0; bottom: 0; border-right-width: .858px; border-bottom-width: .858px; }
+
+/* the market header */
+.oc-hsec { box-shadow: inset 0 -.858px #1b1b1b; }
+.oc-box { background: #0d0d0d; box-shadow: inset 0 0 0 .858px #1b1b1b; padding: 6.867px; }
+.oc-hfr { box-shadow: inset 0 0 0 .858px rgba(255,255,255,.2); }
+.oc-card { position: relative; height: 96.137px; display: flex; gap: 20.601px; align-items: center; padding: 13.734px; overflow: hidden; background: rgba(118,118,96,.08); }
+.oc-hl { flex: 1; min-width: 0; height: 68.67px; display: flex; gap: 10.3px; align-items: center; }
+.oc-img { position: relative; width: 68.67px; height: 68.67px; flex: none; }
+.oc-img > span { position: absolute; inset: 0; overflow: hidden; background: linear-gradient(#1c1c1c, #121111); }
+.oc-img > span::after { content: ''; position: absolute; inset: 0; box-shadow: inset 0 0 0 .858px rgba(255,255,255,.2); }
+.oc-img img { position: absolute; left: -17.17px; top: 0; width: 104.375px; height: 69.528px; object-fit: cover; }
+.oc-ht { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6.867px; }
+.oc-title { margin: 0; font: 500 17.167px/21px var(--alm-sans); color: #fff; white-space: nowrap; }
+.oc-meta { display: flex; gap: 10.3px; align-items: center; }
+.oc-meta-v { display: flex; gap: 3.433px; font: 400 12.017px/17px var(--alm-mono); letter-spacing: .3605px; text-transform: uppercase; white-space: nowrap; color: #fff; }
+.oc-meta-v > span { opacity: .5; }
+.oc-vr { width: .858px; height: 13.734px; background: #2f2f2f; flex: none; }
+.oc-watch { display: flex; gap: 3.433px; align-items: center; padding: .858px; opacity: .5; font: 500 12.017px/17px var(--alm-mono); letter-spacing: .3605px; text-transform: uppercase; white-space: nowrap; }
+
+/* the countdown */
+.oc-cd { display: flex; gap: 3.433px; align-items: flex-start; flex: none; }
+.oc-cd-u { display: flex; flex-direction: column; gap: 3.433px; align-items: center; }
+.oc-cd-b { display: flex; gap: .858px; padding: 1.717px; background: #0d0d0d; box-shadow: inset 0 0 0 .858px rgba(255,255,255,.05); }
+.oc-cd-b > span { padding: 8.584px 6.867px;
+  background: linear-gradient(180deg, rgba(29,29,29,0) 0%, rgba(29,29,29,.5) 10%, #1d1d1d 50%, rgba(29,29,29,.5) 90%, rgba(29,29,29,0) 100%); }
+.oc-cd-b b { display: block; width: 8.584px; text-align: center; font: 500 13.734px/19px var(--alm-mono); letter-spacing: -.1373px; color: #fff; text-shadow: 0 .429px .429px rgba(0,0,0,.8); }
+.oc-cd-l { font: 400 12.017px/17px var(--alm-mono); letter-spacing: .3605px; text-transform: uppercase; color: #fff; opacity: .3; }
+.oc-cd-c { position: relative; width: 6.867px; height: 39.485px; flex: none; }
+.oc-cd-c::after { content: ':'; position: absolute; left: 3.5px; top: calc(50% - .47px); transform: translate(-50%, -50%);
+  font: 500 10.3px/14px var(--alm-mono); letter-spacing: -.103px; color: #fff; opacity: var(--o, .3); transition: opacity .35s ease; }
+
+/* the outcomes table */
+.oc-tsec { box-shadow: inset 0 -.858px rgba(255,255,255,.05); }
+.oc-tbl { overflow: hidden; }
+.oc-tr { display: flex; align-items: center; box-shadow: inset 0 -.858px #1b1b1b; }
+.oc-tr.h { height: 33.167px; align-items: stretch; }
+.oc-tr.h > div { display: flex; align-items: center; font: 400 12.017px/16px var(--alm-mono); letter-spacing: -.1202px; text-transform: uppercase; white-space: nowrap; }
+.oc-tr.h > div > span { opacity: .8; }
+.oc-tr > .c1 { flex: 1; min-width: 0; padding: 0 13.734px; }
+.oc-tr > .c2 { width: 171.674px; flex: none; justify-content: center; }
+.oc-tr > .c3 { width: 293.562px; flex: none; }
+.oc-tr.h > .c3 { padding-left: 75.536px; }
+.oc-tr.r { height: 62.901px; }
+.oc-tr.r > .c1 { align-self: stretch; padding-top: 13.734px; display: flex; gap: 6.867px; align-items: flex-start; }
+.oc-ar { position: relative; width: 12.017px; height: 15.451px; flex: none; }
+.oc-ar svg { position: absolute; left: 0; top: calc(50% + .27px); transform: translateY(-50%); display: block; }
+.oc-ar.up svg { transform: translateY(-50%) rotate(180deg); }
+.oc-ov { display: flex; flex-direction: column; gap: 3.433px; font: 400 12.017px/16px var(--alm-mono); letter-spacing: -.1202px; text-transform: uppercase; white-space: nowrap; }
+.oc-ov > span + span { opacity: .5; }
+.oc-tr.r > .c2 { height: 34.335px; display: flex; align-items: center; }
+.oc-ch { font: 400 20.601px/29px var(--alm-mono); letter-spacing: -.206px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.oc-tr.r > .c3 { display: flex; gap: 6.867px; justify-content: flex-end; padding: 0 13.734px; }
+.oc-btn { position: relative; width: 98.712px; height: 27.468px; flex: none; display: flex; align-items: center; justify-content: center;
+  background: linear-gradient(#1c1c1c, #121111); box-shadow: 0 0 0 .858px #000, inset 0 0 0 .858px rgba(255,255,255,.1);
+  font: 500 12.017px/13.734px var(--alm-mono); letter-spacing: .3605px; text-transform: uppercase; white-space: nowrap; color: #ddd; }
+.oc-btn.on { background: linear-gradient(#639e46, #7ab95b); color: #fff; text-shadow: 0 .429px .429px rgba(255,255,255,.25);
+  box-shadow: 0 0 0 .858px #000, inset 0 0 0 .858px #87c469, 0 3.433px 3.433px rgba(0,0,0,.25); }

@@ -17,6 +17,10 @@ const PARTS = {
     .then(([g, d, c]) => ({ Cover: c.BeamCoverScene, tile: (key) => { const v = d.beamVisuals.find((x) => String(x.id) === key); return <g.Visual visual={v} />; } })),
   bifrost: () => Promise.all([import('./bifrost/BifrostGallery'), import('./bifrost/cover/BifrostCover')])
     .then(([g, c]) => ({ Cover: c.BifrostCoverScene, tile: (key) => <g.MotionFrame id={key} /> })),
+  almanac: () => Promise.all([import('./almanac/AlmanacGallery'), import('./almanac/cover/AlmanacCover')])
+    .then(([g, c]) => ({ Cover: c.AlmanacCoverScene, tile: (key) => <g.Visual id={key} /> })),
+  avea: () => Promise.all([import('./avea/AveaGallery'), import('./avea/cover/AveaCover')])
+    .then(([g, c]) => ({ Cover: c.AveaCoverScene, tile: (key) => <g.Visual id={key} /> })),
 };
 const loaded = {};
 export const loadParts = (id) => (loaded[id] ||= PARTS[id]());
@@ -31,6 +35,13 @@ const TILES = {
     import('./bifrost/content-07/Enterprise'), import('./bifrost/content-08/Governance'), import('./bifrost/content-09/Carousel'),
     import('./bifrost/content-10/Architecture'), import('./bifrost/content-11/DropIn'), import('./bifrost/content-12/BinaryWaves'),
     import('./bifrost/content-13/Guardrails')],
+  almanac: () => [import('./almanac/content-01/MarketFloor'), import('./almanac/content-02/Politics'), import('./almanac/content-03/Categories'),
+    import('./almanac/content-05/TransferCrypto'), import('./almanac/content-06/Leaderboard'), import('./almanac/content-08/Referral'),
+    import('./almanac/content-09/ProfitChart'), import('./almanac/content-10/SuperBowl'), import('./almanac/content-11/Notifications'),
+    import('./almanac/content-12/Profile'), import('./almanac/content-13/Outcomes')],
+  avea: () => [import('./avea/content-01/MarketSlide'), import('./avea/content-02/Partners'), import('./avea/content-03/SitePages'),
+    import('./avea/content-05/Billboard'), import('./avea/content-06/Poster'), import('./avea/content-08/Contact'),
+    import('./avea/content-09/Label'), import('./avea/content-10/ValueSection'), import('./avea/content-11/Foundation')],
 };
 const fetched = {};
 export const prefetchTiles = (id) => (fetched[id] ||= Promise.allSettled(TILES[id]()));

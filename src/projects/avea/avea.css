@@ -1,0 +1,34 @@
+/* Avea (fahmi's 4th project, Figma "Avea Robotics - Mega Design File" jyTz2ewaiXwbba8mLWoAbb; its story page from his
+   Portfolio v1.0 381:135117 and "Avea · story v2" 404:15727): the deck's and the website's type and colours. Big Shoulders
+   Display for the headlines, Archivo for the rest (both self-hosted, latin, variable), Avea blue #4a42ff. Everything is
+   drawn at its own 1x size; a scene scales it (SceneFit, or a transform on a group). */
+@font-face { font-family: 'Avea Display'; src: url('/projects/avea-fonts/big-shoulders-display-latin-var.woff2') format('woff2'); font-weight: 100 900; font-display: block; }
+@font-face { font-family: 'Avea Sans'; src: url('/projects/avea-fonts/archivo-latin-var.woff2') format('woff2'); font-weight: 100 900; font-display: block; }
+
+.av {
+  --av-blue: #4a42ff;
+  --av-blue-2: #3c34f8;
+  --av-band: #4139fa;               /* the deck strip's band (Visual 01) */
+  --av-ink: #141413;
+  --av-grey: #525252;
+  --av-display: 'Avea Display', 'Big Shoulders Display', 'Arial Narrow', sans-serif;
+  --av-sans: 'Avea Sans', Archivo, system-ui, sans-serif;
+  font-family: var(--av-sans);
+  color: var(--av-ink);
+  -webkit-font-smoothing: antialiased;
+}
+.av * { box-sizing: border-box; }
+.av p { margin: 0; }
+.av-d { font-family: var(--av-display); font-weight: 600; text-transform: uppercase; line-height: 1.1; }
+.av-b { color: var(--av-blue); }
+.av img { display: block; max-width: none; }
+
+/* motion: things that come in once (a scene adds .on a frame after it mounts; reduced motion: on from the start) */
+.av .av-in { opacity: 0; transform: translateY(6px); transition: opacity .7s cubic-bezier(.2,.7,.2,1), transform .9s cubic-bezier(.2,.7,.2,1); }
+.av.on .av-in { opacity: 1; transform: none; }
+
+/* a story visual's slot (AveaGallery.tsx; shell.js draws the same figure for the page's shell) and, live, its own
+   figure over the still; see-through while live, as Almanac's */
+.avea-visual { position: relative; margin: 0; overflow: hidden; width: 100%; aspect-ratio: var(--r); }
+.avea-visual-stage { position: absolute; inset: 0; overflow: hidden; }
+.pw-gal .pw-host .avea-visual { background: transparent !important; }

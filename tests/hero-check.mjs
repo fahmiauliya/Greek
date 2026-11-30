@@ -9,8 +9,8 @@
 //   - the cursor current on the intro text (seen through water): a sweep bends and blurs it, it is off again within 2.5 s with the screen back
 //     to the rest pixels exactly, and it never starts under reduced motion or without a hovering mouse
 //   - the home page survives a missing map, a missing or hanging intro frame and no WebGL (the text shown as HTML)
-//   - the appear sound: scheduled with the intro when audio may start (11 objects, then the text's shimmer, then
-//     the context closed), silent and harmless when the browser blocks it, none with ?nointro
+//   - the sound: the room loop starts at the reveal where audio may start (no appear, burn or open sound), silent
+//     and harmless when the browser blocks it, none with ?nointro
 // Uses the installed Google Chrome (CHROME=/path/to/chrome to change it) with SwiftShader, and playwright-core.
 // TEST_SIZE=2560x1306 npm test checks at another window size (default 1280x720). Takes a few minutes.
 // TEST_ONLY=shaders,urls,intro,scroll,text,current,reveal,b2,sound,fail runs only those groups.
@@ -63,6 +63,8 @@ await ctx.addInitScript(() => {            // a clock the test can stop (?freeze
   const real = performance.now.bind(performance); let fake = location.search.includes('freeze') ? 1e6 : null;
   performance.now = () => (fake === null ? real() : fake);
   window.__setNow = (ms) => { fake = ms; };
+  // the sound icon comes in once the text is in, so it is kept out of the pixel comparisons (its own checks: the sound group)
+  addEventListener('DOMContentLoaded', () => { const s = document.createElement('style'); s.textContent = '#snd { visibility: hidden !important; }'; document.head.appendChild(s); });
 });
 const cmpPage = await ctx.newPage();
 function diff(a, b) {                       // max and mean channel difference of two screenshots
@@ -193,51 +195,42 @@ if (want('text')) {
     return max;
   }, [wall.toString('base64'), withText.toString('base64'), info]);
   check('the text is drawn 1:1 at rest (screen = stone + text canvas)', err <= 2, 'max ' + err.toFixed(2));
-  // the reveal after the intro (test hook: a moment of it): nothing at its start, part of it mid-way, all of it
-  // as drawn at its end; never a fade of the whole block (mid-way some text is already exactly as drawn)
+  // the reveal after the intro (test hook: a moment of it; composite9 inkUp: soft blotches at random places, no
+  // direction): nothing at its start, all of it as drawn at its end; mid-way the ink is partly there on every part of
+  // the block at once (0.7 s: its top lines and its bottom lines both part-way: no centre-out, no line order)
   const rv = async (t) => { await p.evaluate((t) => { window.__textReveal = t; }, t); await tick(p, '__hero', 0.016, 1); return p.screenshot(); };
-  const r0 = await rv(0), rMid = await rv(0.8), rEnd = await rv(1.64);
+  const r0 = await rv(0), rEnd = await rv(2.05);
+  const tb = await p.evaluate(() => { const b = window.__hero.introText.box; return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.w), h: Math.round(b.h) }; });
+  const band = (f0, f1) => ({ x: tb.x, y: Math.round(tb.y + f0 * tb.h), width: tb.w, height: Math.round((f1 - f0) * tb.h) });
+  const shots = async (t) => { await p.evaluate((t) => { window.__textReveal = t; }, t); await tick(p, '__hero', 0.016, 1);
+    return [await p.screenshot({ clip: band(0.05, 0.4) }), await p.screenshot({ clip: band(0.6, 0.95) })]; };
+  const [w0, w1] = await shots(0), [m0, m1] = await shots(0.7), [e0, e1] = await shots(2.05);
   await p.evaluate(() => { delete window.__textReveal; }); await tick(p, '__hero', 0.016, 1);
-  const centre = { x: Math.round(W / 2 - 30), y: Math.round(H / 2 - 15), width: 60, height: 30 };
-  const [mc, wc] = [await p.screenshot({ clip: centre }), await p.screenshot({ clip: centre })];
-  await p.evaluate(() => { window.__textReveal = 0.8; }); await tick(p, '__hero', 0.016, 1);
-  const midCentre = await p.screenshot({ clip: centre });
-  await p.evaluate(() => { delete window.__textReveal; }); await tick(p, '__hero', 0.016, 1);
-  void wc;
   same('text reveal: nothing at its start (= the wall)', await diff(wall, r0));
   // (max 1: at the 12 px text the reveal's final frame rounds 1/255 off the drawn text on a few pixels; mean stays 0)
   { const d = await diff(withText, rEnd); check('text reveal: at its end = the text as drawn', d.max <= 1 && d.mean === 0, 'max ' + d.max + ' mean ' + d.mean); }
-  same('text reveal: the centre is already fully up mid-way (no whole-block fade)', await diff(mc, midCentre));
-  check('text reveal: mid-way the outer text is still coming', (await diff(withText, rMid)).max > 60);
-  // the HTML: invisible, in the same place, the links and the button
+  const part = async (w, m, e) => (await diff(w, m)).max > 60 && (await diff(m, e)).max > 60;   // (some ink in, some still to come)
+  check('text reveal: mid-way the ink is part-way on the top and the bottom lines at once', await part(w0, m0, e0) && await part(w1, m1, e1));
+  // the HTML: invisible, in the same place, the links and Let's Talk
   const dom = await p.evaluate(() => {
     const L = document.getElementById('intro-layer'), b = window.__hero.introText.box, r = document.getElementById('intro').getBoundingClientRect();
     const a = [...L.querySelectorAll('.i-links > *')].map((e) => [e.tagName, e.getAttribute('aria-label'), e.getAttribute('href'), e.getAttribute('target')]);
+    const sr = (e) => e ? [e.textContent.trim().length > 0, e.getBoundingClientRect().width <= 1 && e.getBoundingClientRect().height <= 1] : [false, false];
     return { ghost: L.classList.contains('ghost'), colour: getComputedStyle(L.querySelector('.i-p2')).color, dx: r.left - (b.x + 16), dy: r.top - (b.y + 16),
-      name: L.querySelector('h1').textContent, button: L.querySelector('button').textContent.trim(), a };
+      name: sr(L.querySelector('h1.i-name')), role: sr(L.querySelector('.i-role')), a };
   });
   check('the HTML is a ghost over the drawn text', dom.ghost && dom.colour === 'rgba(0, 0, 0, 0)' && dom.dx === 0 && dom.dy === 0, JSON.stringify([dom.colour, dom.dx, dom.dy]));
+  // (fahmi, Nov 25: the name and role are off the wall, the block starts at the divider; they stay in the HTML for screen readers)
+  check('name and role stay in the HTML, visually hidden (1 px clip)', dom.name.every(Boolean) && dom.role.every(Boolean), JSON.stringify([dom.name, dom.role]));
   check('links: GitHub and Dribbble open in a new tab, the empty ones are not links',
-    JSON.stringify(dom.a) === JSON.stringify([['A', 'GitHub', 'https://github.com/fahmiauliya', '_blank'], ['SPAN', 'LinkedIn', null, null], ['SPAN', 'X', null, null], ['A', 'Dribbble', 'https://dribbble.com/FahmiAuliya', '_blank']]), JSON.stringify(dom.a));
+    JSON.stringify(dom.a) === JSON.stringify([['A', 'GitHub', 'https://github.com/fahmiauliya', '_blank'], ['A', 'LinkedIn', 'https://www.linkedin.com/in/fahmiauliya/', '_blank'], ['A', 'Threads', 'https://www.threads.com/@fahmiauliyaa', '_blank'], ['A', 'Dribbble', 'https://dribbble.com/FahmiAuliya', '_blank']]), JSON.stringify(dom.a));
   // no drawing at rest once the text is in
   const c0 = await p.evaluate(() => window.__hero.stats.comp); await tick(p, '__hero', 0.05, 40);
   const c1 = await p.evaluate(() => window.__hero.stats.comp);
   check('no drawing at rest with the text', c1 === c0, `${c1 - c0} draws`);
-  // Copy Email: without an address the label still says Copied (the preview) and nothing is copied; with one, it
-  // copies; "Copied" for about 1.5 s either way
-  await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: HERO.slice(0, -1) });
-  const lab = () => p.evaluate(() => document.querySelector('#intro .i-label').textContent);
-  await p.evaluate(() => navigator.clipboard.writeText(''));
-  await p.click('#intro .i-copy'); await sleep(200); const empty = await lab(), clip0 = await p.evaluate(() => navigator.clipboard.readText());
-  await sleep(1900);
-  await p.evaluate(() => { window.__hero.introText.contact.email = 'test@example.com'; });
-  await p.click('#intro .i-copy'); await sleep(200);
-  const copied = await lab(), clip = await p.evaluate(() => navigator.clipboard.readText());
-  await tick(p, '__hero', 0.016, 1); const shotCopied = await p.screenshot();
-  await sleep(1600); const after = await lab();
-  check('Copy Email copies, says Copied, then Copy Email again', empty === 'Copied' && clip0 === '' && copied === 'Copied' && clip === 'test@example.com' && after === 'Copy Email', [empty, clip0 || '(nothing)', copied, clip, after].join(' / '));
-  await p.mouse.move(2, 2); await tick(p, '__hero', 0.05, 60);   // the cursor off the tablet: its metal back to stone
-  check('the drawn label changes with it', (await diff(withText, shotCopied)).max > 60);
+  // Let's Talk (fahmi, Nov 25): the tablet is a link to his Telegram, in a new tab
+  const talk = await p.evaluate(() => { const a = document.querySelector('#intro .i-copy'); return [a.tagName, a.getAttribute('href'), a.target, a.querySelector('.i-label').textContent]; });
+  check('Let’s Talk opens Telegram in a new tab', JSON.stringify(talk) === JSON.stringify(['A', 'https://t.me/fahmiauliya', '_blank', 'Let’s Talk']), JSON.stringify(talk));
   // the burn: every piece inert once the holes have passed it (p 0.95: the six-point burn has covered the text), all back on scrolling back
   const inert = () => p.evaluate(() => [...document.querySelectorAll('#intro [inert]')].length);
   const cards = () => p.evaluate(() => (document.getElementById('room-track').classList.contains('rm-on') ? 'flex' : 'none'));   // (the room: shown with the burn)
@@ -246,8 +239,8 @@ if (want('text')) {
   await p.evaluate(() => { window.__burnTarget = 0; }); await tick(p, '__hero', 0.05, 40); const n0 = await inert(), k0 = await cards();
   check('the cards show only behind the burn', cRest === 'none' && k6 === 'flex' && k0 === 'none', [cRest, k6, k0].join(' / '));
   const back = await p.screenshot();
-  // (10 pieces: the name, role, two paragraphs, the About link over "Fahmi", Copy Email and the four icons)
-  check('the text goes inert as it burns, and comes back', n6 === 10 && n0 === 0, `${n6} inert at p=0.95, ${n0} back at 0`);
+  // (11 pieces: the name, role, two paragraphs, the About link over "Fahmi auliya", Let's Talk, the email line (Nov 29) and the four icons)
+  check('the text goes inert as it burns, and comes back', n6 === 11 && n0 === 0, `${n6} inert at p=0.95, ${n0} back at 0`);
   same('the text after scrolling down and back = its start', await diff(withText, back));
   await p.close();
   // a real load (live clock, intro): the cards never show before the burn, the maps wait for intro frame 0
@@ -352,7 +345,7 @@ if (want('sound')) {
     p.on('pageerror', (e) => errs.push(String(e)));
     await p.goto(HERO + query);
     await p.waitForFunction(() => window.__sound && window.__hero, null, { polling: 100 });
-    return { c, p, errs, st: () => p.evaluate(() => ({ ...window.__sound.state(), ac: window.__acCount })) };
+    return { c, p, errs, st: () => p.evaluate(() => ({ loop: window.__sound.loopOn(), ac: window.__acCount })) };
   };
   let v = await visit(false);
   const before = await v.st();
@@ -360,21 +353,24 @@ if (want('sound')) {
   await sleep(500); const started = await v.st();
   await v.p.waitForFunction(() => !window.__hero.introRunning(), null, { polling: 200, timeout: 60000 }); await sleep(800);
   const text = await v.st(); await sleep(4000); const end = await v.st();
-  check('appear sound: no AudioContext before the reveal starts', before.ac === 0 && before.state === 'idle', JSON.stringify(before));
-  check('appear sound: allowed, the 11 objects are scheduled at the reveal', started.state === 'playing' && started.voices === 11 && started.ac === 1, JSON.stringify(started));
-  check('appear sound: the shimmer as the text blooms in', text.shimmer === 1, JSON.stringify(text));
-  check('appear sound: the context is closed afterwards (nothing at rest)', end.state === 'done' && end.ctx === 'none' && !v.errs.length, JSON.stringify(end) + ' ' + v.errs.join(' | '));
+  // (fahmi, Nov 26: src/core/sound.js: the room loop from the reveal on; the appearance, the text, the burn and a project opening silent)
+  const api = await v.p.evaluate(() => Object.keys(window.__sound).sort().join(','));
+  check('sound: no appear, burn or open sound (hover, press, pull, the crinkle and the loop only)', api === 'crinkle,hover,loopOn,onLoopChange,press,pull,toggleLoop,wake', api);
+  check('sound: no AudioContext before the reveal starts', before.ac === 0 && !before.loop, JSON.stringify(before));
+  check('sound: allowed, one context at the reveal and the room loop starts', started.ac === 1 && started.loop, JSON.stringify(started));
+  check('sound: the text comes in silently (still one context)', text.ac === 1, JSON.stringify(text));
+  check('sound: the room loop keeps playing at rest, no errors', end.loop && end.ac === 1 && !v.errs.length, JSON.stringify(end) + ' ' + v.errs.join(' | '));
   await v.c.close();
   v = await visit(true);
   await v.p.waitForFunction(() => !window.__hero.introRunning(), null, { polling: 200, timeout: 120000 }); await sleep(2500);
   const blocked = await v.st();
   const after = await v.p.evaluate(() => ({ live: window.__hero.ready, text: getComputedStyle(document.getElementById('intro-layer')).visibility }));
-  check('appear sound: blocked, the intro plays silently (no voices, closed, no errors)', blocked.state === 'blocked' && blocked.voices === 0 && blocked.ctx === 'none' && !v.errs.length && after.live,
+  check('sound: blocked, the reveal stays silent (no loop, no errors)', !blocked.loop && !v.errs.length && after.live,
     JSON.stringify(blocked) + ' ' + v.errs.join(' | '));
   await v.c.close();
   v = await visit(false, '?nointro'); await sleep(4000);
   const none = await v.st();
-  check('appear sound: none with ?nointro (no AudioContext)', none.ac === 0 && none.state === 'idle', JSON.stringify(none));
+  check('sound: none with ?nointro before a click (no AudioContext)', none.ac === 0 && !none.loop, JSON.stringify(none));
   await v.c.close();
 }
 await browser.close();
