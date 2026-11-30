@@ -145,6 +145,7 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
   }
 
   // ---------------------------------------------------------------- the hero
+  let live = false;                      // the render loop runs the burn (the intro over, the maps in): it owns the room and the canvas
   hero = createHero({
     maps: V7_MAPS,
     frames: v7Frame,
@@ -154,6 +155,7 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
     touchesMore: (x, y) => !!(compMat && compMat.uniforms.tmOn.value > 0 && intro.hitMetal(hero.fit.x + x / 2 * hero.fit.w, hero.fit.y + y / FH * hero.fit.h)),
     page: {
       update(dt, introRunning) {
+        if (!introRunning) live = true;
         burn.target = burnTarget();
         if (introRunning) burn.p = 0;                                             // the burn waits for the reveal
         else if (REDUCED_MOTION) burn.p = burn.target > 0.5 ? 1 : 0;
@@ -274,6 +276,15 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
       intro.onRedraw(() => { if (!still) placeText(hero.fit); lastCompP = -1; hero.kick(); });
       placeText(hero.fit);
     }
+    // a slow first visit: until the loop runs (the hero's maps still loading: no frames at all), a visitor scrolled
+    // past the hero sees the room, not the canvas over it; scrolled back, the hero as before
+    const early = () => {
+      if (live || still) { window.removeEventListener('scroll', early); return; }
+      const past = scrollTarget() >= 0.999;
+      section.show(past);
+      hero.canvas.style.pointerEvents = past ? 'none' : 'auto'; hero.canvas.style.visibility = past ? 'hidden' : 'visible';
+    };
+    window.addEventListener('scroll', early, { passive: true });
     if (TEST) { hero.burn = burn; hero.introText = intro; hero.textCurrent = current; window.__hero = hero; }
   }
   function burn7Helpers() {                              // burn7.glsl without its own one-hole burn7() (its last function)

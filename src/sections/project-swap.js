@@ -361,13 +361,10 @@ export function createProjectSwap() {
     nav, columns, select, clearP, detail, list, cta,
   };
   // a slow first visit: the hero's maps still loading must not hold the room back. Once, on the first scroll into
-  // the room or 4 s after the page's load, whichever is first, start what setColour starts (a no-op once it has run)
+  // the room, start what setColour starts (a no-op once it has run); not before, so they never compete at the hero
   {
-    const early = () => { window.removeEventListener('scroll', intoRoom); api.setColour(); };
-    const intoRoom = () => { if (window.scrollY >= burnEnd() - 1) early(); };
+    const intoRoom = () => { if (window.scrollY >= burnEnd() - 1) { window.removeEventListener('scroll', intoRoom); api.setColour(); } };
     window.addEventListener('scroll', intoRoom, { passive: true });
-    const later = () => setTimeout(early, 4000);
-    if (document.readyState === 'complete') later(); else window.addEventListener('load', later, { once: true });
   }
   if (TEST) window.__room = api;
   return api;
