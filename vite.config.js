@@ -8,6 +8,8 @@ import { defineConfig } from 'vite';
 const ROOT = import.meta.dirname;
 const PAGES = join(ROOT, 'pages');
 const pageNames = () => readdirSync(PAGES).filter((f) => f.endsWith('.html')).map((f) => f.slice(0, -5));
+// SITE_BUILD=hostinger (scripts/build-hostinger.mjs): only the live pages, into dist-hostinger/. Unset: as before
+const LIVE = process.env.SITE_BUILD === 'hostinger', LIVE_PAGES = ['about'], OUT = LIVE ? 'dist-hostinger' : 'dist';
 
 // clean URLs in dev and preview, as Vercel serves them (vercel.json cleanUrls): /about and /about.html
 function cleanUrls() {
@@ -31,9 +33,9 @@ function cleanUrls() {
     },
     configurePreviewServer(server) { server.middlewares.use(route(join(ROOT, 'dist'))); },
     closeBundle() {                     // dist/pages/NAME.html -> dist/NAME.html (the URL /NAME)
-      const out = join(ROOT, 'dist', 'pages');
+      const out = join(ROOT, OUT, 'pages');
       if (!existsSync(out)) return;
-      for (const f of readdirSync(out)) renameSync(join(out, f), join(ROOT, 'dist', f));
+      for (const f of readdirSync(out)) renameSync(join(out, f), join(ROOT, OUT, f));
       rmdirSync(out);
     },
   };
@@ -48,11 +50,12 @@ export default defineConfig({
   server: { port: 5200, strictPort: true },
   preview: { port: 5200, strictPort: true },
   build: {
+    ...(LIVE ? { outDir: OUT } : {}),
     chunkSizeWarningLimit: 600,  // three.js alone is 526 kB
     rolldownOptions: {          // Vite 8's name for build.rollupOptions (the old name still works but is deprecated)
       input: {
         index: resolve(ROOT, 'index.html'),
-        ...Object.fromEntries(pageNames().map((n) => [n, resolve(PAGES, n + '.html')])),
+        ...Object.fromEntries((LIVE ? LIVE_PAGES : pageNames()).map((n) => [n, resolve(PAGES, n + '.html')])),
       },
     },
   },

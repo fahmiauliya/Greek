@@ -19,3 +19,7 @@ shots/
 tmp/
 tools/out/
 tools/work/
+
+# the Hostinger build (npm run build:hostinger) and the hostinger branch worktree
+dist-hostinger/
+.hostinger/
