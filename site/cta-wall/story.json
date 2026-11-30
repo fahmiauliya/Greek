@@ -1,0 +1,62 @@
+{
+ "tile": [
+  8192,
+  1152
+ ],
+ "heightMin": -32.4086799621582,
+ "heightMax": 77.21759796142578,
+ "vslope": 1.5555555555555556,
+ "scenes": [
+  {
+   "name": "apollo",
+   "s": 0.1,
+   "x": 819.2,
+   "y": 691.2
+  },
+  {
+   "name": "warrior",
+   "s": 0.3,
+   "x": 2457.6,
+   "y": 921.5999999999999
+  },
+  {
+   "name": "athena",
+   "s": 0.5,
+   "x": 4096.0,
+   "y": 0.0
+  },
+  {
+   "name": "offering",
+   "s": 0.7,
+   "x": 5734.4,
+   "y": 230.4000000000001
+  },
+  {
+   "name": "garden",
+   "s": 0.9,
+   "x": 7372.8,
+   "y": 460.79999999999995
+  }
+ ],
+ "heads": [],
+ "relief": 0.27510865529378253,
+ "fracture": {
+  "plates": 196,
+  "loose": 20,
+  "units": 21
+ },
+ "files": {
+  "normal": "story-normal.avif",
+  "aux": "story-aux.avif",
+  "tone": "story-tone.avif"
+ },
+ "open": "story-open.webp",
+ "micro": "story-micro.webp",
+ "microGain": 6.0,
+ "microStonePx": 0.43875000000000003,
+ "small": {
+  "normal": "story-normal-s.avif",
+  "aux": "story-aux-s.avif",
+  "tone": "story-tone-s.avif"
+ }
+}

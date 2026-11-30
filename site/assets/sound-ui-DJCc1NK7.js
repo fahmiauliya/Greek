@@ -1,0 +1,13 @@
+import{t as e}from"./sound-BPcGxW3U.js";import{Q as t,Z as n}from"./hero-core-B8AhfOQ0.js";var r=`#intro .i-copy, #intro .i-mail, #intro .i-links a, #intro .i-me, #pd-bar button, #pd-bar a, #pd .pd-pill, #pd .ps-visit, #pd .pd-links a, #ps-nav button, #pcta a, .gn .gn-tab, .a-back, #a-page a, #snd`,i=`<path d="M10.5 5.6a3.2 3.2 0 0 1 0 4.8M12.6 3.6a6 6 0 0 1 0 8.8" />`,a=`<path d="M10.8 6.4l3.2 3.2" />`,o=e=>`<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+  <path d="M2.5 6.2h2.2L8 3.5v9L4.7 9.8H2.5z" />${e?i:a}</svg>`;function s({waitFor:i=null,dark:a=()=>!1}={}){document.addEventListener(`pointerdown`,t=>{let n=t.target&&t.target.closest&&t.target.closest(r);n&&!n.closest(`#room .card`)&&e.press()},{capture:!0,passive:!0});let s=document.createElement(`style`);s.textContent=`
+  #snd { position: fixed; left: 20px; bottom: 20px; z-index: 60; width: 32px; height: 32px; margin: 0; padding: 0; border: 0; border-radius: 50%;
+    display: grid; place-items: center; background: transparent; color: rgba(29, 27, 24, 0.72); cursor: pointer; -webkit-tap-highlight-color: transparent;
+    transition: background-color .2s ease, color .3s ease; }
+  #snd.dark { color: rgba(236, 235, 233, 0.78); }
+  #snd:hover { background: rgba(29, 27, 24, 0.07); transition-duration: .12s, .3s; }            /* (sinks a shade: no white, no shadow, no lift) */
+  #snd.dark:hover { background: rgba(0, 0, 0, 0.28); }
+  #snd:active { background: rgba(29, 27, 24, 0.12); }
+  #snd.dark:active { background: rgba(0, 0, 0, 0.4); }
+  #snd:focus { outline: none; } #snd:focus-visible { box-shadow: 0 0 0 1.5px currentColor; }
+  #snd svg { display: block; }
+  #snd[hidden] { display: none; }`,document.head.appendChild(s);let c=document.createElement(`button`);c.id=`snd`,c.type=`button`,c.setAttribute(`aria-label`,`Background sound`);let l=e=>{c.setAttribute(`aria-pressed`,e?`true`:`false`),c.innerHTML=o(e)};l(e.loopOn()),e.onLoopChange(l),c.addEventListener(`click`,()=>e.toggleLoop()),document.body.appendChild(c);let u=0,d=()=>{u=0,c.classList.toggle(`dark`,!!a())},f=()=>{u||=requestAnimationFrame(d)};addEventListener(`scroll`,f,{passive:!0}),addEventListener(`resize`,f),new MutationObserver(f).observe(document.documentElement,{attributes:!0,attributeFilter:[`class`]}),d();let p=()=>{c.hidden=!1,n(c),requestAnimationFrame(()=>t(c,1,()=>{},.9))};return c.hidden=!0,i?i(p):p(),c}export{s as mountSoundUi};

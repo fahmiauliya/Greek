@@ -47,7 +47,9 @@ export default defineConfig({
   oxc: { jsx: { runtime: 'automatic', importSource: 'react' } },
   resolve: { alias: { '@shared': resolve(ROOT, 'src/projects/shared') } },
   plugins: [cleanUrls()],
-  server: { port: 5200, strictPort: true },
+  // the built site (site/, dist-hostinger/: npm run build:hostinger) is output, not source: dev neither watches nor scans it
+  server: { port: 5200, strictPort: true, watch: { ignored: ['**/site/**', '**/dist-hostinger/**'] } },
+  optimizeDeps: { entries: ['**/*.html', '!site/**', '!dist-hostinger/**'] },
   preview: { port: 5200, strictPort: true },
   build: {
     ...(LIVE ? { outDir: OUT } : {}),

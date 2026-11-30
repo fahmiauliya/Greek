@@ -1,0 +1,46 @@
+# fahmiauliya.com on Hostinger. Hostinger copies the whole repository (branch main) into public_html; this file
+# (put at the repository root by scripts/build-hostinger.mjs) shows only the built site in site/, so the source
+# files next to it (src/, tools/, package.json …) are never reachable from the web.
+
+# No folder listings; missing pages show the site's 404 page
+Options -Indexes
+ErrorDocument 404 /site/404.html
+<IfModule mod_dir.c>
+  # no automatic slash on folder names (about/ is a folder of pictures, /about is a page)
+  DirectorySlash Off
+</IfModule>
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+  # the server's own certificate checks pass through untouched
+  RewriteRule ^\.well-known/ - [L]
+  # the old trial pages go to the home page
+  RewriteRule ^hero-v7-scroll1[13](\.html)?$ / [R=301,L]
+  # the home page, and /about or /about/ for the About page (the address stays as typed)
+  RewriteRule ^$ site/index.html [L]
+  RewriteRule ^about/?$ site/about.html [L]
+  # everything else is looked up in site/
+  RewriteCond %{REQUEST_URI} !^/site/
+  RewriteRule ^(.*)$ site/$1 [L]
+</IfModule>
+
+# File types the server may not know
+<IfModule mod_mime.c>
+  AddType image/webp .webp
+  AddType image/avif .avif
+  AddType font/woff2 .woff2
+  AddType application/wasm .wasm
+  AddType image/svg+xml .svg
+</IfModule>
+
+# Compress text files on the way out
+<IfModule mod_deflate.c>
+  AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript application/json image/svg+xml
+</IfModule>
+
+# Pages are checked for a new version on every visit (the pictures and scripts have their own rules per folder)
+<IfModule mod_headers.c>
+  <FilesMatch "\.html$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>

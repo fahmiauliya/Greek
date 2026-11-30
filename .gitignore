@@ -20,6 +20,5 @@ tmp/
 tools/out/
 tools/work/
 
-# the Hostinger build (npm run build:hostinger) and the hostinger branch worktree
+# the Hostinger build's working folder (npm run build:hostinger); its result, site/, is committed
 dist-hostinger/
-.hostinger/
