@@ -190,6 +190,9 @@ export function createIntroText() {
   #intro .i-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   #intro-layer.hidden { visibility: hidden; }
   #intro .burned { pointer-events: none; }
+  /* past: scrolled beyond the hero (burn or not, e.g. its maps still loading): never over the room, never clicked */
+  #intro-layer.past, #intro-layer.past * { pointer-events: none !important; }
+  #intro-layer.past { visibility: hidden; }
   #intro-layer, #intro-layer * { -webkit-tap-highlight-color: transparent; }   /* (no blue tap flash on the links: phones) */
 `;
   document.head.appendChild(style);
@@ -214,6 +217,17 @@ export function createIntroText() {
     <nav class="i-links" aria-label="Elsewhere">${LINKS.map(link).join('')}</nav>
   </div>`;
   document.body.appendChild(layer);
+  // past the hero (the scroll where greek-hero.js's burn is complete, p >= 0.999 of 3 window heights), from the
+  // scroll alone: a slow first visit whose hero maps are still loading never draws the burn that would hide this layer
+  const pastHero = () => {
+    const on = window.scrollY >= 0.999 * 3 * window.innerHeight;
+    if (on === layer.classList.contains('past')) return;
+    layer.classList.toggle('past', on);
+    if (on) layer.setAttribute('inert', ''); else layer.removeAttribute('inert');
+  };
+  window.addEventListener('scroll', pastHero, { passive: true });
+  window.addEventListener('resize', pastHero);
+  pastHero();
   const block = layer.querySelector('#intro');
   const $ = (s) => block.querySelector(s);
   const label = $('.i-label');

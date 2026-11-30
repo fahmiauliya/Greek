@@ -349,7 +349,7 @@ export function createProjectSwap() {
       if (p !== heroP) { heroP = p; update(); } if (list.setBurn) list.setBurn(p);
     },
     setColour(rgb) {                                          // the room keeps its own colour; called once the hero is ready,
-      if (TEST) window.__wallRGB = rgb;                       // so the stone loads now, not against the hero's maps
+      if (TEST && rgb) window.__wallRGB = rgb;                // so the stone loads now, not against the hero's maps
       if (stoneAsked) return;
       stoneAsked = true;
       columns.load();                                         // the columns' maps, now that the hero has its own
@@ -360,6 +360,15 @@ export function createProjectSwap() {
     },
     nav, columns, select, clearP, detail, list, cta,
   };
+  // a slow first visit: the hero's maps still loading must not hold the room back. Once, on the first scroll into
+  // the room or 4 s after the page's load, whichever is first, start what setColour starts (a no-op once it has run)
+  {
+    const early = () => { window.removeEventListener('scroll', intoRoom); api.setColour(); };
+    const intoRoom = () => { if (window.scrollY >= burnEnd() - 1) early(); };
+    window.addEventListener('scroll', intoRoom, { passive: true });
+    const later = () => setTimeout(early, 4000);
+    if (document.readyState === 'complete') later(); else window.addEventListener('load', later, { once: true });
+  }
   if (TEST) window.__room = api;
   return api;
 }

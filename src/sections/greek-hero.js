@@ -176,6 +176,10 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
         if (section.progress) section.progress(p);   // optional: the section can follow the burn (e.g. its nav drops in at p = 1)
         hero.canvas.style.pointerEvents = p > 0.5 ? 'none' : 'auto';
         hero.canvas.style.visibility = p >= 0.999 ? 'hidden' : 'visible';
+        if (introRunning && scrollTarget() >= 0.999) {   // a slow first visit: the intro's frames still loading hold the burn at 0,
+          section.show(true);                             // but a visitor already scrolled past the hero sees the room, not the canvas
+          hero.canvas.style.pointerEvents = 'none'; hero.canvas.style.visibility = 'hidden';
+        }
         if (intro) {
           const on = intro.ready && (!introRunning || hero.introProgress() >= TEXT_AT);   // (fahmi: from halfway through the wall's reveal)
           if (on && !text.done) {                                                  // revealed right after the intro
