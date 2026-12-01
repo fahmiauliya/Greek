@@ -1,17 +1,18 @@
 // / (the home page; /hero-v7-scroll11 and /hero-v7-scroll13 forward here): the Greek hero (the intro, its text and
 // sound), the wall burning from several points at once (src/core/glsl/burn-multi.glsl) and opening onto a dark room of
 // project cards (src/sections/project-swap.js) with the game-style nav, whose two tabs swap the cards in place, then
-// the contact section's column rising out of the room's darkness under the last card (cta-wall.js; ?cta=1 jumps there).
+// the contact section's column under the last card (cta-balloon-wall.js; ?cta=1 jumps there).
 import { createProjectSwap } from '../sections/project-swap.js';
-import { createCtaWall } from '../sections/cta-wall.js';
+import { createBalloonWall } from '../sections/cta-balloon-wall.js';
 import { createIntroText } from '../sections/intro-text.js';
 import { mountGreekHero } from '../sections/greek-hero.js';
 import { sound } from '../core/sound.js';
 import { TEST } from '../core/hero-core.js';
 
 const room = createProjectSwap();
-// the contact section's endless carved wall (src/sections/cta-wall.js), its maps loaded in idle time once the room has arrived
-createCtaWall({ section: room.cta.el, bg: room.cta.bg });
+// the contact section's column (src/sections/cta-balloon-wall.js: the carving swells out of the wall where the cursor or
+// its hidden wanderer passes), its maps loaded once the section is within a screen of the window
+createBalloonWall({ section: room.cta.el, bg: room.cta.bg });
 // ?cta=1: jump straight to the contact section (once the room's layout has settled)
 if (new URLSearchParams(location.search).has('cta')) {
   const go = () => window.scrollTo(0, room.cta.el.getBoundingClientRect().top + window.scrollY);

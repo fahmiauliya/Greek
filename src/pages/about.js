@@ -7,7 +7,7 @@
 //   specks of dust over the wall.
 // - Experience: the timeline (dates, rosette markers, roles), its line (with the zigzag crack after the first row)
 //   drawn as the page scrolls, each row coming in as the line reaches it.
-// - Skills (#1d1b18): "Skills" and "003", six crafts each side of the coin (the hero pipeline's again, from his coin;
+// - Skills (#101010, fahmi Dec 2: the home showcase's colour as it shows, measured 15-17 in the middle; was #1d1b18): "Skills" and "003", six crafts each side of the coin (the hero pipeline's again, from his coin;
 //   silver all over, the torch's glints on hover), the caption under it; a craft under the cursor lights up.
 // - The arrival (from the hero's "Fahmi" hand-off, which ends on this wall's colour): each block comes in as soft
 //   blotches at random places (the hero text's own appear: composite9.frag.glsl inkUp), the first screen at once and
@@ -18,6 +18,9 @@
 // (The contact footer of the page before: archive/src/about-v1.js, for later.)
 import { createPlaqueMesh } from '../sections/relief-mesh.js';
 import * as BR from '../core/blotch-reveal.js';
+import { wallReady } from './about-wall.js';                               // the wall behind the sections (fahmi, Nov 30)
+import { createProjectCta } from '../sections/project-cta.js';            // the contact section at the end (as the home page's)
+import { createBalloonWall } from '../sections/cta-balloon-wall.js';
 // the sound icon (the room loop on and off) and the buttons' tap (src/core/sound-ui.js): loaded in idle time once
 // the page has shown, so it never holds the page up
 (('requestIdleCallback' in window) ? (fn) => requestIdleCallback(fn, { timeout: 2500 }) : (fn) => setTimeout(fn, 800))(
@@ -79,14 +82,10 @@ style.textContent = `
   .a-time .a-tight { margin-top: -10.5px; }
   .a-date { width: 200px; text-align: right; color: ${MUTED}; }
   .a-mark { display: block; position: relative; z-index: 1; width: 15px; height: 15.2px; padding: 1px 1px 0 0; flex: none; }   /* (fahmi, Nov 28: above the line) */
-  /* (fahmi, Nov 28: the rosette on the line's middle, with an outline round it so the line stops short of its petals) the
-     halo: the rosette's shape and its white rim grown 2 px (public/about/rosette-halo.svg), in the page's own colour as it
-     fades (no light ring on the grey); the rosette over it, 0.5 px right of before: its middle on the line's (228 px in the
-     456 px box; phones: the box's middle) */
-  .a-mark::before, .a-mark::after { content: ''; position: absolute; }
-  .a-mark::before { left: -0.5px; top: 0; width: 17px; height: 18px; background: var(--a-bg, #ecebe9);
-    -webkit-mask: url(/about/rosette-halo.svg) no-repeat 0 0 / 17px 18px; mask: url(/about/rosette-halo.svg) no-repeat 0 0 / 17px 18px; }
-  .a-mark::after { left: 0.5px; top: 1px; width: 15px; height: 15.2px; background: url(/about/rosette-mark.svg) no-repeat 0 0 / 15px 15.2px; }
+  /* (fahmi, Nov 28: the rosette on the line's middle, 228 px in the 456 px box; phones: the box's middle. Dec 1: "the
+     flower area like a place properly provided, not the flower covering the line": no halo over the line any more, the
+     line itself has a gap at every rosette from the start (lineGaps() below), and the rosette blooms into it) */
+  .a-mark::after { content: ''; position: absolute; left: 0.5px; top: 1px; width: 15px; height: 15.2px; background: url(/about/rosette-mark.svg) no-repeat 0 0 / 15px 15.2px; }
   .a-role { width: 200px; display: flex; flex-direction: column; white-space: nowrap; }
   .a-role b { font-weight: 400; color: ${INK}; margin-bottom: -1px; }
   .a-role span { color: ${MUTED}; }
@@ -174,7 +173,7 @@ function startCoin() {
   // public/about/phone/'s, 768 px (the coin is 320 css px at most: 3.0 MB for all thirteen, not 23), and all of them are
   // fetched ahead once the Skills are two screens away, so each face is there as its name comes to the coin's middle
   const first = PHONE() ? FACE[skills[0].textContent.trim()] : 'coin';
-  coinEl.__relief = createPlaqueMesh({ el: coinEl, faces: [first, ...Object.values(FACE).filter((f) => f !== first)], base: 'coinb', lazy: true, letters: false, wall: [0x1d / 255, 0x1b / 255, 0x18 / 255], shadowRGB: '0, 0, 0', tune: COIN, torch: COIN_TORCH, ...(PHONE() ? { dir: '/about/phone/' } : {}) });
+  coinEl.__relief = createPlaqueMesh({ el: coinEl, faces: [first, ...Object.values(FACE).filter((f) => f !== first)], base: 'coinb', lazy: true, letters: false, wall: [0x10 / 255, 0x10 / 255, 0x10 / 255], shadowRGB: '0, 0, 0', tune: COIN, torch: COIN_TORCH, ...(PHONE() ? { dir: '/about/phone/' } : {}) });
   coinEl.__relief.ready.then(() => { const io2 = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io2.disconnect(); coinEl.__relief.prefetchAll(); } }, PHONE() ? { rootMargin: '0px 0px 200% 0px' } : {}); io2.observe(coinEl); }).catch(() => {});
   if (PHONE()) coinEl.__relief.ready.then(() => { if (skFace && skFace !== first) coinEl.__relief.show(skFace); }).catch(() => {});   // (the name on the middle before the coin was ready)
 }
@@ -263,7 +262,34 @@ function fitLine() {
 }
 if (PHONE()) { fitLine(); if (document.fonts) document.fonts.ready.then(() => { fitLine(); drawLine(); }); }
 window.addEventListener('resize', () => { if (PHONE() || (lineK && lineK !== '0.0')) fitLine(); });
+// (fahmi, Dec 1: "the flower area like a place properly provided, not the flower covering the line") a gap in the line
+// at every rosette, there from the start: the line stops just above each rosette and goes on just below it, so as it is
+// drawn its tip passes an empty place kept for the rosette, and the rosette blooms into it (before, the line ran through
+// the spot and the rosette, with a halo in the page's colour, came in over it). A mask on the line: all of it shown but a
+// short cut at each rosette's middle, as long as the halo kept clear. The cuts are placed from the rosettes themselves
+// (so phones, wrapped roles and fitLine() are followed), checked each time the line is drawn, changed only if they moved
+const SVGNS = 'http://www.w3.org/2000/svg', marks = rows.map((r) => r.querySelector('.a-mark'));
+const GAP_UP = 9.0, GAP_DOWN = 9.5;                         // px from a rosette's middle: where the line stops, goes on
+const gaps = document.createElementNS(SVGNS, 'mask');
+gaps.id = 'a-line-gaps'; gaps.setAttribute('maskUnits', 'userSpaceOnUse');
+lineSvg.prepend(gaps); path.setAttribute('mask', 'url(#a-line-gaps)');
+let gapK = '';
+function lineGaps() {
+  const s = lineSvg.getBoundingClientRect(), k = s.width / 39.29 || 1, h = parseFloat(lineSvg.getAttribute('height')) || 380.7;
+  const at = marks.map((m) => { const r = m.getBoundingClientRect(); return [(r.left - s.left) / k + 8, (r.top - s.top) / k + 8.6]; });
+  const key = at.map(([x, y]) => `${x.toFixed(1)},${y.toFixed(1)}`).join(' ') + ' ' + h;
+  if (key === gapK) return; gapK = key;
+  const rect = (x, y, w, hh, fill) => {
+    const e = document.createElementNS(SVGNS, 'rect');
+    e.setAttribute('x', x); e.setAttribute('y', y); e.setAttribute('width', w); e.setAttribute('height', hh); e.setAttribute('fill', fill);
+    return e;
+  };
+  gaps.setAttribute('x', -40); gaps.setAttribute('y', -40); gaps.setAttribute('width', 120); gaps.setAttribute('height', (h + 80).toFixed(2));
+  gaps.replaceChildren(rect(-40, -40, 120, (h + 80).toFixed(2), '#fff'),
+    ...at.map(([x, y]) => rect((x - 6).toFixed(2), (y - GAP_UP).toFixed(2), 12, GAP_UP + GAP_DOWN, '#000')));
+}
 function drawLine() {
+  lineGaps();
   if (RM) { path.style.strokeDashoffset = '0'; return; }
   const r = lineBox.getBoundingClientRect(), drawn = Math.min(Math.max((window.innerHeight * 0.7 - r.top) / r.height, 0), 1);
   path.style.strokeDashoffset = (LEN * (1 - drawn)).toFixed(1);
@@ -279,7 +305,7 @@ function drawLine() {
 // rises out of the black with it (COIN_IN s) and goes back into it when the page turns light again.
 const expEl = page.querySelector('.a-exp'), timeEl = page.querySelector('.a-time'), skillsEl = page.querySelector('.a-skills');
 const skBlocks = [page.querySelector('.a-sk-title'), ...page.querySelectorAll('.a-sk'), page.querySelector('.a-cap')];
-const WALL = [0xec, 0xeb, 0xe9], NIGHT = [0x1d, 0x1b, 0x18], DARK = 0.45, COIN_IN = 1.6, COIN_OUT = 0.6;   // (fahmi 24 Nov: never an empty grey screen)
+const WALL = [0xec, 0xeb, 0xe9], NIGHT = [0x10, 0x10, 0x10], DARK = 0.45, COIN_IN = 1.6, COIN_OUT = 0.6;   // (fahmi 24 Nov: never an empty grey screen)
 const smooth = (x) => x * x * (3 - 2 * x);
 const inOut3 = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
 const darkNow = () => inOut3(Math.min(Math.max((0.55 - skillsEl.getBoundingClientRect().top / window.innerHeight) / 0.25, 0), 1));   // (the dark over a quarter of a screen, the Skills' top from 55% to 30% of the window; the mid-greys pass quickly)
@@ -353,11 +379,12 @@ back.addEventListener('click', (e) => {
   if (sink) setTimeout(() => st.play(-1, 0.8, () => {}, one), 300);
 });
 
-// Wait for the font (and the plaque, briefly), then come in. Back/forward from the cache: come in again.
+// Wait for the font (and the plaque, briefly), then for the wall's carving for the page as it now is (usually in already:
+// about-wall.js), then come in. Back/forward from the cache: come in again.
 const font = document.fonts ? document.fonts.load(`20px 'GFS Neohellenic'`).catch(() => {}) : null;
 const plaqueReady = Promise.race([reliefs[0] ? reliefs[0].ready.catch(() => {}) : null, new Promise((r) => setTimeout(r, 1200))]);
 if (RM) { document.documentElement.classList.remove('a-wait'); drawLine(); blend(); requestAnimationFrame(() => setTimeout(startCoin, 0)); }
-else Promise.all([font, plaqueReady]).then(() => requestAnimationFrame(arrive));
+else Promise.all([font, plaqueReady]).then(wallReady).then(() => requestAnimationFrame(arrive));
 window.addEventListener('pageshow', (e) => {
   if (!e.persisted) return;
   leaving = false;
@@ -365,3 +392,13 @@ window.addEventListener('pageshow', (e) => {
   for (const b of blocks) if (b.__rv) b.__rv.stop();
   arrive();
 });
+
+// The contact section after the page (fahmi, Dec 1 23:15 WIB: "and also add that CTA to the about page"): the home page's
+// (src/sections/project-cta.js: its arrival, black then the content then its column's wall), with its column
+// (cta-balloon-wall.js). After #a-page, not in it: the carved wall (about-wall.js) measures #a-page and stays the page's own.
+{
+  const host = document.createElement('div'); host.className = 'a-cta';
+  page.after(host);
+  const cta = createProjectCta({ parent: host });
+  createBalloonWall({ section: cta.el, bg: cta.bg });
+}

@@ -33,6 +33,22 @@ const ROOM_STONE = '/room-v5/wall.jpg';
 // shares of a half, each half 100vh tall and 3452 / 2400 as wide), and short enough that a whole 4:3 card fits under
 // the nav ((100vh - 220) / 0.75); at most 1200. 14 px between the cards. On phones the width less 24 px a side.
 const HALF_ASPECT = 3452 / 2400, LEFT_HI = 0.199, RIGHT_LO = 0.719, CARD_GAP = 14, COL_CLEAR = 32, CARD_MAX = 1200;
+// the CTA column's darkening towards the window's sides (cta-balloon-wall.js: roundD = mix(.55, 1, smoothstep(.25, 1,
+// cos th)) at the angle th the column shows at each x: camera 12 radii away, 65 deg at the edges of a window max(w, 1.4 h)
+// wide), as a black gradient (alpha 1 - roundD) across the window
+function shadeSides(w, h) {
+  const camD = 12, e = 65 * Math.PI / 180, camF = (camD - Math.cos(e)) / Math.sin(e), S = Math.max(w, 1.4 * h) / 2;
+  const sm = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
+  const al = [];
+  for (let i = 0; i <= 10; i++) {
+    const s = (i / 10) * (w / 2) / (S * camF);
+    let lo = 0, hi = Math.acos(1 / camD);                // (sin th / (camD - cos th) rises up to the silhouette)
+    for (let k = 0; k < 24; k++) { const m = (lo + hi) / 2; if (Math.sin(m) / (camD - Math.cos(m)) < s) lo = m; else hi = m; }
+    al.push(1 - (0.55 + 0.45 * sm(0.25, 1, Math.cos(lo))));
+  }
+  const stop = (a, x) => `rgba(0, 0, 0, ${a.toFixed(3)}) ${x.toFixed(2)}%`;
+  return `linear-gradient(90deg, ${[...al.map((a, i) => stop(a, 50 - i * 5)).reverse(), ...al.slice(1).map((a, i) => stop(a, 55 + i * 5))].join(', ')})`;
+}
 export function cardWidth(vw, vh) {
   if (vw < 700) return vw - 48;
   const w = vh * HALF_ASPECT, free = (vw - w + RIGHT_LO * w) - LEFT_HI * w;
@@ -94,6 +110,13 @@ export function createProjectSwap() {
   #room { position: sticky; top: 0; background: ${ROOM} repeat-x fixed center top / auto 100vh; overflow: hidden;   /* fixed: the wall at its baked scale, still behind the cards */
     --cw: 560px; --gap: ${CARD_GAP}px; }
   #room-spacer { height: 300vh; }
+  /* (fahmi, Dec 1 22:06 WIB: "I like the bg color from CTA and the texture please update the showcase project bg") the
+     room's stone in the contact section's light (cta-balloon-wall.js at rest: the same stone at the same scale, x 0.5),
+     darker towards the sides as the CTA's column turns away there (--rs-sides: shadeSides()) and under the CTA's
+     vignette; over the stone and the columns, under the cards */
+  #room .room-shade { position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background: radial-gradient(ellipse 71.01% 71% at 50% 50%, rgba(8, 7, 6, 0) 0%, rgba(8, 7, 6, 0) 60%, rgba(8, 7, 6, 0.45) 100%),
+      var(--rs-sides, linear-gradient(transparent, transparent)), rgba(0, 0, 0, 0.5); }
   #room-panel { display: grid; padding-top: max(24px, calc((100vh - var(--cw) * 0.75) / 2)); padding-bottom: max(24px, calc((100vh - var(--cw) * 0.75) / 2)); }
   #room .set { grid-area: 1 / 1; display: grid; grid-template-columns: 100%; justify-items: start; align-content: start; gap: 0; }
   #room .set[hidden] { display: grid; visibility: hidden; }
@@ -231,6 +254,12 @@ export function createProjectSwap() {
   const nav = createGameNav({ tabs: SETS, panelId: 'room-panel', onSelect: (key) => select(key) });
   // the two ruined columns at the window's edges (src/sections/room-columns.js): they rise with the nav
   const columns = createRoomColumns({ room: roomEl, cards: panel });
+  // the CTA's light on the room's stone (fahmi, Dec 1): one fixed layer, right after the columns' canvas (under the cards)
+  const shade = document.createElement('div'); shade.className = 'room-shade'; shade.setAttribute('aria-hidden', 'true');
+  roomEl.insertBefore(shade, roomEl.querySelector('#room-panel'));
+  const sizeShade = () => shade.style.setProperty('--rs-sides', shadeSides(window.innerWidth, window.innerHeight));
+  sizeShade(); window.addEventListener('resize', sizeShade);
+  // (the black under the contact section as it arrives is its own: project-cta.js .cta-dark, right before it in the room)
   // a project's detail page (src/sections/project-detail.js); it opens with a stretch out of its card
   const detail = createProjectDetail({
     sets: SETS, count: (key) => COUNT[key], wall: ROOM_STONE, reducedMotion: REDUCED_MOTION,
@@ -331,12 +360,19 @@ export function createProjectSwap() {
   { const h = location.hash.slice(1), s = SETS.find(([, , id]) => id === h); if (s) select(s[0], { scroll: false, animate: false }); }
 
   let heroP = null, stoneAsked = false;
+  const NAV_CLEAR = 12 + 36 + 12;                       // (the nav's top, its height, a gap: where the CTA starts pushing it)
   function update() {
     const p = heroP !== null ? heroP : Math.min(window.scrollY / burnEnd(), 1);
     const aspect = window.innerWidth / window.innerHeight;
     nav.show(p >= clearP(aspect));                    // the nav lives under the burn: active once the hole has cleared the window
     columns.show(p >= clearP(aspect));                // the columns rise out of the wall with it
     if (p < touchP(aspect)) { nav.reset(); columns.reset(); }   // the wall covers it again: put away silently, the next reveal plays fresh
+    // (fahmi, Dec 1 22:06 WIB: "remove the top navigation when meet the CTA because its not relate") the contact section's
+    // top edge pushes the nav up and off with the scroll (it belongs to the showcase), and brings it back on the way up
+    const ctaTop = cta.el.getBoundingClientRect().top, dy = Math.min(0, Math.round(ctaTop - NAV_CLEAR));
+    nav.el.style.transform = dy ? `translateY(${dy}px)` : '';
+    const gone = dy <= -NAV_CLEAR;
+    nav.el.style.visibility = gone ? 'hidden' : ''; nav.el.inert = gone;
   }
   window.addEventListener('scroll', update, { passive: true });
   window.addEventListener('resize', update);

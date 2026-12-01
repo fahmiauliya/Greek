@@ -190,7 +190,7 @@ const STONE5 = {
 const S5 = { w: 328, h: 36 };
 const rgb5 = (c) => [0, 1, 2].map((i) => (c[i] / 255).toFixed(4));
 // one SVG filter from Figma-style effects: drops / inners as [r, g, b, a, dx, dy, blur] (blur = Figma's, sd = blur / 2)
-function fx5(id, drops = [], inners = []) {
+export function fx5(id, drops = [], inners = []) {
   const HA = '<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="ha"/>';
   const col = (c) => { const [r, g, b] = rgb5(c); return `<feColorMatrix type="matrix" values="0 0 0 0 ${r} 0 0 0 0 ${g} 0 0 0 0 ${b} 0 0 0 ${c[3]} 0"/>`; };
   let s = `<filter id="${id}" x="-10%" y="-40%" width="120%" height="180%" color-interpolation-filters="sRGB"><feFlood flood-opacity="0" result="d0"/>`;
@@ -201,17 +201,17 @@ function fx5(id, drops = [], inners = []) {
   return s + '</filter>';
 }
 // grain clipped to the shape it is drawn on: noise of about `size` px, `density` of it shown (fractal noise ~ N(.5, .15))
-const grain5 = (id, size, density, seed) => {
+export const grain5 = (id, size, density, seed) => {
   const th = 0.5 + 0.15 * Math.sqrt(2) * erfinv5(1 - 2 * density), k = density > 0.4 ? 4 : 8;
   return `<filter id="${id}" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">` +
     `<feTurbulence type="fractalNoise" baseFrequency="${(1 / size).toFixed(3)}" numOctaves="2" seed="${seed}"/>` +
     `<feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 ${k} 0 0 0 ${(-k * th).toFixed(3)}"/><feComposite in2="SourceAlpha" operator="in"/></filter>`;
 };
 function erfinv5(x) { const a = 0.147, l = Math.log(1 - x * x), t = 2 / (Math.PI * a) + l / 2; return Math.sign(x) * Math.sqrt(Math.sqrt(t * t - l / a) - t); }
-const lg5 = (id, stops) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">` + stops.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('') + '</linearGradient>';
-const rg5 = (id, cx, cy, c, a) => `<radialGradient id="${id}" cx="${cx}" cy="${cy}" r=".45" gradientTransform="translate(${cx} ${cy}) scale(1 2.2) translate(-${cx} -${cy})"><stop offset="0" stop-color="${c}" stop-opacity="${a}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`;
-const K5 = [0, 0, 0], W5 = [255, 255, 255];
-const LOOKS5 = {
+export const lg5 = (id, stops) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1">` + stops.map(([o, c]) => `<stop offset="${o}" stop-color="${c}"/>`).join('') + '</linearGradient>';
+export const rg5 = (id, cx, cy, c, a) => `<radialGradient id="${id}" cx="${cx}" cy="${cy}" r=".45" gradientTransform="translate(${cx} ${cy}) scale(1 2.2) translate(-${cx} -${cy})"><stop offset="0" stop-color="${c}" stop-opacity="${a}"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></radialGradient>`;
+export const K5 = [0, 0, 0], W5 = [255, 255, 255];
+export const LOOKS5 = {
   raised: { grad: [[0, '#46443F'], [0.48, '#383634'], [1, '#2A2927']], mottle: [['#fff', 0.05, 0.22, 0.3], ['#000', 0.12, 0.74, 0.72], ['#fff', 0.035, 0.6, 0.18], ['#000', 0.1, 0.36, 0.85]],
     drops: [[...K5, 0.85, 0, 1.6, 1.8], [...K5, 0.55, 0, 0.5, 0.5]], inners: [[...W5, 0.24, 0.5, 1, 0.5], [...K5, 0.38, -0.75, -1.5, 1.6]], mark: 0.44, mlip: 0.13, crack: 0.88, clip: 0.16, pit: 0.5 },
   hover: { grad: [[0, '#2B2A28'], [0.5, '#242322'], [1, '#1D1D1C']], mottle: [['#fff', 0.03, 0.22, 0.3], ['#000', 0.08, 0.36, 0.85]],
