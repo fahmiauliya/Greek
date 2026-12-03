@@ -365,7 +365,7 @@ export const sound = {
   // wake: at the reveal's start, tries once to start the engine and the room loop (no sound of its own);
   // silent if the browser blocks it (the first click then starts it)
   wake() {
-    if (ctx) return;
+    if (ctx || !ROOM_LOOP) return;   // (Dec 3: no room loop to start, and making the context took up to 0.3 s at the reveal: the first gesture makes it)
     const C = AC(); if (!C) return;
     let c; try { c = new C(); } catch (e) { return; }
     const start = () => { build(c); detach(); startLoop(); };

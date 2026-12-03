@@ -78,22 +78,24 @@ export const V7_MAPS = {
 export const V7_BYTES = { info: 200, plaster: 531e3, normal: 7.49e6, shape: 10e6, height: 925e3, fold: 1.45e6, mask: 26e3, frame0: 180e3, frame: 412e3 };
 export const v7Frame = (i) => V7 + 'frames/f' + String(i).padStart(2, '0') + '.jpg';
 // (Dec 3, fahmi: "phone version so heavy", "still heavy") a phone held upright shows only about the middle quarter of the 2:1
-// frame: its reveal frames are the middle 42% alone (/hero-crop/, WebP q90, f01 to f46), and the poster (frame 0) and the
-// plaster (the wall, also the last frame: the same pixels as f47.jpg) are cut to it as they are decoded, so each texture
+// frame: its reveal frames are the middle 42% alone (/hero-crop/, WebP q90, f00 to f46; f00 is the poster too), and the
+// plaster (the wall, also the last frame: the same pixels as f47.jpg) is cut to it as it is decoded, so each texture
 // takes 42% of the memory. CROP: x and width in the 4096 x 2176 maps (a multiple of 32: the same mip levels). Phones have
 // no metal under the finger: no shape, fold, height or mask, no trail.
-export const CROP = { x: 1184, w: 1728, full: (i) => i === 0 || i === 47 };
+export const CROP = { x: 1184, w: 1728, full: (i) => i === 47 };
 const touchOnly = () => !!(window.matchMedia && window.matchMedia('(hover: none)').matches);
 export const isPhone = () => touchOnly() && Math.min(window.innerWidth, window.innerHeight) < 600;
 export const phoneFits = () => window.innerWidth < 760 && window.innerWidth / window.innerHeight < 0.75;
-export const PHONE_BYTES = { ...V7_BYTES, frame: 115e3 };
-export const phoneFrame = (i) => (i === 0 ? v7Frame(0) : i === 47 ? V7_MAPS.files.plaster : '/hero-crop/f' + String(i).padStart(2, '0') + '.webp');
+export const PHONE_BYTES = { ...V7_BYTES, frame0: 24e3, frame: 115e3 };
+export const phoneFrame = (i) => (i === 47 ? V7_MAPS.files.plaster : '/hero-crop/f' + String(i).padStart(2, '0') + '.webp');
 export const STILL = V7 + 'plaster.jpg';     // the finished stone (q82 JPEG, the live layer): the still image
 export const POSTER = V7 + 'frames/f00.jpg'; // the first reveal frame, shown until the canvas draws
+// (phones held upright) its middle alone, the reveal's own frame 0: where index.html's media query (the same one) picks it
+export const POSTER_CUT = { src: '/hero-crop/f00.webp', media: '(hover: none) and (max-width: 599px) and (max-aspect-ratio: 3/4)' };
 
 // the page background (poster or still image), placed where the frame is drawn
-export function placePoster(fit, zoom) {
-  const pw = fit.w * zoom / CORE[2], ph = fit.h * zoom / CORE[3];
+export function placePoster(fit, zoom, cut = 1) {   // (cut: the share of its width the picture is, about its middle)
+  const pw = fit.w * zoom / CORE[2] * cut, ph = fit.h * zoom / CORE[3];
   document.body.style.backgroundSize = pw + 'px ' + ph + 'px';
   document.body.style.backgroundPosition = (fit.x + fit.w / 2 - pw / 2) + 'px ' + (fit.y + fit.h / 2 - ph / 2) + 'px';
 }

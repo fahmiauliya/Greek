@@ -235,7 +235,10 @@ function stillSrc(slug, key) {
   return `/projects/${slug}/tiles-${w}/${key}.webp`;
 }
 // (2x: its own size is half its pixels, laid at the figure's top left unscaled, so its pixels meet the live tile's)
-function still(slug, key) { const src = stillSrc(slug, key); return src ? `<img class="pw-still" alt="" src="${src}" srcset="${src} 2x">` : ''; }
+// (Dec 3, fahmi: phones load a project's pictures only for an open) a story page never shows its stills (display: none,
+// project-detail.js): phones do not load them. The <img> stays, empty: island.jsx holds a tile's clocks by it
+const noStills = (slug) => !!(PROJECTS[slug] && PROJECTS[slug].story) && window.matchMedia('(hover: none)').matches && Math.min(window.innerWidth, window.innerHeight) < 600;
+function still(slug, key) { const src = stillSrc(slug, key); return src && noStills(slug) ? '<img class="pw-still" alt="">' : src ? `<img class="pw-still" alt="" src="${src}" srcset="${src} 2x">` : ''; }
 export const stillImage = (src) => decoded.get(src) || null;
 // a page rendered before tiles.json arrived (opened from its link): its stills put in once it has (under a tile
 // already mounted there, which then needs none: hidden)
@@ -246,7 +249,7 @@ export function addStills(gallery, slug) {
     for (const f of gallery.querySelectorAll('figure[data-tile]')) {
       if (f.querySelector(':scope > .pw-still')) continue;
       const src = stillSrc(slug, f.dataset.tile); if (!src) continue;
-      const im = document.createElement('img'); im.className = 'pw-still'; im.alt = ''; im.src = src; im.srcset = `${src} 2x`;
+      const im = document.createElement('img'); im.className = 'pw-still'; im.alt = ''; if (!noStills(slug)) { im.src = src; im.srcset = `${src} 2x`; }
       const host = f.querySelector(':scope > .pw-host');
       if (host) { im.style.visibility = 'hidden'; f.insertBefore(im, host); } else f.appendChild(im);
     }
@@ -254,7 +257,7 @@ export function addStills(gallery, slug) {
 }
 // first: only the tiles of the first row (the ones an open's picture can show)
 export function preloadStills(slug, { first = false } = {}) {
-  const p = PROJECTS[slug]; if (!p) return Promise.resolve();
+  const p = PROJECTS[slug]; if (!p || noStills(slug)) return Promise.resolve();
   return tilesReady.then(() => {
     const t = tileSets[slug]; if (!t) return;
     const keys = first ? t.keys.slice(0, 2) : t.keys;

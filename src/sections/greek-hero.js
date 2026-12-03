@@ -11,7 +11,7 @@
 // without the intro (?nointro, reduced motion, ?manual) it is simply there. With the still image the HTML is
 // shown instead.
 import * as THREE from 'three';
-import { createHero, computeFit, placePoster, CORE, VERT, U, TEST, REDUCED_MOTION, V7_MAPS, V7_BYTES, v7Frame, PHONE_BYTES, phoneFrame, phoneFits, isPhone, CROP, STILL, POSTER, FH } from '../core/hero-core.js';
+import { createHero, computeFit, placePoster, CORE, VERT, U, TEST, REDUCED_MOTION, V7_MAPS, V7_BYTES, v7Frame, PHONE_BYTES, phoneFrame, phoneFits, isPhone, CROP, STILL, POSTER, POSTER_CUT, FH } from '../core/hero-core.js';
 import { METAL } from './intro-text.js';
 import { openHeroGate } from '../core/hero-gate.js';
 import COMP_FRAG from '../core/glsl/composite9.frag.glsl?raw';
@@ -30,7 +30,9 @@ import { createTextCurrent, CURRENT_TAPS } from '../core/text-current.js';
 const PW = 'max(200vh, 100vw) * 0.94 * 4096 / 3840', PH = 'max(100vh, 50vw) * 0.94 * 2176 / 1920';
 export const POSTER_CSS = `html, body { margin: 0; background: #ecebe9 url(${POSTER}) no-repeat fixed 50% 50% / calc(${PW}) calc(${PH}); }
 #hero-poster { position: absolute; inset: 1px; overflow: hidden; z-index: 0; pointer-events: none; }
-#hero-poster img { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: calc(${PW}); height: calc(${PH}); max-width: none; }`;
+#hero-poster img { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: calc(${PW}); height: calc(${PH}); max-width: none; }
+@media ${POSTER_CUT.media} { html, body { background-image: url(${POSTER_CUT.src}); background-size: calc(${PW} * ${CROP.w / 4096}) calc(${PH}); }
+  #hero-poster img { width: calc(${PW} * ${CROP.w / 4096}); } }`;
 
 const HOLD_AFTER = 1500;                         // ms after a linked project closes (its move back to the card): the hero's files
 const TEST_FULL = TEST && new URLSearchParams(window.location.search).has('fullhero');   // (dev: a phone as a desktop, to compare)
@@ -60,7 +62,7 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
   // when there is no intro; the body's background then shows alone, as before.
   if (!document.getElementById('hero-poster')) {   // a page without it in its markup
     const w = document.createElement('div'); w.id = 'hero-poster'; w.setAttribute('aria-hidden', 'true');
-    w.innerHTML = `<img src="${POSTER}" alt="" />`;
+    w.innerHTML = `<picture><source media="${POSTER_CUT.media}" srcset="${POSTER_CUT.src}" /><img src="${POSTER}" alt="" /></picture>`;
     document.body.prepend(w);
   }
   const posterEl = document.getElementById('hero-poster'), posterImg = posterEl.querySelector('img');
@@ -69,9 +71,11 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
   document.head.prepend(posterStyle);              // before the page's own rules, as in index.html
   const dropPosterCopy = () => { posterEl.style.display = 'none'; };
   window.addEventListener('scroll', dropPosterCopy, { once: true, passive: true });
+  const cutPoster = window.matchMedia(POSTER_CUT.media);
   function placeThePoster(fit, zoom) {
-    placePoster(fit, zoom);
-    const pw = fit.w * zoom / CORE[2], ph = fit.h * zoom / CORE[3];   // the copy: the same box, in its wrapper (1 px in)
+    const cut = !still && cutPoster.matches ? CROP.w / 4096 : 1;   // (phones: the poster is the picture's middle; the still image never is)
+    placePoster(fit, zoom, cut);
+    const pw = fit.w * zoom / CORE[2] * cut, ph = fit.h * zoom / CORE[3];   // the copy: the same box, in its wrapper (1 px in)
     Object.assign(posterImg.style, { left: (fit.x + fit.w / 2 - pw / 2 - 1) + 'px', top: (fit.y + fit.h / 2 - ph / 2 - 1) + 'px',
       width: pw + 'px', height: ph + 'px', transform: 'none' });
   }

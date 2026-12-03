@@ -62,6 +62,11 @@
       #hero-poster { position: absolute; inset: 1px; overflow: hidden; z-index: 0; pointer-events: none; }
       #hero-poster img { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
         width: calc(max(200vh, 100vw) * 0.94 * 4096 / 3840); height: calc(max(100vh, 50vw) * 0.94 * 2176 / 1920); max-width: none; }
+      /* (phones held upright: its middle alone, POSTER_CUT in src/core/hero-core.js) */
+      @media (hover: none) and (max-width: 599px) and (max-aspect-ratio: 3/4) {
+        html, body { background-image: url(/hero-crop/f00.webp); background-size: calc(max(200vh, 100vw) * 0.94 * 4096 / 3840 * 0.421875) calc(max(100vh, 50vw) * 0.94 * 2176 / 1920); }
+        #hero-poster img { width: calc(max(200vh, 100vw) * 0.94 * 4096 / 3840 * 0.421875); }
+      }
     </style>
   </head>
   <body>
@@ -90,7 +95,7 @@
 9
 0</b></span><span class="pre-c pc">%</span></span></div>
     </div>
-    <div id="hero-poster" aria-hidden="true"><img src="/hero-v7-reveal2/frames/f00.jpg" alt="" fetchpriority="high" /></div>
+    <div id="hero-poster" aria-hidden="true"><picture><source media="(hover: none) and (max-width: 599px) and (max-aspect-ratio: 3/4)" srcset="/hero-crop/f00.webp" /><img src="/hero-v7-reveal2/frames/f00.jpg" alt="" fetchpriority="high" /></picture></div>
     <script type="module" src="/src/pages/home.js"></script>
   </body>
 </html>
