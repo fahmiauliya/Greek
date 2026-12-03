@@ -11,7 +11,7 @@ export const bifrostProject = {
     { label: 'Deliverables', lines: ['Website Design · Responsive Design · Framer Implementation'] },
   ],
   description: [
-    'Bifrost is an open-source enterprise AI gateway built to help teams run AI workloads with reliability, governance, and scale.',
-    'It works across different models and SDKs, with features including governance, MCP gateway, guardrails, and drop-in integration into existing AI infrastructure.',
+    'Bifrost is an open-source enterprise AI gateway built to help teams run AI workloads with reliability,\ngovernance, and scale.',
+    'It works across different models\nand SDKs, with features including governance, MCP gateway, guardrails,\nand drop-in integration\ninto existing AI infrastructure.',
   ],
 };

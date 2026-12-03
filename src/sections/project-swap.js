@@ -15,9 +15,9 @@ import { createGameNav } from './game-nav.js';
 import { createProjectDetail } from './project-detail.js';
 import { createProjectList } from './project-list.js';
 import { createRoomColumns } from './room-columns.js';
-import { createProjectCta } from './project-cta.js';
 import { TEST, REDUCED_MOTION } from '../core/hero-core.js';
 import { projectInfo, hasPage, RECENT_COUNT } from '../projects/shell.js';
+import { openPicture } from './visual-zoom.js';
 
 const SETS = [['selected', 'Selected Project', 'selected-project'], ['recent', 'Recent Work', 'recent-work']];
 // (Selected: Beam and Bifrost only for now (fahmi, Nov 24); the other 6 of the Personal Website's 8 stay in shell.js)
@@ -72,6 +72,10 @@ const WALL_GAP = [0.11, 0.15, 0.09, 0.13, 0.12, 0.10, 0.14, 0.11], TEXT_W = 240,
 // with the width, the pictures with the smaller of width and height; the type stays. Phones: as the wall (one column).
 const SEL = [{ w: 700, h: 450, t: 'below', tw: 558, off: 0, at: 'left' }, { w: 600, h: 400, t: 'left', tw: 300, off: 0.11, at: 'right' }];
 const SEL_GAP = 48, SEL_EDGE = 200;
+// Recent Work (fahmi, Dec 2, his Figma 822:992 "grid v2", at 1440): two columns of w px, gap between them, row between the
+// rows, centred, its first label top px down the room; the label (label px tall, its type the same at every width) and gapT
+// over each picture. All but the type scales with the window. Phones: one column, the usual 16 px a side.
+const REC = { w: 343, h: 300, gap: 196, row: 80, top: 144, minTop: 96, label: 38, gapT: 12, end: 64, phoneRow: 56 };
 
 // The burn's p at which its edge has left the window entirely, by the window's shape (it depends on how far the
 // corners are from the centre). Measured in the browser for scroll 11 (corner sparkles off, the wall zooming to
@@ -96,8 +100,8 @@ export const clearP = (aspect) => byAspect(CLEAR, aspect);
 export const touchP = (aspect) => byAspect(TOUCH, aspect);
 
 // Recent Work is the Personal Website's recent projects (shell.js RECENT). Only the projects with a page (Beam, Bifrost)
-// open; the others are relics (no open, default cursor, out of the Tab order, "coming soon" to screen readers;
-// project-list.js draws them as excavated relics). A little of the room's dark wall after the last card, then the
+// open; the others don't (no open, default cursor, out of the Tab order, "coming soon" to screen readers). (fahmi,
+// Dec 2) Recent Work looks like Selected: full-colour covers, Selected's layout and its line + tags. A little of the room's dark wall after the last card, then the
 // contact section's column rises out of it (cta-wall.js).
 export function createProjectSwap() {
   const openable = (key, n) => hasPage(`${key}-${String(n).padStart(2, '0')}`);
@@ -110,6 +114,9 @@ export function createProjectSwap() {
   #room { position: sticky; top: 0; background: ${ROOM} repeat-x fixed center top / auto 100vh; overflow: hidden;   /* fixed: the wall at its baked scale, still behind the cards */
     --cw: 560px; --gap: ${CARD_GAP}px; }
   #room-spacer { height: 300vh; }
+  #room .cta-host { height: 100vh; height: 100svh; min-height: 520px; }   /* (the contact section's place, its own size (project-cta.js #pcta): its code comes later, nothing moves) */
+  #room .cta-host.in { height: auto; min-height: 0; }
+  @font-face { font-family: 'Geist'; src: url(/intro/fonts/Geist-Regular.woff2) format('woff2'); font-weight: 400; font-style: normal; font-display: block; }   /* (the room's own: it came with the contact section's code) */
   /* (fahmi, Dec 1 22:06 WIB: "I like the bg color from CTA and the texture please update the showcase project bg") the
      room's stone in the contact section's light (cta-balloon-wall.js at rest: the same stone at the same scale, x 0.5),
      darker towards the sides as the CTA's column turns away there (--rs-sides: shadeSides()) and under the CTA's
@@ -119,7 +126,9 @@ export function createProjectSwap() {
       var(--rs-sides, linear-gradient(transparent, transparent)), rgba(0, 0, 0, 0.5); }
   #room-panel { display: grid; padding-top: max(24px, calc((100vh - var(--cw) * 0.75) / 2)); padding-bottom: max(24px, calc((100vh - var(--cw) * 0.75) / 2)); }
   #room .set { grid-area: 1 / 1; display: grid; grid-template-columns: 100%; justify-items: start; align-content: start; gap: 0; }
-  #room .set[hidden] { display: grid; visibility: hidden; }
+  /* (fahmi, Nov 26, phones: a screen of empty dark after the last card; Dec 2, every width: Recent's 7 screens left 3 empty
+     ones under Selected's 4) the set not shown takes no height: each tab is as long as its own cards */
+  #room .set[hidden] { display: grid; visibility: hidden; height: 0; }
   #room .card { display: block; color: inherit; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
   #room .card { position: relative; width: var(--w, var(--cw)); margin: var(--mt, 0px) 0 var(--mb, 0px) var(--x, 0px); aspect-ratio: 4 / 3; box-sizing: border-box; border: 1.5px solid rgba(255, 255, 255, 0.14); }
   #room .card:hover, #room .card:focus-visible { border-color: rgba(255, 255, 255, 0.3); outline: none; }
@@ -130,6 +139,7 @@ export function createProjectSwap() {
      picture toward the open space or under it (placeCards); drawn out of the card's own smoke (project-list.js),
      transparent here */
   #room .card.pl-locked { cursor: default; }
+  #room .card.pl-pic { cursor: pointer; }   /* (Recent: its cover opens full screen) */
   #room-panel.gl-on { padding-bottom: 6vh; }   /* (fahmi: a little of the same dark wall before the pillar rises) */
   #room .card .cx { position: absolute; top: auto; right: auto; bottom: auto; left: auto; transform: none; width: var(--tw, ${TEXT_W}px); display: block; pointer-events: none; text-align: left; }
   #room .card .cx .ct { position: static; display: block; transform: none; }
@@ -141,6 +151,13 @@ export function createProjectSwap() {
   #room .card.t-below .cx { left: 0; top: calc(100% + ${TEXT_BELOW}px); }
   #room .card.t-left .cx { right: calc(100% + var(--tg, ${TEXT_GAP}px)); bottom: 0; }
   #room .card.t-right .cx { left: calc(100% + var(--tg, ${TEXT_GAP}px)); top: 0; }
+  /* (Recent: REC) its label over the picture: the name, then the category and the number */
+  #room .card.t-above { border-width: 0; }   /* (its edge is in the picture) */
+  #room .card.t-above .cx { left: 0; bottom: calc(100% + ${REC.gapT}px); width: 100%; height: ${REC.label}px; font-family: 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; text-transform: uppercase; white-space: nowrap; }
+  #room .card .cx .ct-name { width: max-content; font: 400 16px/19.2px 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; letter-spacing: 0.01em; color: rgba(232, 228, 222, 0.88); }
+  #room .card .cx .ct-name[data-lock] { padding-right: 18px; }   /* (the lock's place: drawn with the name, project-list.js) */
+  #room .card .cx .cr { position: static; display: flex; justify-content: space-between; margin-top: 2px; }
+  #room .card .cx .ct-dim { font: 400 12px/16.8px 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; letter-spacing: 0.04em; color: rgba(232, 228, 222, 0.56); }
   #room-panel.gl-on .card .ct { color: transparent; }
   #room-panel.gl-on .card .ct-tag { background: transparent; }   /* (drawn in WebGL, the pill with its text) */
   #room .card span { position: absolute; left: 14px; bottom: 12px; font: 400 11px/1 'Geist', system-ui, sans-serif; letter-spacing: 0.06em; color: rgba(255, 255, 255, 0.28); }
@@ -148,9 +165,7 @@ export function createProjectSwap() {
     #room .card .cx { width: 100%; }
     #room .card .ct-title { font-size: 17px; line-height: 23px; }
     #room .card .cx .ct-desc { white-space: normal; }
-    /* (fahmi, Nov 26: a screen of empty dark after the last card) the set not shown takes no height (Recent is the
-       longer one), and the wall after the last card's text is the cards' own gap (placeCards: its --mb) */
-    #room .set[hidden] { height: 0; }
+    /* (fahmi, Nov 26) the wall after the last card's text is the cards' own gap (placeCards: its --mb) */
     #room-panel.gl-on { padding-bottom: 0; }
   }
 `;
@@ -161,9 +176,12 @@ export function createProjectSwap() {
   // placeholder cards: an outline and a faint name, so the two sets can be told apart until the real cards come
   const set = ([key, label, id], i) => `<div class="set set-${key}" data-key="${key}"${i ? ' hidden' : ''}>`
     + Array.from({ length: COUNT[key] }, (_, k) => { const n = String(k + 1).padStart(2, '0'); const info = projectInfo(`${key}-${n}`), title = info ? info.title : `${label} ${n}`, sub = info ? info.category || '' : '', line = sub ? `${title} — ${sub}` : title;
-      const pv = info && info.preview, txt = pv ? `<span class="ct ct-desc">${pv.text}</span><span class="ct-tags">${pv.tags.map((t) => `<span class="ct ct-tag">${t}</span>`).join('')}</span>`
-        : `<span class="ct ct-title">${line}</span>`;   // (Beam, Bifrost: the preview and tags; the others: one line)
-      if (!openable(key, k + 1)) return `<a class="card pl-locked" data-n="${k + 1}" role="group" aria-label="${title}${sub ? ', ' + sub : ''} (coming soon)"><span>${label} · ${n}</span>`
+      const pv = info && info.preview, txt = key === 'recent' && info ? `<span class="ct ct-name"${info.soon ? ' data-lock' : ''}>${title}</span><span class="cr"><span class="ct ct-dim">${sub}</span><span class="ct ct-dim">${info.soon ? '(soon)' : info.no}</span></span>`
+        : pv ? `<span class="ct ct-desc">${pv.text}</span><span class="ct-tags">${pv.tags.map((t) => `<span class="ct ct-tag">${t}</span>`).join('')}</span>`
+        : `<span class="ct ct-title">${line}</span>`;   // (Selected: the preview and tags)
+      if (key === 'recent' && info && !info.soon) return `<a class="card pl-locked pl-pic" data-n="${k + 1}" role="button" tabindex="0" aria-haspopup="dialog" aria-label="${title}${sub ? ', ' + sub : ''}, open full screen"><span>${label} · ${n}</span>`
+        + `<span class="cx" aria-hidden="true">${txt}</span></a>`;
+      if (!openable(key, k + 1)) return `<a class="card pl-locked" data-n="${k + 1}" role="group" aria-label="${title}${sub ? ', ' + sub : ''}${key === 'recent' && info && !info.soon ? '' : ' (coming soon)'}"><span>${label} · ${n}</span>`
         + `<span class="cx" aria-hidden="true">${txt}</span></a>`;
       return `<a class="card" href="#project/${key}-${n}" data-n="${k + 1}"><span>${label} · ${n}</span>`
         + `<span class="cx">${txt}</span></a>`; }).join('') + '</div>';
@@ -189,7 +207,22 @@ export function createProjectSwap() {
     const Z = zr - zl, L = Math.round(Math.min(0.40 * vw, 0.74 * Z, 0.95 * vh)), S = Math.round(Math.min(0.27 * vw, 0.5 * Z));
     for (const [key] of SETS) {
       let below = 0;
-      if (key === 'selected' && !phone) {             // (Selected: SEL, one screen each; y the previous card's foot)
+      if (key === 'recent') {                         // (REC: two columns, phones one; y the previous card's foot)
+        const s = vw / 1440, w = phone ? vw - 32 : Math.round(REC.w * s), h = Math.round(w * REC.h / REC.w), gap = Math.round(REC.gap * s), row = phone ? REC.phoneRow : Math.round(REC.row * s);
+        const x0 = phone ? 16 : Math.round((vw - 2 * w - gap) / 2), head = REC.label + REC.gapT, pad = parseFloat(document.documentElement.style.getPropertyValue('--ptop')) || 0;
+        const first = Math.max(REC.minTop, Math.round(REC.top * s)) + head - pad;
+        setEl[key].style.marginTop = first + 'px';        // (on the set, not its first card: a grid row can't be less than nothing)
+        let y = 0;
+        [...setEl[key].children].forEach((c, i) => {
+          const col = phone ? 0 : i % 2, line = phone ? i : Math.floor(i / 2), top = line * (h + row + head), st = c.style;
+          c.classList.remove('t-below', 't-left', 't-right'); c.classList.add('t-above');
+          st.setProperty('--w', w + 'px'); st.setProperty('--h', h + 'px'); st.setProperty('--x', x0 + col * (w + gap) + 'px');
+          st.setProperty('--mt', (top - y) + 'px'); st.setProperty('--mb', '0px'); y = top + h;
+        });
+        const last = setEl[key].lastElementChild; if (last) last.style.setProperty('--mb', (phone ? REC.phoneRow : Math.round(REC.end * s)) + 'px');
+        continue;
+      }
+      if (!phone) {                                   // (Selected: SEL, one screen each; y the previous card's foot)
         const m = Math.round(SEL_EDGE * vw / 1440), s = Math.min(vw / 1440, vh / 900);
         let y = 0;
         [...setEl[key].children].forEach((c, i) => {
@@ -250,10 +283,30 @@ export function createProjectSwap() {
   sizeCards();
   window.addEventListener('resize', sizeCards);                 // (before the columns' own resize: they read the cards)
   const roomEl = track.querySelector('#room');
-  const cta = createProjectCta({ parent: roomEl });     // the contact section after the last card (both tabs)
+  // the contact section after the last card (both tabs): its place now, its code and then its column's wall on
+  // cta.load() (home.js: once the visitor scrolls or it is near; Lighthouse, Dec 2)
+  const ctaHost = document.createElement('div'); ctaHost.className = 'cta-host'; roomEl.appendChild(ctaHost);
+  let ctaAsked = null;
+  const cta = {
+    el: ctaHost, bg: null,
+    load() {
+      if (!ctaAsked) ctaAsked = import('./project-cta.js').then(({ createProjectCta, loadCtaWall }) => {
+        const c = createProjectCta({ parent: ctaHost }); ctaHost.classList.add('in');
+        cta.el = c.el; cta.bg = c.bg;
+        return loadCtaWall(c);
+      }).catch((e) => console.warn('contact section:', e));
+      return ctaAsked;
+    },
+  };
   const nav = createGameNav({ tabs: SETS, panelId: 'room-panel', onSelect: (key) => select(key) });
   // the two ruined columns at the window's edges (src/sections/room-columns.js): they rise with the nav
   const columns = createRoomColumns({ room: roomEl, cards: panel });
+  // (fahmi, Dec 2) on Recent the columns step out: its grid on the bare stone (the room's own wall is right behind their
+  // canvas, so they fade into it, no seam; their hover rests meanwhile)
+  const stepOut = (out, animate) => {
+    columns.canvas.style.transition = animate ? 'opacity .4s ease' : 'none'; columns.canvas.style.opacity = out ? '0' : '';
+    if (columns.pause) columns.pause(out);
+  };
   // the CTA's light on the room's stone (fahmi, Dec 1): one fixed layer, right after the columns' canvas (under the cards)
   const shade = document.createElement('div'); shade.className = 'room-shade'; shade.setAttribute('aria-hidden', 'true');
   roomEl.insertBefore(shade, roomEl.querySelector('#room-panel'));
@@ -265,7 +318,7 @@ export function createProjectSwap() {
     sets: SETS, count: (key) => COUNT[key], wall: ROOM_STONE, reducedMotion: REDUCED_MOTION,
     onOpen: () => columns.pause && columns.pause(true),
     onClose: (p) => {
-      if (columns.pause) columns.pause(false);
+      if (columns.pause) columns.pause(active === 'recent');
       if (window.scrollY < burnEnd() - 1) { select(p.key, { scroll: false, animate: false }); window.scrollTo(0, burnEnd()); }   // opened from its link: land in the room
     },
   });
@@ -298,12 +351,28 @@ export function createProjectSwap() {
     e.preventDefault();
     list.open(detail.project(card.parentElement.dataset.key, +card.dataset.n), card);
   });
+  let warmSoon = null;
+  // (fahmi, Dec 3 "go") a Recent card opens its cover full screen, as a story page's visual (visual-zoom.js): only a real
+  // click or tap (the pointer and the page still since it went down), not while the tabs switch. The soon card stays shut
+  let down = null;
+  panel.addEventListener('pointerdown', (e) => { down = { x: e.clientX, y: e.clientY, s: window.scrollY }; }, { passive: true });
+  const openPic = (card) => {
+    if (list.busy || wearDone || phoneA < 1 || anims.length) return;
+    const slug = `${card.parentElement.dataset.key}-${String(card.dataset.n).padStart(2, '0')}`, info = projectInfo(slug);
+    openPicture({ el: card, src: `/projects/${slug}/cover.webp`, alt: info ? info.title : '', hide: (on) => { if (list.ready) list.lift(on ? card : null); else card.style.visibility = on ? 'hidden' : ''; } });
+  };
+  panel.addEventListener('click', (e) => {
+    const card = e.target.closest('.pl-pic'); if (!card || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+    if (e.detail && down && (Math.hypot(e.clientX - down.x, e.clientY - down.y) > 8 || Math.abs(window.scrollY - down.s) > 4)) return;
+    openPic(card);
+  });
+  panel.addEventListener('keydown', (e) => { const card = (e.key === 'Enter' || e.key === ' ') && e.target.closest('.pl-pic'); if (card) { e.preventDefault(); openPic(card); } });
   function loadList() {                                   // after the columns' maps (so the two never load together) and the stone
     const t0 = performance.now();
     const wait = () => {
       const c = columns.state;
       if (c.loaded || c.failed || c.skipped || performance.now() - t0 > 12000) {   // (skipped: no columns in this window)
-        detail.wallReady.then(() => { panel.classList.add('gl-on'); if (!list.load(detail)) panel.classList.remove('gl-on'); else if (columns.relayout) columns.relayout(); });
+        detail.wallReady.then(() => { panel.classList.add('gl-on'); if (!list.load(detail)) panel.classList.remove('gl-on'); else { if (columns.relayout) columns.relayout(); if (warmSoon) warmSoon(); } });
       }
       else setTimeout(wait, 250);
     };
@@ -325,21 +394,84 @@ export function createProjectSwap() {
       next();
     };
     window.addEventListener('scroll', () => { clearTimeout(restT); restT = setTimeout(warmOther, 300); }, { passive: true });
+    warmSoon = () => { clearTimeout(restT); restT = setTimeout(warmOther, 300); };   // (Dec 3: also once the cards are in, if the scroll had stopped before)
   }
 
+  // phones (fahmi, Dec 2 22:59 WIB: "switching selected project to recent work not smooth"): no slide, where the two sets
+  // crossed over each other full width while the page scrolled up. The set on screen fades out, the page goes to the
+  // room's top while nothing shows, then the other comes up PHONE.y px and in. A tap midway starts from where it is.
+  const PHONE = { out: 160, in: 320, y: 24 };
+  // (fahmi, Dec 3, his plan's last place: "good, continue") the cards wear away in running circles and the other set's come in
+  // through them (tab-crumble.js), each card inside its own picture, all together (WEAR.apart s at most), instead of the
+  // slide; s. Phones: in their two steps, out then in (WEAR.pOut, WEAR.pIn), the page's jump still while nothing shows.
+  // No WebGL: the slide and the fade as they were
+  const WEAR = { out: 0.36, inAt: 0.18, in: 0.44, apart: 0.08, pOut: 0.24, pIn: 0.36, dust: 1.2 };
+  const c01 = (x) => Math.min(1, Math.max(0, x)), late = (i) => WEAR.apart * ((i * 0.618) % 1);
+  let wearRaf = 0, wearDone = null;
+  function wearStop() { cancelAnimationFrame(wearRaf); wearRaf = 0; list.dustStop(); for (const [k] of SETS) list.wear(k, null); const f = wearDone; wearDone = null; if (f) f(); }
+  function wearSwap(from, key, done) {
+    const t0 = performance.now(), y0 = window.scrollY, all = WEAR.inAt + WEAR.in + WEAR.apart, end = WEAR.out + WEAR.apart + WEAR.dust; let t = 0;
+    const step = (now) => {
+      t = Math.max(0, (now - t0) / 1000);
+      if (t < all) {
+        list.wear(from, { isIn: false, t, at: (i) => c01((t - late(i)) / WEAR.out) });
+        list.wear(key, { isIn: true, t, at: (i) => c01((t - WEAR.inAt - late(i)) / WEAR.in) });
+      } else if (wearDone) { for (const [k] of SETS) list.wear(k, null); wearDone = null; done(); }
+      list.dustAt(t, window.scrollY - y0); list.draw();
+      if (t < end) wearRaf = requestAnimationFrame(step); else { wearRaf = 0; list.dustStop(); }
+    };
+    wearDone = done; list.wearDust(from, WEAR.out, late); step(t0);
+  }
+  let shownSet = SETS[0][0], phoneA = 1, phoneY = 0, phoneRaf = 0;
+  let phoneIn = false, phoneT = 0;                       // (the set on screen came in through the circles; their clock)
+  const putSet = (k, a, y, isIn = false) => {
+    phoneA = a; phoneY = y; phoneIn = isIn; setEl[k].style.opacity = a < 1 ? a : '';
+    if (list.ready) { list.setIn(k, 1, y); list.wear(k, a < 1 ? { isIn, t: phoneT, at: () => (isIn ? a : 1 - a) } : null); } else list.setIn(k, a, y);
+  };
+  function phoneStop(key) { cancelAnimationFrame(phoneRaf); phoneRaf = 0; for (const [k] of SETS) putSet(k, 1, 0); shownSet = key; }
+  function phoneSwap(key, scroll) {
+    cancelAnimationFrame(phoneRaf);
+    const a0 = phoneA, y0 = phoneY, in0 = phoneIn && a0 < 1, t0 = performance.now(), W = list.ready; let t1 = 0;
+    const OUT = W ? WEAR.pOut * 1000 : PHONE.out, IN = W ? WEAR.pIn * 1000 : PHONE.in;
+    if (W) { if (a0 === 1) list.wearDust(shownSet, WEAR.pOut); else list.dustStop(); }
+    const step = (now) => {
+      phoneT = Math.max(0, (now - t0) / 1000); if (W) list.dustAt(phoneT, 0);
+      if (!t1) {
+        const q = Math.min(1, Math.max(0, (now - t0) / OUT));
+        putSet(shownSet, a0 * (1 - (W ? q : q * q * (3 - 2 * q))), y0, in0);
+        if (q === 1) {
+          putSet(shownSet, 1, 0); for (const [k] of SETS) setEl[k].hidden = k !== key;
+          shownSet = key; putSet(key, 0, PHONE.y, true); t1 = now;
+          if (scroll && Math.abs(window.scrollY - burnEnd()) > 1) window.scrollTo({ top: burnEnd(), behavior: 'instant' });
+        }
+      } else {
+        const q = Math.min(1, Math.max(0, (now - t1) / IN)), e = 1 - Math.pow(1 - q, 3);
+        putSet(key, W ? q : e, PHONE.y * (1 - e), true);
+        if (q === 1 && !(W && phoneT < WEAR.pOut + WEAR.dust)) { phoneRaf = 0; if (W) list.dustStop(); list.draw(); return; }
+      }
+      list.draw();
+      phoneRaf = requestAnimationFrame(step);
+    };
+    phoneRaf = requestAnimationFrame(step);
+  }
   function select(key, { scroll = true, animate = !REDUCED_MOTION } = {}) {
     if (key === active) return;
     const from = active, dir = SETS.findIndex(([k]) => k === key) > SETS.findIndex(([k]) => k === from) ? 1 : -1;
     active = key;
     nav.setActive(key);
+    stepOut(key === 'recent', animate);
     const id = SETS.find(([k]) => k === key)[2];
     panel.setAttribute('aria-labelledby', 'tab-' + id);
     history.replaceState(null, '', '#' + id);
+    wearStop();
     for (const a of anims) a.finish();
     anims = [];
     const out = setEl[from], inn = setEl[key];
+    if (animate && window.innerWidth < 700) { phoneSwap(key, scroll); return; }
+    phoneStop(key);
     inn.hidden = false;
-    if (animate) {
+    if (animate && list.ready && !list.busy) wearSwap(from, key, () => { out.hidden = true; list.draw(); });
+    else if (animate) {
       const far = window.innerWidth * 1.05;           // fully out of the window
       const go = (el, x0, x1, easing) => [...el.children].map((c, i) => c.animate(
         [{ transform: `translateX(${x0}px)` }, { transform: `translateX(${x1}px)` }],

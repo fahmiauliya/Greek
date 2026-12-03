@@ -15,12 +15,15 @@
 // - Phones: a taller plaque (its plain field longer: public/about/phone/plaquep) the width of the screen, its text on
 //   its field as HTML; the long roles wrap in their column; the coin sticks at the top of the screen while the skills
 //   scroll up across it, the name on its middle lighting up and turning the coin to its face (scrollSkills()).
+//   (fahmi, Dec 3 00:22) the plaque on the middle of the first screen, which is one screen tall (Experience only below
+//   it). (Dec 3 09:24, his option A) the Skills: the coin clear of any text, a picker under it (the craft on the
+//   middle white, the one before and after faded) and a count; the scroll steps through them one by one (pickSkills).
+//   (Dec 3 09:42) the picker glides to the craft the scroll is on, so it never rests between two; the Skills' name and
+//   caption sit on the stage above the coin as its head (24 px), and Experience has the same head (its line, .a-exp-cap).
 // (The contact footer of the page before: archive/src/about-v1.js, for later.)
 import { createPlaqueMesh } from '../sections/relief-mesh.js';
 import * as BR from '../core/blotch-reveal.js';
-import { wallReady } from './about-wall.js';                               // the wall behind the sections (fahmi, Nov 30)
-import { createProjectCta } from '../sections/project-cta.js';            // the contact section at the end (as the home page's)
-import { createBalloonWall } from '../sections/cta-balloon-wall.js';
+import { wallReady, wallIn } from './about-wall.js';                               // the wall behind the sections (fahmi, Nov 30)
 // the sound icon (the room loop on and off) and the buttons' tap (src/core/sound-ui.js): loaded in idle time once
 // the page has shown, so it never holds the page up
 (('requestIdleCallback' in window) ? (fn) => requestIdleCallback(fn, { timeout: 2500 }) : (fn) => setTimeout(fn, 800))(
@@ -54,7 +57,10 @@ style.textContent = `
   .a-back:hover .a-to span, .a-back:focus-visible .a-to span { opacity: 1; transform: none;
     transition: opacity 0.35s ease, transform 0.5s cubic-bezier(0.16, 1, 0.3, 1); }
   .a-back:hover .a-to span + span, .a-back:focus-visible .a-to span + span { transition-delay: 0.05s; }
-  @media (hover: none) { .a-to { display: none; } .a-back { padding-inline: 6px; } .a-back:hover .a-in { transform: none; } }
+  /* (Dec 3 10:56, fahmi: "we dont have hovering effect so show back to home word directly") touch screens: "Back to Home"
+     whole from the start, still */
+  @media (hover: none) { .a-to { position: static; } .a-to span, .a-back:hover .a-to span { opacity: 1; transform: none; transition: none; }
+    .a-back { padding-inline: 6px; } .a-back:hover .a-in, .a-back:focus-visible .a-in { transform: none; } }
 
   /* 1 About */
   .a-about { position: relative; overflow: clip; background: #ecebe9; display: flex; flex-direction: column; align-items: center;
@@ -74,6 +80,7 @@ style.textContent = `
   /* 2 Experience */
   .a-exp { position: relative; display: flex; flex-direction: column; align-items: center; gap: 29px; padding: 96px 16px 179px; }
   #a-page .a-exp h2 { ${CAPS} color: ${INK}; text-align: center; }
+  #a-page .a-exp-cap { display: none; }   /* (phones only: the section's head, below) */
   .a-line-box { position: relative; width: 456px; }
   .a-line { position: absolute; left: 210.6px; top: 7.4px; overflow: visible; }
   .a-time { list-style: none; display: flex; flex-direction: column; gap: 31px; }
@@ -106,7 +113,8 @@ style.textContent = `
   #a-page :focus-visible { outline: 1.5px solid rgba(29, 27, 24, 0.55); outline-offset: 2px; border-radius: 3px; }
 
   @media (max-width: 759px) {
-    .a-about { gap: 40px; padding: 14px 16px 72px; }
+    .a-about { gap: 40px; padding: 56px 16px; min-height: 100svh; justify-content: center; }   /* (Dec 3: the plaque on the first screen's middle; Experience below it) */
+    .a-about > .a-bar { position: absolute; left: 0; top: 14px; }
     /* (26 Nov, fahmi: the text inside the box) the taller phone plaque (public/about/phone/plaquep: the same stone, its
        plain field longer) with the three paragraphs on its field as HTML, the desktop letters' light carved look,
        sized with the plaque (cqw: the same lines at every phone width, 12 px at 393, 11 at 360) */
@@ -120,19 +128,34 @@ style.textContent = `
     .a-date, .a-role { width: calc(50% - 28px); }
     .a-role { white-space: normal; }   /* (fahmi: the long roles on two lines in their column, never cut; the line follows: fitLine()) */
     .a-line { left: calc(50% - 17.4px); }
-    /* (26 Nov, fahmi: the coin stuck at the top, the skills running up across it) the coin is sticky (24 px from the
-       top) for as long as its row is on screen; the twelve names scroll over it, one every 60 px, padded so the first
-       starts on the coin's middle and the last reaches it as the row ends (the coin lets go there; #a-page: over the
-       page's ul reset). The name on the
-       middle is the chosen one (scrollSkills()). */
-    .a-skills { padding: 96px 16px max(96px, calc(100lvh - var(--cs) - 40px)); gap: 40px; --cs: min(320px, 80vw); --pitch: 60px; }   /* (the room below for the last name to reach the coin's middle: the page ends here) */
-    .a-coin-row { flex-direction: column; align-items: stretch; gap: 0; width: 100%; }
-    .a-coin { order: -1; position: sticky; top: 24px; z-index: 0; align-self: center; width: var(--cs); height: var(--cs); }
-    .a-sk { position: relative; z-index: 1; width: auto; gap: 0; align-items: center !important; }
-    #a-page .a-sk-l { margin-top: calc(var(--cs) * -1); padding-top: calc(var(--cs) / 2 - var(--pitch) / 2); }
-    #a-page .a-sk-r { padding-bottom: calc(var(--cs) / 2 - var(--pitch) / 2); }
-    .a-sk li { padding: 0 !important; height: var(--pitch); display: flex; align-items: center; justify-content: center;
-      text-shadow: 0 0 10px rgba(0, 0, 0, 0.55), 0 1px 3px rgba(0, 0, 0, 0.6); }
+    /* (Dec 3 09:42, fahmi: "make twelve text as a header ... right now too small", "the experience text too") each
+       section's head: its small name, then one line in big type (Experience: .a-exp-cap; Skills: the caption, which
+       goes with the name onto the sticky stage above the coin, so it stays in view through all twelve) */
+    .a-exp { gap: 0; }
+    #a-page .a-exp h2, #a-page .a-sk-title { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* (Dec 3 09:56 / 10:56, fahmi: "remove that skill eyebrow", "remove eyebrow experience": for screen readers only) */
+    #a-page .a-exp-cap, #a-page .a-cap { display: block; max-width: 320px; font: 400 24px/30px 'GFS Neohellenic', serif; letter-spacing: 0.2px; text-align: center; text-wrap: balance; }
+    #a-page .a-exp-cap { color: ${INK}; margin-bottom: 40px; }
+    #a-page .a-cap { color: rgba(236, 234, 231, 0.9); }
+    .a-stage-h { display: flex; flex-direction: column; align-items: center; margin-bottom: 12px; }
+    /* (Dec 3 09:24, fahmi: option A, "make sure the scroll experience clear to show that per list") the names no longer
+       run over the coin (white caps on its carving read badly). The Skills' row is a track: one screen, then a stretch
+       of scroll (--step) per craft, while the coin, the picker under it and the count stay on the screen (.a-stage,
+       sticky: made by the script). The picker shows three lines: the craft on the middle, white, the one before and
+       after faded; the scroll moves it one craft at a time (each holds on the middle for half its stretch). The two
+       lists stay for screen readers. */
+    .a-skills { padding: 96px 16px; gap: 40px; --cs: min(240px, 62vw); --step: max(120px, 18svh); --ph: 40px; }
+    .a-coin-row { display: block; position: relative; width: 100%; height: calc(100svh + 11 * var(--step)); }
+    .a-stage { position: sticky; top: 0; height: 100vh; height: 100svh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 28px; }
+    .a-coin { width: var(--cs); height: var(--cs); }
+    .a-sk { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .a-pick { width: 100%; }
+    .a-pick-win { position: relative; height: calc(3 * var(--ph)); overflow: hidden;
+      -webkit-mask-image: linear-gradient(transparent, #000 32%, #000 68%, transparent); mask-image: linear-gradient(transparent, #000 32%, #000 68%, transparent); }
+    .a-pick-in { position: absolute; left: 0; right: 0; top: 0; will-change: transform; }
+    .a-pick-in span { display: flex; align-items: center; justify-content: center; height: var(--ph); font: 400 16px/22px 'GFS Neohellenic', serif; letter-spacing: 1.2px;
+      text-transform: uppercase; white-space: nowrap; color: rgba(236, 234, 231, 0.9); cursor: pointer; user-select: none; -webkit-tap-highlight-color: transparent; transition: color 0.3s ease; }
+    .a-pick-in span.on { color: #fff; }
+    #a-page .a-pick-n { ${CAPS} color: rgba(236, 234, 231, 0.5); font-variant-numeric: tabular-nums; }
   }
 `;
 document.head.appendChild(style);
@@ -156,12 +179,14 @@ const COIN_TORCH = { follow: false, key: 0, rest: [-0.7, 0.7, 0.9, 3.0, 0.35] };
 // the flat relief (relief-object.js) with the hover
 const PHONE = () => window.innerWidth < 760;
 const stoneEl = page.querySelector('.a-stone'), coinEl = page.querySelector('.a-coin');
+let pageShown = null;                                      // (Dec 2) once the page has appeared and painted: the moss's and the coins' pictures wait for it
+const shown = new Promise((r) => { pageShown = r; });
 stoneEl.__relief = PHONE()
   ? createPlaqueMesh({ el: stoneEl, tune: PLAQUE, name: 'plaquep', dir: '/about/phone/', letters: false })   // (phones: the taller plain plaque, its text the HTML on it)
   : /[?&]moss=baked\b/.test(location.search) ? createPlaqueMesh({ el: stoneEl, tune: PLAQUE, letterMaps: true, name: 'mossplaque', nName: 'plaquen' })   // (the moss baked in Blender: make_mossplaque.py, bake_mossplaque.sh; a preview)
   : /[?&]moss=(full|rich)\b/.test(location.search) ? createPlaqueMesh({ el: stoneEl, tune: PLAQUE, letterMaps: true, moss: /[?&]moss=rich\b/.test(location.search) ? { map: '/about/plaque-moss-rich.webp', hmap: '/about/plaque-moss-rich-h.webp' } : { map: '/about/plaque-moss.webp', hmap: '/about/plaque-moss-h.webp' } })   // (the painted moss, earlier versions to compare)
   : /[?&]moss=off\b/.test(location.search) ? createPlaqueMesh({ el: stoneEl, tune: PLAQUE, letterMaps: true })   // (no moss: the page as it was)
-  : createPlaqueMesh({ el: stoneEl, tune: PLAQUE, letterMaps: true, mossHover: { dir: '/about/', name: 'mossplaque', grow: '/about/mossplaque-grow.webp' } });   // (fahmi, Nov 26: the baked moss grows round the cursor; desktop with a mouse only)
+  : createPlaqueMesh({ el: stoneEl, tune: PLAQUE, letterMaps: true, mossHover: { dir: '/about/', name: 'mossplaque', grow: '/about/mossplaque-grow.webp', after: shown }, lettersAfter: RM ? null : shown });   // (fahmi, Nov 26: the baked moss grows round the cursor; desktop with a mouse only)
 // the coins: real 3D (relief-mesh.js) as the plaque, one face at a time (show(): the face sinks into dust, the next rises)
 // (perf, 26 Nov) the coin is made, and its maps fetched, once the page has come in (startCoin in arrive(), after its
 // first paint; the page is hidden until then, so it is never scrolled to first): it is out of sight (opacity 0) until
@@ -189,6 +214,22 @@ fitPlaque(); window.addEventListener('resize', fitPlaque);
 // ---------------------------------------------------------------- the skills: one lit at a time
 const skills = [...page.querySelectorAll('.a-sk li')];
 for (const li of skills) li.tabIndex = -1;
+// (phones, Dec 3 09:24, fahmi's option A) the coin, the picker and the count on one sticky stage (the CSS above); a tap
+// on a faded name scrolls to it
+const PICK = PHONE() ? (() => {
+  const stage = document.createElement('div'); stage.className = 'a-stage';
+  coinEl.before(stage); stage.appendChild(coinEl);
+  const head = document.createElement('div'); head.className = 'a-stage-h';   // (Dec 3 09:42) the Skills' name and caption, the stage's head
+  head.append(page.querySelector('.a-sk-title'), page.querySelector('.a-cap')); stage.prepend(head);
+  const pick = document.createElement('div'); pick.className = 'a-pick'; pick.setAttribute('aria-hidden', 'true');
+  const win = document.createElement('div'); win.className = 'a-pick-win';
+  const inner = document.createElement('div'); inner.className = 'a-pick-in';
+  const items = skills.map((li, i) => { const sp = document.createElement('span'); sp.textContent = li.textContent.trim(); if (!i) sp.className = 'on'; sp.addEventListener('click', () => skillTo(li)); return sp; });
+  inner.append(...items); win.appendChild(inner); pick.appendChild(win);
+  const n = document.createElement('p'); n.className = 'a-pick-n'; n.setAttribute('aria-hidden', 'true'); n.textContent = `01 / ${skills.length}`;
+  stage.append(pick, n);
+  return { stage, pick, n, items, inner, row: page.querySelector('.a-coin-row') };
+})() : null;
 // a craft with its own coin brings it up (fahmi: Product Design the youth at the drafting board; Motion & Interaction the
 // hourglass); the others leave the coin as it is, for now
 // (on a click, fahmi: the motif sinks into dust, the bare coin stays, the new motif rises out of it)
@@ -207,21 +248,52 @@ for (const li of skills) {
 // fast scroll the latest wins, one morph at a time, never a queue). Native scroll only: no snapping. A tap on a name
 // scrolls it to the coin's middle (the scroll then chooses it, as any scroll).
 let skActive = PHONE() ? skills[0] : null, skFace = skActive ? FACE[skActive.textContent.trim()] : null, skRaf = 0;
-const coinMid = () => { const r = coinEl.getBoundingClientRect(); return r.top + r.height / 2; };
-const liMid = (li) => { const r = li.getBoundingClientRect(); return r.top + r.height / 2; };
+// (Dec 3 09:24, option A) how far down the track the page is, in crafts (0 .. 11)
+const pickAt = () => { const n = skills.length - 1, step = Math.max(1, (PICK.row.offsetHeight - PICK.stage.offsetHeight) / n); return { step, f: Math.min(Math.max(-PICK.row.getBoundingClientRect().top / step, 0), n) }; };
+// (Dec 3 09:42, fahmi: "make the item that show can not stop at the middle of view") the scroll only says which craft is
+// on (the nearest one: it changes halfway through each stretch); the list then glides to it over GLIDE ms, so whenever
+// the finger stops, one craft sits on the middle. The page's own scroll is never moved.
+const GLIDE = 420, glideEase = (t) => 1 - Math.pow(1 - t, 4);
+let pv = 0, pFrom = 0, pTo = 0, pT0 = 0, pRaf = 0;
+function pickPaint(v) {
+  const ph = PICK.items[0].offsetHeight || 40;
+  PICK.inner.style.transform = `translateY(${((1 - v) * ph).toFixed(2)}px)`;
+  PICK.items.forEach((sp, i) => { sp.style.opacity = Math.max(0, 1 - Math.abs(i - v) * 0.5).toFixed(3); });
+}
+function pickTick(now) {
+  const t = Math.min(Math.max((now - pT0) / GLIDE, 0), 1);
+  pv = pFrom + (pTo - pFrom) * glideEase(t); pickPaint(pv);
+  pRaf = t < 1 ? requestAnimationFrame(pickTick) : 0;
+}
+function pickGo(k, now) {   // (now: at once, no glide: before the page shows)
+  if (k === pTo && (pRaf || pv === k)) return;
+  pTo = k;
+  if (now || RM) { if (pRaf) cancelAnimationFrame(pRaf); pRaf = 0; pv = pFrom = k; pickPaint(k); return; }
+  pFrom = pv; pT0 = performance.now();
+  if (!pRaf) pRaf = requestAnimationFrame(pickTick);
+}
+if (PICK) pickPaint(0);
 function scrollSkills() {
   skRaf = 0;
-  if (!PHONE()) return;
+  if (!PICK) return;
   const sr = skillsEl.getBoundingClientRect(); if (sr.bottom < 0 || sr.top > window.innerHeight) return;
-  const y = coinMid(); let best = null, bd = Infinity;
-  for (const li of skills) { const d = Math.abs(liMid(li) - y); if (d < bd) { bd = d; best = li; } }
+  const k = Math.round(pickAt().f), waiting = document.documentElement.classList.contains('a-wait');
+  pickGo(k, waiting);
+  PICK.n.textContent = `${String(k + 1).padStart(2, '0')} / ${skills.length}`;
+  if (waiting) return;   // (not before the page shows: afterShown() asks again)
+  const best = skills[k];
   if (!best || best === skActive) return;
   skActive = best; skFace = FACE[best.textContent.trim()];
   for (const o of skills) o.classList.toggle('on', o === best);
+  PICK.items.forEach((sp, i) => sp.classList.toggle('on', i === k));
   startCoin(); coinEl.__relief.show(skFace);
 }
-// (the coin is sticky at 24 px: while its row is on screen a name's distance from the middle is the scroll it needs)
-function skillTo(li) { window.scrollTo({ top: window.scrollY + liMid(li) - (24 + coinEl.offsetHeight / 2), behavior: RM ? 'auto' : 'smooth' }); }
+// (phones) a craft's place on the track: the scroll that brings it to the middle
+function skillTo(li) {
+  if (!PICK) return;
+  const i = skills.indexOf(li), { step } = pickAt();
+  window.scrollTo({ top: window.scrollY + PICK.row.getBoundingClientRect().top + i * step, behavior: RM ? 'auto' : 'smooth' });
+}
 window.addEventListener('scroll', () => { if (!skRaf) skRaf = requestAnimationFrame(scrollSkills); }, { passive: true });
 
 // ---------------------------------------------------------------- the blotch appear (the hero text's, per block)
@@ -237,8 +309,8 @@ const rows = [...page.querySelectorAll('.a-time li:not(.a-zig)')];
 // (the plaque itself is simply there; its inscription comes in, in its shader; on phones its HTML text instead)
 const plaqueText = PHONE() ? page.querySelector('.a-text') : stoneEl;   // (the plaque's text: in its shader; on phones the HTML on it)
 const blocks = [page.querySelector('.a-about .a-bar'), plaqueText,
-  page.querySelector('.a-exp h2'), ...rows,
-  page.querySelector('.a-sk-title'), ...page.querySelectorAll('.a-sk'), page.querySelector('.a-cap')];   // (the coin too is simply there)
+  page.querySelector('.a-exp h2'), PHONE() ? page.querySelector('.a-exp-cap') : null, ...rows,
+  page.querySelector('.a-sk-title'), ...page.querySelectorAll('.a-sk'), page.querySelector('.a-pick'), page.querySelector('.a-pick-n'), page.querySelector('.a-cap')].filter(Boolean);   // (the coin too is simply there; the picker and its count: phones)
 const inView = (el) => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight; };
 
 // the timeline's line: follows the scroll both ways, like a progress bar (fahmi): drawn as the box's top passes 70% of
@@ -304,7 +376,7 @@ function drawLine() {
 // backing in the same colour, every frame). The Skills' text waits for the dark (DARK) and comes in then; the coin
 // rises out of the black with it (COIN_IN s) and goes back into it when the page turns light again.
 const expEl = page.querySelector('.a-exp'), timeEl = page.querySelector('.a-time'), skillsEl = page.querySelector('.a-skills');
-const skBlocks = [page.querySelector('.a-sk-title'), ...page.querySelectorAll('.a-sk'), page.querySelector('.a-cap')];
+const skBlocks = [page.querySelector('.a-sk-title'), ...page.querySelectorAll('.a-sk'), page.querySelector('.a-pick'), page.querySelector('.a-pick-n'), page.querySelector('.a-cap')].filter(Boolean);
 const WALL = [0xec, 0xeb, 0xe9], NIGHT = [0x10, 0x10, 0x10], DARK = 0.45, COIN_IN = 1.6, COIN_OUT = 0.6;   // (fahmi 24 Nov: never an empty grey screen)
 const smooth = (x) => x * x * (3 - 2 * x);
 const inOut3 = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
@@ -339,6 +411,12 @@ window.addEventListener('scroll', blend, { passive: true });
 window.addEventListener('resize', blend);
 
 let arrived = false, leaving = false, io = null;
+// (Dec 2: on laptops the plaque's letters load first, then the coin: before, the letters were in before the page showed)
+// (pageShown: once the first frames are really painted, not just asked for: three frames and 50 ms on, far before the
+// letters are due, halfway up the rise)
+const painted = (f) => requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(f, 50))));
+const afterShown = () => { painted(pageShown); const st = stoneEl.__relief; if (PHONE() || RM) startCoin(); else st.lettered.catch(() => {}).then(startCoin); scrollSkills(); };
+let arrival = 0;
 function arrive() {
   for (const b of blocks) { b.__shown = false; if (b.__relief) b.__relief.appear(0); else setMask(b, HIDE); }
   const st = stoneEl.__relief;
@@ -347,12 +425,15 @@ function arrive() {
   arrived = true;
   for (const b of blocks) if (!rows.includes(b) && b !== plaqueText && inView(b) && !waits(b)) reveal(b, 1, () => {}, 1.0);
   // (fahmi: as the hero's: the plaque rises out of the wall over RISE s, its letters start halfway; on phones its HTML text)
-  if (st.play) st.play(1, RISE, () => { if (!PHONE()) reveal(stoneEl, 1, () => {}, 0.8); else reveal(plaqueText, 1, () => {}, 1.0); });
+  // (the letters' maps come after the page has appeared: on a slow line the letters wait for them, never half there)
+  const n = ++arrival, lettersIn = () => st.lettered.catch(() => {}).then(() => { if (!leaving && n === arrival) reveal(stoneEl, 1, () => {}, 0.8); });
+  wallIn();                                                 // (with the plaque's rise)
+  if (st.play) st.play(1, RISE, () => { if (!PHONE()) lettersIn(); else reveal(plaqueText, 1, () => {}, 1.0); });
   else reveal(plaqueText);
   io = io || new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting && !e.target.__shown && !e.target.__rv && !leaving && !waits(e.target)) reveal(e.target); }, { threshold: 0.2 });
   for (const b of blocks) if (!rows.includes(b) && b !== plaqueText) io.observe(b);
   drawLine(); blend();
-  requestAnimationFrame(() => setTimeout(startCoin, 0));   // (after the arrival's first paint)
+  requestAnimationFrame(() => setTimeout(afterShown, 0));   // (after the arrival's first paint)
 }
 window.addEventListener('scroll', drawLine, { passive: true });
 window.addEventListener('resize', drawLine);
@@ -383,7 +464,7 @@ back.addEventListener('click', (e) => {
 // about-wall.js), then come in. Back/forward from the cache: come in again.
 const font = document.fonts ? document.fonts.load(`20px 'GFS Neohellenic'`).catch(() => {}) : null;
 const plaqueReady = Promise.race([reliefs[0] ? reliefs[0].ready.catch(() => {}) : null, new Promise((r) => setTimeout(r, 1200))]);
-if (RM) { document.documentElement.classList.remove('a-wait'); drawLine(); blend(); requestAnimationFrame(() => setTimeout(startCoin, 0)); }
+if (RM) { document.documentElement.classList.remove('a-wait'); drawLine(); blend(); requestAnimationFrame(() => setTimeout(afterShown, 0)); }
 else Promise.all([font, plaqueReady]).then(wallReady).then(() => requestAnimationFrame(arrive));
 window.addEventListener('pageshow', (e) => {
   if (!e.persisted) return;
@@ -396,9 +477,19 @@ window.addEventListener('pageshow', (e) => {
 // The contact section after the page (fahmi, Dec 1 23:15 WIB: "and also add that CTA to the about page"): the home page's
 // (src/sections/project-cta.js: its arrival, black then the content then its column's wall), with its column
 // (cta-balloon-wall.js). After #a-page, not in it: the carved wall (about-wall.js) measures #a-page and stays the page's own.
+// (Lighthouse, Dec 2) its code comes only once the visitor scrolls or the page's end is near: it held the page's first
+// paint back. The host is the page's dark (NIGHT): the section's text has its real backdrop for contrast checks.
 {
   const host = document.createElement('div'); host.className = 'a-cta';
+  host.style.backgroundColor = `rgb(${NIGHT.join(', ')})`;
   page.after(host);
-  const cta = createProjectCta({ parent: host });
-  createBalloonWall({ section: cta.el, bg: cta.bg });
+  let asked = false, io = null;
+  const load = () => {
+    if (asked) return; asked = true; removeEventListener('scroll', onScroll); if (io) io.disconnect();
+    import('../sections/project-cta.js').then(({ createProjectCta, loadCtaWall }) => loadCtaWall(createProjectCta({ parent: host })));
+  };
+  const onScroll = () => { if (window.scrollY > window.innerHeight * 0.5) load(); };
+  addEventListener('scroll', onScroll, { passive: true });
+  io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) load(); }, { rootMargin: '0px 0px 100% 0px' });
+  io.observe(host);
 }

@@ -17,6 +17,7 @@ uniform vec2 tile;                 // W x H texels
 uniform vec4 counts;               // round one turn: egg-and-darts, keys, flutes, scenes (balloon.json n)
 uniform float phi, vAbs;           // the turn (rad); the drift (texels, unwrapped: the tile V at the window's middle)
 uniform float depthK, kMin, cellLod;  // cellLod: the cells' level as fine as a screen pixel
+uniform vec2 lead;                 // (Dec 2) how far the carving's height leads the wanderer's reveal (0..1); the tallest height (texels)
 const float TAU = 6.28318530718;
 const float HB = 280.0, MO = 70.0, MG = 24.0;     // the band's half height, a moulding's height, the cells' margin
 const float SH = 16.0, FD = 13.0, FG = 36.0;      // the shaft's face, the flutes' depth, their ends' gap to the mouldings
@@ -96,9 +97,18 @@ float crisp(float k) { return smoothstep(0.6, 1.0, k); }
 // in the reference, a small soft circle; round 1 read it inside each piece, which smeared the circle along the band)
 float kAt(vec2 UV) { return trailAt(UV).g; }
 // the surface: x its height over the plain column (texels), y how far out (0 the wall .. 1 fully carved), z sharp, w soft
+// Dec 2 10:11 WIB (fahmi, rec 10.06.45, Immersive Garden's home: "random shape not just circle"): where the wanderer
+// made it (the trail's a), the carving's tall parts come out first and its low ones last, and sink back the other way
+// round, so its patch's outline follows the carving's own forms instead of a round spot. The cursor's stays as it was.
+// 10:32 (rec 10.30.04, "need more smooth"): the first try (a straight ramp, clamped) made each piece come out twice as
+// fast and stop with a jolt; now one smooth curve: the same 0 and 1, the tall ahead / the low behind by at most lead x
+// a quarter, never more than 1 + lead times the spring's own pace, no corner anywhere.
 vec4 surfAt(vec2 UV) {
   vec2 r = relAt(UV);
-  float k = clamp(max(kAt(UV), kMin), 0.0, 1.0);
+  vec4 tr = trailAt(UV);
+  float k0 = clamp(tr.g, 0.0, 1.0), hs = 2.0 * clamp(r.y / lead.y, 0.0, 1.0) - 1.0;
+  float kl = k0 + lead.x * hs * k0 * (1.0 - k0);
+  float k = clamp(max(mix(k0, kl, clamp(tr.a, 0.0, 1.0)), kMin), 0.0, 1.0);
   float c = crisp(k);
   float brk = (1.0 - textureLod(carveMap, UV / tile, 0.0).a) * brkMax * c;   // (round 6: the broken corners, as it sharpens)
   float rel = mix(r.y, r.x, c) - brk;                                     // (the balloon: blurred while it swells, then crisp)

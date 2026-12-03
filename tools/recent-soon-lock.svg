@@ -1,0 +1,24 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="44" height="56" viewBox="0 0 44 56" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="Carved lock" filter="url(#filter0_di_0_42)">
+<path id="Vector" d="M11 25V16C11 13.0826 12.1589 10.2847 14.2218 8.22183C16.2847 6.15893 19.0826 5 22 5C24.9174 5 27.7153 6.15893 29.7782 8.22183C31.8411 10.2847 33 13.0826 33 16V25" stroke-width="6" stroke-linecap="round" stroke="#090909"/>
+<path id="Vector_2" d="M36 24H8C5.23858 24 3 26.2386 3 29V49C3 51.7614 5.23858 54 8 54H36C38.7614 54 41 51.7614 41 49V29C41 26.2386 38.7614 24 36 24Z" fill="#090909"/>
+<path id="Vector_3" d="M22 39.6C23.9882 39.6 25.6 37.9882 25.6 36C25.6 34.0118 23.9882 32.4 22 32.4C20.0118 32.4 18.4 34.0118 18.4 36C18.4 37.9882 20.0118 39.6 22 39.6Z" fill="#1C1C1C"/>
+<path id="Vector_4" d="M20.6 38.5H23.4L24.2 46.5H19.8L20.6 38.5Z" fill="#1C1C1C"/>
+</g>
+<defs>
+<filter id="filter0_di_0_42" x="0" y="0" width="44" height="58" filterUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+<feFlood flood-opacity="0" result="BackgroundImageFix"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="1"/>
+<feColorMatrix type="matrix" values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 0.1 0"/>
+<feBlend mode="normal" in2="BackgroundImageFix" result="effect1_dropShadow_0_42"/>
+<feBlend mode="normal" in="SourceGraphic" in2="effect1_dropShadow_0_42" result="shape"/>
+<feColorMatrix in="SourceAlpha" type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 127 0" result="hardAlpha"/>
+<feOffset dy="2"/>
+<feGaussianBlur stdDeviation="1.5"/>
+<feComposite in2="hardAlpha" operator="arithmetic" k2="-1" k3="1"/>
+<feColorMatrix type="matrix" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.9 0"/>
+<feBlend mode="normal" in2="shape" result="effect2_innerShadow_0_42"/>
+</filter>
+</defs>
+</svg>

@@ -3,20 +3,37 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" href="/favicon.ico" sizes="32x32" />
+    <!-- (Dec 2) the Φ coin: dark coin in light tabs, grey coin in dark tabs (the SVG switches by itself, 128 px inside) -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>About — Fahmi Auliya</title>
-    <meta name="description" content="Fahmi Auliya, product designer in Bali, Indonesia. I’m a product designer focused on simplifying complex product problems into clear solutions." />
+    <meta name="description" content="I design and build websites apps and brands so they work as good as they look. Fahmi Auliya" />
     <link rel="canonical" href="https://fahmiauliya.com/about" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Fahmi Auliya" />
     <meta property="og:title" content="About — Fahmi Auliya" />
-    <meta property="og:description" content="Fahmi Auliya, product designer in Bali, Indonesia. I’m a product designer focused on simplifying complex product problems into clear solutions." />
+    <meta property="og:description" content="I design and build websites apps and brands so they work as good as they look. Fahmi Auliya" />
     <meta property="og:url" content="https://fahmiauliya.com/about" />
-    <meta property="og:image" content="https://fahmiauliya.com/og.jpg" />
-    <meta property="og:image:width" content="1200" />
-    <meta property="og:image:height" content="630" />
+    <meta property="og:image" content="https://fahmiauliya.com/og.jpg?v=2" />
+    <meta property="og:image:width" content="2400" />
+    <meta property="og:image:height" content="1260" />
+    <meta property="og:image:alt" content="Got an idea? Will help you design and build until it actually works" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preload" href="/intro/fonts/GFSNeohellenic-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <!-- (Dec 2, speed) phones: the plaque's pictures (0.3 MB) start at once, not after the page's code; relief-mesh.js takes
+         these downloads over (about.js PHONE: under 760). Not on laptops: theirs (1.9 MB) held the code back on a slow line
+         and the page showed later. Not <link rel="preload">: on a throttled line Chrome failed the one still coming -->
+    <script>
+      if (matchMedia('(max-width: 759.98px)').matches) (function () {
+        var pre = window.__aPre = {};
+        ['.json', '.webp', '-normal.webp', '-shape.webp', '-aux.webp'].forEach(function (x) {
+          var u = '/about/phone/plaquep' + x;
+          pre[u] = fetch(u, { priority: 'low' }).then(function (r) { if (!r.ok) throw new Error(r.status); return r.blob(); });
+          pre[u].catch(function () {});
+        });
+      })();
+    </script>
     <!-- before the first paint: the hero wall's own colour (the hero's "Fahmi" hand-off fades the wall to it before it
          opens this page: greek-hero.js), and the content held back for its arrival (src/pages/about.js; not under
          reduced motion) -->
@@ -33,22 +50,22 @@
          the arrival, the timeline's line and the skills' hover. -->
     <main id="a-page">
       <section class="a-about" aria-labelledby="a-title">
-        <img class="a-specks" src="/about/specks.svg" alt="" aria-hidden="true" />
+        <img class="a-specks" src="/about/specks.svg" alt="" aria-hidden="true" fetchpriority="high" />
         <img class="a-specks a-specks-light" src="/about/specks-light.svg" alt="" aria-hidden="true" />
         <div class="a-bar"><a class="a-back" href="/" aria-label="Back to Home"><span class="a-in"><span class="a-bk">Back</span><span class="a-to" aria-hidden="true"><span>to</span> <span>Home</span></span></span></a></div>
         <h1 id="a-title" class="a-sr">About Fahmi Auliya</h1>
         <div class="a-plaque">
           <div class="a-stone" data-relief="plaque"></div>
           <div class="a-text">
-            <p class="a-p1">I’m a product designer focused on simplifying complex product problems into clear solutions. I usually start by understanding the problem, shaping the flow, and designing the interface. I stay involved beyond Figma through prototyping, motion, design systems, code implementation, and Framer implementation.</p>
-            <p>Previously, I worked at Blissful Studio, where I worked across websites, web apps, mobile products, brand identity, and other digital experiences.</p>
-            <p>More recently, I’ve been focused on product design, design systems, interaction, and design-to-code, finding better ways for design and engineering to work together.</p>
+            <p class="a-p1">At Blissful Design, the projects ranged from websites and web apps to mobile products and branding. Some projects also involved implementation with code and Framer, so the work didn’t stop at the design files.</p>
+            <p>Lately, front-end development and motion have become a bigger part of my work. More time goes into trying out interactions in the browser and seeing how the details feel once everything is moving. That’s one of the parts I enjoy most, being able to work on both the design and what happens after it leaves&nbsp;Figma.</p>
           </div>
         </div>
       </section>
 
       <section class="a-exp" aria-labelledby="a-exp-title">
         <h2 id="a-exp-title">Experience</h2>
+        <p class="a-exp-cap">Five years, from studio work to independent.</p>
         <div class="a-line-box">
           <svg class="a-line" width="39.29" height="380.7" viewBox="0 0 39.29 380.7" fill="none" aria-hidden="true">
             <path d="M17.4 0.6V12.6L16.94 15.24L17.37 17.76L17.91 21.44L18.36 24.91L21.75 27.38L19.88 27.98L21.62 30.07L22.49 31.8L25.27 34.12L24.51 34.72L29.29 38.25L30.31 41.26L33.03 43.78L35.54 46.4L38.29 49.39L38.69 53.07L33.76 56.21L31.28 57.95L29.95 60.49L26.54 62.61L21.68 64.29L20.09 66.4L18.51 68.65L14.82 72.41L11.22 74L10.06 74.6L10.41 78.17L8.30001 80.53L7.16001 84.02L7.47001 86.01L6.86001 87.74L5.17001 90.2L3.09001 92.61L2.72001 96.21L0.600006 98.92L3.53001 99.93L2.60001 100.53L2.64001 103.68L5.13001 107.31L8.63001 109.98L11.25 113.77L15.86 116.35L17.68 119.88L17.4 124.6V380.1" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" stroke="#1D1B18"/>

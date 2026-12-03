@@ -1,3 +1,7 @@
+// (Dec 2 10:11 WIB, fahmi, rec 10.06.45, Immersive Garden's home: "I want make the hovering automation like random shape
+// not just circle like our CTA section"): the wanderer's brush is torn and uneven (a slow noise fixed on the stone breaks
+// its reach; it swells and thins along the way), the carving's tall parts lead its edge (balloon-common.glsl), and it
+// wanders in longer, curving strokes at the same pace. The cursor's own brush is unchanged.
 // (Dec 2 00:06 WIB) .cta-bg is pinned to the screen (project-cta.js #pcta.pin): sizes and the cursor come from bg, not the
 // section; after the section leaves the window the wall still finishes its fade, and bg is hidden whenever the wall is out
 // (a pinned canvas must never keep a lit frame over the page).
@@ -73,7 +77,14 @@ export const UNC = {
   // where the grey comes in (k; the raised carving a little first: edge x breakup), on the dark / black room
   look: { formK: 4.5, swellDim: 0.7, toneK: 1.0, detK: 1.0, heroSun: [-0.55, 0.62, 1.6], heroFill: 0.59, heroKey: 0.42, gateA: 0.55, gateB: 0.9, edge: 0.30, breakup: 0.30 },
   lookBlack: { formK: 4.5, swellDim: 0.7, toneK: 1.0, detK: 1.0, heroSun: [-0.55, 0.62, 1.6], heroFill: 0.59, heroKey: 0.42, gateA: 0.55, gateB: 0.9, edge: 0.30, breakup: 0.30 },
-  wander: { speed: 0.13, turn: 1.5, margin: [0.1, 0.16], minLeg: 0.28 },  // the hidden wanderer: x window width /s; rad/s; where it may go; its legs (x width)
+  wander: { speed: 0.13, turn: 1.5, margin: [0.1, 0.16], minLeg: 0.4, wob: 1.1 },  // the hidden wanderer: x window width /s; rad/s; where it may go; its legs (x width); its curving (rad/s)
+  // (Dec 2) the wanderer's brush: its reach where the stone's noise is low / high (x rFull, rZero), the noise's cell (x
+  // rZero), how far the edge is pushed about (x rZero); its width along the way (between w, a new one every wS s); how far
+  // the carving's height leads its reveal (0 = a plain soft spot, at most 1); its swell's spring (wUp: the cursor's)
+  // (10:32, rec 10.30.04 "need more smooth": lo .3 -> .5 and warp .7 -> .5 (fewer tiny loose bits), lead .8 on a smooth
+  // curve (balloon-common.glsl) -> .6, and its own slower swell wUp 4: a piece comes out in ~0.7 s (tall) to ~0.9 s (low)
+  // where the cursor's takes ~0.3 s, as the ref's; peak pace 1.9/s vs the first try's 3.8, its jolts gone)
+  shape: { lo: 0.5, hi: 1.55, cell: 1.0, warp: 0.5, w: [0.6, 1.4], wS: [0.7, 1.8], lead: 0.6, wUp: 4.0 },
 };
 export const BG = { inS: 1.6, outS: 0.4 };          // s in (the areas spreading); s out (one plain fade)
 const QVERT = `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy * 2.0 - 1.0, 0.0, 1.0); }`;
@@ -97,7 +108,7 @@ export function createBalloonWall({ section, bg, black = false }) {
   let W = 8192, H = 1152, rT = W / TAU, scaleS = 1, camF = 1, pxT = 1;
   const stats = { frames: 0, ms: 0 };
   const ptr = { cx: 0, cy: 0, on: false, touch: false, first: true, last: null };
-  const ghost = { x: 0, y: 0, hx: 1, hy: 0, tx: 0, ty: 0, init: false, last: null, off: false };
+  const ghost = { x: 0, y: 0, hx: 1, hy: 0, tx: 0, ty: 0, init: false, last: null, off: false, t: 0, ph: [0, 0], w: 1, wT: 1, wN: 0 };
   const onMove = (e) => { ptr.cx = e.clientX; ptr.cy = e.clientY; ptr.on = true; ptr.touch = e.pointerType !== 'mouse'; if (inView) wake(); };
   const onOff = () => { ptr.on = false; };
   addEventListener('pointermove', onMove, { passive: true });
@@ -222,6 +233,7 @@ export function createBalloonWall({ section, bg, black = false }) {
         lightDir: { value: new THREE.Vector3(...COL.light).normalize() }, lightVP: { value: new THREE.Matrix4() },
         dustTone: { value: new THREE.Vector3(...(black ? UNC.dustBlack : UNC.dust)) },
         counts: { value: new THREE.Vector4(...m.n) }, hover: { value: REDUCED_MOTION ? 0 : 1 },
+        lead: { value: new THREE.Vector2(UNC.shape.lead, UNC.hTop) },
         ...Object.fromEntries(Object.entries(black ? UNC.lookBlack : UNC.look).map(([k, v]) => [k, { value: Array.isArray(v) ? new THREE.Vector3(...v) : v }])),
       };
       const mat = new THREE.ShaderMaterial({ uniforms, vertexShader: VERT, fragmentShader: FRAG, side: THREE.DoubleSide });
@@ -243,7 +255,8 @@ export function createBalloonWall({ section, bg, black = false }) {
           ring: { value: new THREE.Vector2(W, 2 * H) }, a: { value: new THREE.Vector2() }, b: { value: new THREE.Vector2() },
           a2: { value: new THREE.Vector2() }, b2: { value: new THREE.Vector2() },
           on: { value: 0 }, on2: { value: 0 }, rFull: { value: 1 }, rZero: { value: 2 }, fx: { value: 1 }, fx2: { value: 1 }, dt: { value: 0 },
-          holdS: { value: UNC.holdS }, fadeS: { value: UNC.fadeS }, wUp: { value: UNC.wUp }, wDown: { value: UNC.wDown } },
+          holdS: { value: UNC.holdS }, fadeS: { value: UNC.fadeS }, wUp: { value: UNC.wUp }, wDown: { value: UNC.wDown },
+          nCell: { value: new THREE.Vector2(1, 1) }, gW: { value: 1 }, gLo: { value: UNC.shape.lo }, gHi: { value: UNC.shape.hi }, gWarp: { value: UNC.shape.warp }, gUp: { value: UNC.shape.wUp } },
         vertexShader: QVERT, fragmentShader: TRAIL, depthTest: false, depthWrite: false });
       trailScene = new THREE.Scene();
       { const tm = new THREE.Mesh(quad, trailMat); tm.frustumCulled = false; trailScene.add(tm); }
@@ -318,6 +331,8 @@ export function createBalloonWall({ section, bg, black = false }) {
     }
     const tu = trailMat.uniforms, bw = FINE ? w : 1.3 * w;           // (phones: a little bigger for the finger)
     tu.rFull.value = UNC.rFull * bw / pxT; tu.rZero.value = UNC.rZero * bw / pxT;
+    const cell = UNC.shape.cell * tu.rZero.value;                   // (the noise's cells: a whole number round the ring)
+    tu.nCell.value.set(Math.max(1, Math.round(W / cell)), Math.max(1, Math.round(2 * H / cell)));
   }
 
   // a point of the canvas (CSS px) -> the place on the column under it: tile texels (U unwrapped, V unwrapped), its angle
@@ -342,15 +357,23 @@ export function createBalloonWall({ section, bg, black = false }) {
         if (Math.hypot(x - ghost.x, y - ghost.y) > G.minLeg * w || i === 11) { ghost.tx = x; ghost.ty = y; return; }
       }
     };
+    const S = UNC.shape, rnd = (r) => r[0] + Math.random() * (r[1] - r[0]);
     if (!ghost.init) {
       ghost.x = w * 0.72; ghost.y = h * 0.3; const a0 = Math.random() * TAU; ghost.hx = Math.cos(a0); ghost.hy = Math.sin(a0);
+      ghost.ph = [Math.random() * TAU, Math.random() * TAU]; ghost.w = ghost.wT = rnd(S.w); ghost.wN = rnd(S.wS);
       pick(); ghost.init = true;
     }
     if (Math.hypot(ghost.tx - ghost.x, ghost.ty - ghost.y) < 0.05 * w) pick();
+    // (Dec 2) its width wanders too: a new one every so often, eased toward
+    ghost.t += dt; ghost.wN -= dt;
+    if (ghost.wN <= 0) { ghost.wT = rnd(S.w); ghost.wN = rnd(S.wS); }
+    ghost.w += (ghost.wT - ghost.w) * (1 - Math.exp(-2.5 * dt));
     const cur = Math.atan2(ghost.hy, ghost.hx);
     let da = Math.atan2(ghost.ty - ghost.y, ghost.tx - ghost.x) - cur;
     da -= TAU * Math.round(da / TAU);
-    const na = cur + Math.max(-G.turn * dt, Math.min(G.turn * dt, da)), v = G.speed * w;
+    // (Dec 2) on its way it curves a little to and fro (two slow waves), as a hand's stroke does, not a straight glide
+    const wob = G.wob * (0.6 * Math.sin(ghost.t * 1.3 + ghost.ph[0]) + 0.4 * Math.sin(ghost.t * 0.55 + ghost.ph[1]));
+    const na = cur + Math.max(-G.turn * dt, Math.min(G.turn * dt, da)) + wob * dt, v = G.speed * w;
     ghost.hx = Math.cos(na); ghost.hy = Math.sin(na);
     ghost.x += ghost.hx * v * dt; ghost.y += ghost.hy * v * dt;
     // (a leg that would leave the section turns back in)
@@ -385,7 +408,7 @@ export function createBalloonWall({ section, bg, black = false }) {
     if (!on) ptr.last = null;
     ptr.first = !on;
     ghostStep(dt);
-    tu.on.value = on; tu.on2.value = ghost.off ? 0 : stroke(ghost, ghost.x, ghost.y, tu.a2.value, tu.b2.value, 'fx2');
+    tu.on.value = on; tu.on2.value = ghost.off ? 0 : stroke(ghost, ghost.x, ghost.y, tu.a2.value, tu.b2.value, 'fx2'); tu.gW.value = ghost.w;
     if (ghost.off) ghost.last = null;
     tu.dt.value = dt; tu.prev.value = rtA.texture;
     renderer.setRenderTarget(rtB); renderer.render(trailScene, quadCam); renderer.setRenderTarget(null);
@@ -460,7 +483,7 @@ export function createBalloonWall({ section, bg, black = false }) {
     draw,
     pause(on) { paused = !!on; },
     get uniforms() { return uniforms; },              // (checks)
-    get state() { return { bgU, bgK, bgDir, loaded, inView, raf: !!raf, frames: stats.frames, ms: stats.ms, turn, vAbs, small, grid: gridKey, ghost: [ghost.x, ghost.y], fine: FINE, ptr: [ptr.cx, ptr.cy, ptr.on] }; },
+    get state() { return { bgU, bgK, bgDir, loaded, inView, raf: !!raf, frames: stats.frames, ms: stats.ms, turn, vAbs, small, grid: gridKey, ghost: [ghost.x, ghost.y], ghostW: ghost.w, fine: FINE, ptr: [ptr.cx, ptr.cy, ptr.on] }; },
     ghost(on) { ghost.off = !on; },                    // (checks: the wanderer off/on)
     bgAt(u) { bgU = Math.min(Math.max(u, 0), 1); bgK = 1; bgDir = 0; draw(); },   // (checks: the wall's appear held at u)
     spot(x, y, secs, step = 0.05, show = true) {       // (checks: the cursor held at x, y (wall px) for secs, then drawn)

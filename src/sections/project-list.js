@@ -23,10 +23,12 @@
 //   Off on touch screens, with reduced motion and while a page opens, is open or closes.
 // Nothing runs at rest.
 import { sound } from '../core/sound.js';
+import { projectInfo } from '../projects/shell.js';
 import * as THREE from 'three';
 import { TEST } from '../core/hero-core.js';
 import QUAD_VERT from '../core/glsl/hero.vert.glsl?raw';
 import { createTextCurrent, CURRENT, CURRENT_TAPS } from '../core/text-current.js';
+import { WEAR_DECL, WEAR_DEFINES, wearUniforms, setWear, warmWear, wearReady, createWearDust } from './tab-crumble.js';
 
 // the water over the hero text's: its spatial sizes x scale (the push's width, the warp's cap, the blur's cap, the field's
 // margin) and the push's share of the cursor's speed x push (the hero's moves 12 px letters; the same gesture must move a
@@ -123,12 +125,13 @@ uniform vec4 uTxtCol;              // its colour and strength
 uniform float uTxtDir;             // 1: the reveal starts at the text's left end (it sits right of its card), -1: at its right end
 uniform vec2 uTxtX;                // the text's own extent across its box (uv x): the reveal travels across it, left to right
 uniform float uTxtBg;              // (a tag) its box's strength under the text (B channel), black: 0 none
+uniform float uBandTop;             // 1: only the window's top band (phones)
 uniform float uBand, uBandH, uVH;  // (a room card's cover) swallowed by the window's top and bottom: uBandH px bands where it fades to the edge; uBand its strength
 uniform float uRelic;              // (locked) the cover as an excavated relic: greyscale, chipped edges, hairline cracks, dust
 uniform float uFade;               // the card's strength as it comes in (1: full); premultiplied, so the room behind shows, never a grey   // curShift: the page's scroll since the field was laid; uCur 0: not this mesh
 varying vec2 vUv;
 varying vec2 vWin;
-vec4 pic(vec2 uv) {               // (a title's: nothing outside its box, so the water never stretches its edge texels)
+${WEAR_DECL}vec4 pic(vec2 uv) {               // (a title's: nothing outside its box, so the water never stretches its edge texels)
   if (uTxt > 0.5 && (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0)) return vec4(0.0);
   return texture2D(uImg, uCrop.xy + clamp(uv, 0.0, 1.0) * uCrop.zw); }
 float hash(vec2 c) { return fract(sin(dot(c, vec2(127.1, 311.7))) * 43758.5453); }
@@ -242,8 +245,9 @@ void main() {
     }
     if (uTxt > 0.5) { vec4 q = txtOf(raw, vUv); c = q.rgb; ta = q.a; }
     else if (uRelic > 0.5) { vec4 q = relicOf(c, vUv * uSize); c = q.rgb; ta *= q.a; }
-    if (uBand > 0.0 && uTxt < 0.5) {                                 // (the part nearest the window's top or bottom goes first, per pixel)
-      float e = clamp(min(vWin.y, uVH - vWin.y) / uBandH, 0.0, 1.0);
+    if (uWear >= 0.0) ta *= wearAt(vec2(vUv.x, 1.0 - vUv.y) * uSize);   // (the tabs' swap: tab-crumble.js)
+    if (uBand > 0.0) {                                 // (the part nearest the window's top or bottom goes first, per pixel)
+      float e = clamp((uBandTop > 0.5 ? vWin.y : min(vWin.y, uVH - vWin.y)) / uBandH, 0.0, 1.0);
       ta *= mix(1.0, e * e * (3.0 - 2.0 * e), uBand);
     }
     if (uSink <= 0.0) { gl_FragColor = vec4(c * ta, ta) * uFade; return; }
@@ -403,7 +407,13 @@ const FLAT = 0.54, WATER_OFF = 4;                  // (the share of the height t
 const GOO = 0.5, GOO_Z = 0.85, JELLY = 0.5;   // (JELLY: the open's boing, of its old strength)
 // phones (under 700 px wide; fahmi, Nov 26): the covers lie flat (no bend under the nav, no band at the window's edges,
 // no smoke); each comes in sliding up y px and fading in, with its text's own scroll-driven growth (enterK, eased)
-const PHONE_IN = { y: 24 };
+// (fahmi, Dec 2 22:59 WIB: "top tab not have gradient") the top band is back on phones, top only: covers and labels go into
+// the stone under the tab, still flat
+// (Dec 3 10:56, fahmi: "scroll experience feel bad", "text leave in bad way") the way in is no longer tied to where the
+// card is (it faded and slipped 24 px at both ends of the window, against the finger, and the text dissolved on its way
+// out): it plays once, over PHONE_IN.ms, as a card first comes up past PHONE_IN.at of the window; then the card moves with
+// the scroll exactly (phoneK)
+const PHONE_IN = { y: 24, ms: 600, at: 0.85 }, PHONE_BAND = 100;
 const phone = () => window.innerWidth < 700;
 export function createProjectList({ room, cards, reducedMotion = false, active = () => true, onOpenStart, onLanded }) {
   // the reel's zoom (fahmi: with the hand, not after it; Nov 25: "not smooth", it pumped in and out with every flick):
@@ -460,11 +470,11 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
     let m = meshes.get(el);
     if (!m) {
       m = new THREE.Mesh(geo, new THREE.ShaderMaterial({
-        uniforms: { uRect: { value: new THREE.Vector4() }, uVW: { value: 1 }, uVH: { value: 1 }, uY0: { value: 1 }, uR: { value: 1 }, uG: { value: 0 }, uBendK: { value: 1 }, uZoom: { value: 1 }, uBow: { value: BOW }, uRr: { value: 1 }, uWob: { value: 0 }, uWobMax: { value: 10 }, uFade: { value: 1 }, uBand: { value: 0 }, uBandH: { value: 1 }, uTxtDir: { value: 1 },
+        uniforms: { uRect: { value: new THREE.Vector4() }, uVW: { value: 1 }, uVH: { value: 1 }, uY0: { value: 1 }, uR: { value: 1 }, uG: { value: 0 }, uBendK: { value: 1 }, uZoom: { value: 1 }, uBow: { value: BOW }, uRr: { value: 1 }, uWob: { value: 0 }, uWobMax: { value: 10 }, uFade: { value: 1 }, uBand: { value: 0 }, uBandTop: { value: 0 }, uBandH: { value: 1 }, uTxtDir: { value: 1 },
           uTxt: { value: 0 }, uRelic: { value: 0 }, uRev: { value: 1 }, uTxtCol: { value: new THREE.Vector4(1, 1, 1, 1) }, uTxtX: { value: new THREE.Vector2(0, 1) }, uTxtBg: { value: 0 },
           uImg: { value: blankTex }, uHas: { value: 0 }, uSink: { value: 0 }, uSeed: { value: Math.random() * 50 }, uSize: { value: new THREE.Vector2(1, 1) }, uCrop: { value: new THREE.Vector4(0, 0, 1, 1) }, uJelly: { value: new THREE.Vector2(0, 0) }, uPad: { value: 0 }, uSmoke: { value: 0 }, uTime: { value: 0 }, uCloud: { value: 1 }, uFeat: { value: 100 }, uDisp: { value: 0 },
-          ...water.uniforms, curShift: water.shift, uCur: { value: 1 } },
-        defines: { CUR_TAPS: CURRENT_TAPS },
+          ...water.uniforms, ...wearUniforms(), curShift: water.shift, uCur: { value: 1 } },
+        defines: { CUR_TAPS: CURRENT_TAPS, ...WEAR_DEFINES },
         vertexShader: VERT, fragmentShader: FRAG, depthTest: false, depthWrite: false,
         transparent: true, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor }));
       m.frustumCulled = false; meshes.set(el, m); scene.add(m);
@@ -520,6 +530,11 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
       if (line) lines.push(line);
     }
     lines.forEach((l, i) => { g.fillText(l, x, lh / 2 + i * lh); g.strokeText(l, x, lh / 2 + i * lh); });
+    if (el.dataset.lock !== undefined) {               // (Recent's next project: the small lock after the name, Figma 822:1087, 12 px, 6 px on, .64 of the name's .88)
+      g.save(); g.translate(w - 12, (lh - 12) / 2); g.fillStyle = g.strokeStyle = 'rgb(185, 0, 0)'; g.lineWidth = 1.1; g.lineCap = 'round';
+      g.beginPath(); g.moveTo(3.5, 5.5); g.lineTo(3.5, 4); g.arc(6, 4, 2.5, Math.PI, 0); g.lineTo(8.5, 5.5); g.stroke();
+      g.beginPath(); g.roundRect(2.25, 5.5, 7.5, 5.25, 1.2); g.fill(); g.restore();
+    }
     g.globalCompositeOperation = 'source-over';
     const tw = Math.min(iw, Math.max(0, ...lines.map((l) => g.measureText(l).width))), ext = right ? [(w - pr - tw) / w, (w - pr) / w] : [pl / w, (pl + tw) / w];
     if (!t) { const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.NoColorSpace; tex.minFilter = THREE.LinearFilter; tex.generateMipmaps = false; t = { tex, cv, key }; txts.set(el, t); }
@@ -528,17 +543,23 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
     return t.tex;
   }
   function texFor(p, w, h, src0) {                      // the card's picture: the page's own image at the card's size
-    const src = detail.cardCover(src0 || p, w, h, V.dpr); if (!src) return null;
+    const info = projectInfo(p.slug), src = detail.cardCover(src0 || (info && info.soon ? { ...p, slug: 'recent-soon' } : p), w, h, V.dpr); if (!src) return null;
     let t = texs.get(p.slug);
     if (!t || t.src !== src) {
       if (t) t.tex.dispose();
-      const tex = new THREE.CanvasTexture(src); tex.colorSpace = THREE.NoColorSpace; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
+      let pic = src;
+      if (p.key === 'recent') {                          // (Recent: a 1 px edge inside the picture, white 8%)
+        pic = document.createElement('canvas'); pic.width = src.width; pic.height = src.height;
+        const g = pic.getContext('2d'), d = V.dpr; g.drawImage(src, 0, 0); g.strokeStyle = 'rgba(255, 255, 255, 0.08)'; g.lineWidth = d; g.strokeRect(d / 2, d / 2, pic.width - d, pic.height - d);
+      }
+      const tex = new THREE.CanvasTexture(pic); tex.colorSpace = THREE.NoColorSpace; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
       renderer.initTexture(tex); t = { tex, src }; texs.set(p.slug, t);
     }
     return t.tex;
   }
 
   // ---------------------------------------------------------------- drawing (scroll, resize, the swap's slide, a move)
+  let lifted = null;                                    // (Recent) the card whose cover is open full screen: not drawn here
   const shift = { el: null };                            // during a move: the card that became the page's image
   // the smoke's progress for a card at r (where it rests: its top at htop): clear within 0.2 of a window of its rest
   // spot; the cover breaks up from there and is hidden by 0.6, the cloud thickest about 0.55-0.65, a drift gone by 0.9
@@ -571,8 +592,29 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
   const riseY = () => (reducedMotion ? 0 : 80 * (1 - burnFade()));   // (on the fade's own curve: at half strength still 40 px low)
   if (TEST) window.__arrive = () => ({ fade: burnFade(), rise: riseY() });
   const burnFade = () => (reducedMotion ? 1 : burnK * burnK * (3 - 2 * burnK));   // (the first card: in with the burn)
-  function setCover(u) { u.uFade.value = burnFade(); u.uBand.value = reducedMotion ? 0 : 1; u.uBandH.value = ENTER.band * V.vh; }
-  function drawTxt(te, s, off, k = 1) {   // a card's title: out of the same smoke as its card, at the same time
+  function setCover(u) { u.uFade.value = burnFade(); u.uBandTop.value = 0; u.uBand.value = reducedMotion ? 0 : 1; u.uBandH.value = ENTER.band * V.vh; }
+  // (phones) a card's way in, once: 0 until it first comes up past PHONE_IN.at of the window, then 0 .. 1 over
+  // PHONE_IN.ms (eased out), then 1 for good, wherever it is. Cards there as the room arrives come in with the burn.
+  const phoneSeen = new WeakMap();
+  function phoneK(el, r) {
+    if (reducedMotion) return 1;
+    let t0 = phoneSeen.get(el);
+    if (t0 === undefined) {
+      if (!r.width || r.top >= PHONE_IN.at * V.vh || r.bottom <= 0) return 0;
+      t0 = burnK < 1 ? -Infinity : performance.now(); phoneSeen.set(el, t0);
+    }
+    const t = Math.min(Math.max((performance.now() - t0) / PHONE_IN.ms, 0), 1);
+    if (t < 1) animate(40);
+    return 1 - Math.pow(1 - t, 3);
+  }
+  const setIn = {};                                     // (phones' tab swap) a set's strength and its px below its place: { a, y }
+  const WHOLE = { a: 1, y: 0 };
+  function phoneBand(u) { u.uBand.value = reducedMotion ? 0 : 1; u.uBandTop.value = 1; u.uBandH.value = PHONE_BAND; }
+  // (the tabs' swap, project-swap.js) how far each set's cards have worn: wears[key] = { isIn, at(i): 0 .. 1, t: s }; its
+  // texts go and come with the titles' own blotches
+  const wears = {}; let dust = null;
+  const wearOfTxt = (w, i) => (w ? (w.isIn ? w.at(i) : 1 - w.at(i)) : 1);
+  function drawTxt(te, s, off, k = 1, si = WHOLE, wk = 1) {   // a card's title: out of the same smoke as its card, at the same time
     const r = te.getBoundingClientRect();
     if (!r.width || r.bottom < -Math.max(200, 0.25 * V.vh) || r.top > V.vh * 1.25 + 200) return;   // (the zoom and the curve show past the window)
     const tex = txtTexFor(te, Math.round(r.width), Math.round(r.height)); if (!tex) return;
@@ -580,19 +622,19 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
     const fs = fontPx(te), pad = Math.round(1.6 * fs);   // (a letter's margin: its wisps drift past the line's box)
     m.visible = true;
     const ph = phone();                                  // (phones: flat, as their card)
-    u.uBendK.value = ph ? 0 : 1; u.uRect.value.set(r.left, r.top + riseY(), r.width, r.height); u.uVW.value = V.vw; u.uVH.value = V.vh; u.uY0.value = V.y0;
+    u.uBendK.value = ph ? 0 : 1; u.uRect.value.set(r.left, r.top + riseY() + si.y, r.width, r.height); u.uVW.value = V.vw; u.uVH.value = V.vh; u.uY0.value = V.y0;
     u.uR.value = bendR(); u.uG.value = ph ? 0 : goo.g * GOO; u.uZoom.value = ph ? 1 : zoomNow(); u.uRr.value = restR(); u.uWob.value = 0;
     u.uSink.value = run && run.sink ? run.sink : 0; u.uSize.value.set(r.width, r.height); u.uImg.value = tex; u.uHas.value = 1;
     u.uSmoke.value = s; u.uPad.value = s > 0 ? pad : Math.round(16 * V.vw / 1800); u.uTime.value = 1.1 * off + 7.0; u.uCloud.value = 1;   // (no smoke: room for the water)
     u.uFeat.value = 0.9 * fs; u.uDisp.value = 2.2 * fs;   // (letter-sized curls, carried about a letter's height)
-    u.uFade.value = burnFade(); u.uBand.value = 0;
+    u.uFade.value = burnFade() * si.a; if (ph) phoneBand(u); else { u.uBand.value = 0; u.uBandTop.value = 0; }
     {                                                    // (outline then fill, with the card's growth: solid well before its rest place)
-      const t = txts.get(te), sub = te.classList.contains('ct-sub'), tag = te.classList.contains('ct-tag'), white = tag || te.classList.contains('ct-desc');
-      u.uTxt.value = 1; u.uRev.value = reducedMotion ? 1 : Math.min(Math.max((k - 0.1) / 0.8, 0), 1);
-      u.uTxtCol.value.set(white ? 1 : 232 / 255, white ? 1 : 228 / 255, white ? 1 : 222 / 255, tag ? 0.64 : sub ? 0.5 : 0.88); u.uTxtBg.value = tag ? 0.4 : 0;   // (Selected's preview: his white)
+      const t = txts.get(te), sub = te.classList.contains('ct-sub'), tag = te.classList.contains('ct-tag'), dim = te.classList.contains('ct-dim'), white = tag || te.classList.contains('ct-desc');
+      u.uTxt.value = 1; u.uRev.value = reducedMotion ? 1 : Math.min(Math.max((k - 0.1) / 0.8, 0), 1) * wk;
+      u.uTxtCol.value.set(white ? 1 : 232 / 255, white ? 1 : 228 / 255, white ? 1 : 222 / 255, tag ? 0.64 : dim ? 0.56 : sub ? 0.5 : 0.88); u.uTxtBg.value = tag ? 0.4 : 0;   // (Selected's preview: his white)
       if (t && t.ext) u.uTxtX.value.set(t.ext[0], t.ext[1]);
       const cl = te.closest('.card').classList;       // (from the end nearest its card; under it, from the left)
-      u.uTxtDir.value = cl.contains('t-left') ? -1 : cl.contains('t-right') || cl.contains('t-below') ? 1 : r.left + r.width / 2 < V.vw / 2 ? -1 : 1;
+      u.uTxtDir.value = cl.contains('t-left') ? -1 : cl.contains('t-right') || cl.contains('t-below') || cl.contains('t-above') ? 1 : r.left + r.width / 2 < V.vw / 2 ? -1 : 1;
     }
   }
   function draw() {
@@ -602,6 +644,7 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
       const R = bendR();
       let after = false, pending = false;
       const htop = cssPx('--htop');                    // (where a card rests: its smoke is clear there)
+      const PH = phone();
       const now = performance.now(), dt = smokeT && now - smokeT < 100 ? (now - smokeT) / 1000 : 1 / 60;   // (after a rest: one frame's step)
       const k = 1 - Math.exp(-dt / 0.12); smokeT = now;
       for (const { el, key, n } of cards()) {
@@ -611,25 +654,27 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
         if (sv === undefined || reducedMotion) sv = target;   // (a card first seen: where it is)
         else { sv += (target - sv) * k; if (Math.abs(target - sv) < 0.002) sv = target; else pending = true; }
         smokeV.set(el, sv);
-        const ek = el === shift.el ? 1 : enterK(r);
-        for (const te of el.querySelectorAll('.ct')) drawTxt(te, el === shift.el ? 0 : sv, off, ek);
+        const ek = el === shift.el ? 1 : PH ? phoneK(el, r) : enterK(r);
+        for (const te of el.querySelectorAll('.ct')) drawTxt(te, el === shift.el ? 0 : sv, off, ek, setIn[key], wearOfTxt(wears[key], n - 1));
+        if (el === lifted) continue;                     // (its cover is open full screen: visual-zoom.js)
         if (el === shift.el) { after = true; continue; }   // (the card in the move is the page itself now)
         const pad = Math.round(0.2 * r.width);          // (the quad about 40% wider: the smoke drifts past the card)
         if (r.bottom + dy < -0.25 * V.vh - pad || r.top + dy > 1.25 * V.vh + pad || !r.width) continue;   // (drawn, not the DOM's: the zoom and the curve show past the window)
         const m = meshFor(el), u = m.material.uniforms, tex = texFor(detail.project(key, n), Math.round(r.width), Math.round(r.height));
         m.visible = true;
         const ph = phone();
-        u.uBendK.value = 1; u.uRect.value.set(r.left, r.top + dy + (ph ? PHONE_IN.y * (1 - ek) : 0), r.width, r.height); u.uVW.value = V.vw; u.uVH.value = V.vh; u.uY0.value = V.y0; u.uR.value = R; u.uG.value = goo.g * GOO; u.uZoom.value = zoomNow(); u.uRr.value = restR();
+        u.uBendK.value = 1; u.uRect.value.set(r.left, r.top + dy + (ph ? PHONE_IN.y * (1 - ek) + (setIn[key] || WHOLE).y : 0), r.width, r.height); u.uVW.value = V.vw; u.uVH.value = V.vh; u.uY0.value = V.y0; u.uR.value = R; u.uG.value = goo.g * GOO; u.uZoom.value = zoomNow(); u.uRr.value = restR();
         u.uWob.value = run || reducedMotion ? 0 : WOB; u.uWobMax.value = 10 * V.vw / 1800;   // (the card itself in the water; still while a page opens)
         u.uSink.value = run && run.sink ? run.sink : 0; u.uSize.value.set(r.width, r.height);   // (sinking while another opens)
         u.uImg.value = tex || blankTex; u.uHas.value = tex ? 1 : 0;
         u.uSmoke.value = sv; u.uPad.value = sv > 0 ? pad : 0; u.uTime.value = 1.1 * off; u.uCloud.value = 1;   // its smoke (trailing)
-        u.uRelic.value = el.classList.contains('pl-locked') ? 1 : 0;
+        { const w = wears[key]; setWear(u, w ? w.at(n - 1) : -1, w && w.isIn, w ? w.t : 0, r.width, r.height); }
+        u.uRelic.value = 0;   // (fahmi, Dec 2: Recent Work like Selected, every cover in full colour; relicOf kept, unused)
         u.uFeat.value = 0.35 * Math.min(r.width, r.height); u.uDisp.value = 0.4 * r.width;   // (carried about a fifth of its width at the end)
         setCover(u);
         if (ph) {                                        // (phones, fahmi Nov 26: no bend, band or water; up PHONE_IN.y px and in, with the scroll)
-          u.uBendK.value = 0; u.uG.value = 0; u.uZoom.value = 1; u.uWob.value = 0; u.uBand.value = 0; u.uPad.value = 0; u.uSmoke.value = 0;
-          u.uFade.value = burnFade() * ek;
+          u.uBendK.value = 0; u.uG.value = 0; u.uZoom.value = 1; u.uWob.value = 0; phoneBand(u); u.uPad.value = 0; u.uSmoke.value = 0;
+          u.uFade.value = burnFade() * ek * (setIn[key] || WHOLE).a;
         }
       }
       if (pending && !smokeRaf) smokeRaf = requestAnimationFrame(smokeTick);
@@ -720,7 +765,7 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
     const A = box.z / box.w, T = spot.width / spot.height;
     if (A >= T) iu.uCrop.value.set(0, (1 - T / A) / 2, 1, T / A); else iu.uCrop.value.set((1 - A / T) / 2, 0, A / T, 1);
     iu.uRect.value.copy(box); iu.uBendK.value = phone() ? 0 : k;   // (bent exactly as the card was, easing flat; phones: flat)
-    iu.uFade.value = 1; iu.uBand.value = reducedMotion || phone() ? 0 : k; iu.uBandH.value = ENTER.band * V.vh;   // (the band as on the card, easing off)
+    iu.uFade.value = 1; iu.uBand.value = reducedMotion ? 0 : k; iu.uBandTop.value = phone() ? 1 : 0; iu.uBandH.value = phone() ? PHONE_BAND : ENTER.band * V.vh;   // (the band as on the card, easing off)
     iu.uImg.value = run.big; iu.uHas.value = 1;
     // jelly (fahmi: the boing, back at half its old strength): the image's growth speed (px/s, from its box frame to
     // frame) is the target of a spring per axis (w 14, z 0.65): growing bows the edges out, shrinking (the close) bows
@@ -837,6 +882,11 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
     revealMesh.visible = imgMesh.visible = true; revealMesh.material.uniforms.uR.value = 0; imgMesh.material.uniforms.uHas.value = 0;
     renderer.compile(scene, cam); renderer.render(scene, cam);
     revealMesh.visible = imgMesh.visible = false;
+    dust = createWearDust(scene); warmWear(renderer, () => {       // (the dust's program too, drawn once with nothing to see)
+      if (run || covered || Object.keys(wears).length) return;
+      const m = meshes.values().next().value.material.uniforms;
+      dust.start([{ m, tex: blankTex, box: [0, 0, 10, 10] }], 0.36, V.dpr, V.vw, V.vh); dust.hold(); draw(); dust.stop();
+    });
     ready = true;
     atRest();
     canvas.style.display = 'block';
@@ -918,7 +968,7 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
     const dt = Math.min(Math.max((now - (water.lastT || now)) / 1000, 0), 0.05); water.lastT = now;
     if (!cur.alive) water.ref = window.scrollY;
     water.shift.value = window.scrollY - water.ref;
-    const allowed = !covered && !run && active() && Math.abs(water.shift.value) < 0.5;
+    const allowed = !covered && !run && !lifted && !Object.keys(wears).length && active() && Math.abs(water.shift.value) < 0.5;
     cur.update(dt, { allowed, textBox: { x: 0, y: 0, w: V.vw, h: V.vh }, pr: V.dpr, k: 1, vw: V.vw, vh: V.vh });
     if (cur.dirty && !covered && !run) draw();
     if (cur.alive || now - water.lastMove < 120) water.raf = requestAnimationFrame(waterTick);
@@ -928,7 +978,7 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
   window.addEventListener('pointermove', (e) => {
     if (!water.current || !ready || (e.pointerType && e.pointerType !== 'mouse')) return;
     const card = e.target && e.target.closest ? e.target.closest('#room .card') : null;
-    if (card !== soundOn) { soundOn = card; if (card && !covered) sound.hover(); }
+    if (card !== soundOn) { soundOn = card; if (card && !covered && !lifted) sound.hover(); }
     water.lastMove = performance.now();
     if (!water.raf) water.raf = requestAnimationFrame(waterTick);
   }, { passive: true });
@@ -942,6 +992,20 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
     const w = Math.round(w0 || cssPx('--cw')), h = Math.round(h0 || cssPx('--ch')); if (!w || !h) return;
     texFor(detail.project(key, n), w, h);
   }
-  return { load, draw, animate, prepare, open, close, setBurn, warm, get ready() { return ready; }, get busy() { return !!run; },
+  // wear(key, w): that set's cards worn (none: whole); the dust of those on screen, over dur s from now (delay(i): s)
+  function wear(key, w) { if (w) { wearReady(); wears[key] = w; } else delete wears[key]; }
+  function wearDust(key, dur, delay = () => 0) {
+    if (!ready || run || covered) return;
+    wearReady(); const on = [];
+    for (const c of cards()) {
+      if (c.key !== key) continue;
+      const r = c.el.getBoundingClientRect(); if (!r.width || r.bottom <= 0 || r.top >= V.vh) continue;
+      const tex = texFor(detail.project(key, c.n), Math.round(r.width), Math.round(r.height));
+      if (tex) on.push({ m: meshFor(c.el).material.uniforms, tex, box: [r.left, r.top, r.width, r.height], at: delay(c.n - 1) });
+    }
+    dust.start(on, dur, V.dpr, V.vw, V.vh);
+  }
+  function lift(el) { lifted = el; if (ready && !covered) draw(); }
+  return { lift, wear, wearDust, dustAt: (t, dy) => dust && dust.move(t, dy), dustStop: () => dust && dust.stop(), load, draw, animate, setIn: (key, a, y) => { if (a === 1 && !y) delete setIn[key]; else setIn[key] = { a, y }; }, prepare, open, close, setBurn, warm, get ready() { return ready; }, get busy() { return !!run; },
     release() { if (run) finish(); } };            // (tests: let a held landing go)
 }

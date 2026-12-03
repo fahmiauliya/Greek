@@ -68,6 +68,11 @@ const candidates = new Map<Element, (focused: boolean) => void>();
 let focusFrame = 0;
 function pickFocus() {
   focusFrame = 0;
+  // Greek site (fahmi, Dec 2): while the magnifier has one of the page's visuals open (html.vz-open, its slot marked
+  // data-vz-play by sections/visual-zoom.js), that visual plays (the copies on screen follow it) and nothing else
+  // does: the rest of the page is under the dark.
+  const zoomed = document.documentElement.classList.contains('vz-open') ? document.querySelector('[data-vz-play]') : null;
+  if (zoomed) { candidates.forEach((set, element) => set(zoomed.contains(element))); return; }
   const middle = window.innerHeight / 2;
   const distances: [(focused: boolean) => void, number][] = [];
   let nearest = Infinity;

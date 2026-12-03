@@ -13,7 +13,7 @@ export const beamProject = {
   ],
   description: [
     'Beam is a shared workspace that keeps files and context available across laptops, cloud environments, CI, sandboxes, and AI agents.',
-    'It helps humans and agents work from the same up-to-date files without repeatedly copying, syncing, or rebuilding setup.',
+    'It helps humans and agents work from the same up-to-date files without repeatedly copying, syncing,\nor rebuilding setup.',
   ],
   // The cover is ./cover/BeamCover (Figma 248:3595); the home page's Works card shows the same one.
 };

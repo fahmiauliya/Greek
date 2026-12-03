@@ -1,0 +1,273 @@
+/*
+ * Figma 285:19188 "Hero - Career Agent": 536 × 410.204071, fill #dadada. Values are Figma px.
+ * The landing page (285:19230) is built in code, one element per Figma layer, so the nav,
+ * hero and story cards can move on their own later.
+ */
+/* Shared with the Beam gallery motions (public/fonts/): same variable file, one download. */
+
+.card {
+  position: relative;
+  width: 536px;
+  height: 410.2040710449219px;
+  margin: 0;
+  overflow: hidden;
+  isolation: isolate;
+  background: #dadada;
+  font-family: 'Career Agent TikTok Sans', 'TikTok Sans', Arial, sans-serif;
+  font-weight: 400;
+  /* Figma sets TikTok Sans at its static optical size; auto sizing makes small text too wide. */
+  font-variation-settings: 'opsz' 14;
+  /* Figma draws light-on-dark text thin; macOS subpixel smoothing would thicken it. */
+  -webkit-font-smoothing: antialiased;
+  color: #000;
+}
+.card *, .card *::before, .card *::after { box-sizing: border-box; }
+.card p, .card h1 { margin: 0; }
+.card h1 { font-weight: 400; }
+.card img { display: block; max-width: none; pointer-events: none; user-select: none; }
+
+/* 285:31388: the halftone dots, drawn on a canvas (see Halftone.tsx). */
+.halftone { position: absolute; left: 0; top: 0; pointer-events: none; }
+
+/* 285:19230 / 285:19231: the page, white with Figma's grain (pageGrain.ts). */
+.page {
+  position: absolute;
+  left: 31px;
+  top: 49.64px;
+  width: 474px;
+  height: 311.72px;
+  transform: scale(var(--recent-work-artwork-scale, 1));
+  transform-origin: center;
+  overflow: hidden;
+  background-color: #f5f5f6;
+  box-shadow: inset 1.317px 0 2.304px 0.987px rgb(255 255 255 / 60%);
+}
+
+/* 285:19232: nav bar. */
+.nav {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  display: flex;
+  width: 431.865px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 3.95px 0;
+  transform: translateX(-50%);
+}
+.logomark { width: 7.978px; height: 7.978px; margin: 0.011px; }
+.links {
+  position: absolute;
+  left: 50%;
+  top: 3.95px;
+  display: flex;
+  height: 11.192px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 1.975px;
+  border-radius: 32.587px;
+  transform: translateX(-50%);
+}
+.link {
+  flex: none;
+  padding: 2.633px 3.292px;
+  font-size: 3.95px;
+  line-height: 1.2;
+  text-align: center;
+  white-space: nowrap;
+  color: #2d2d2d;
+}
+.navActions { display: flex; align-items: center; gap: 1.317px; }
+.signIn, .talk {
+  position: relative;
+  display: flex;
+  height: 11.192px;
+  align-items: center;
+  justify-content: center;
+  padding: 2.633px 4.608px;
+  overflow: hidden;
+  border-radius: 17.117px;
+  font-size: 3.95px;
+  white-space: nowrap;
+}
+.signIn {
+  line-height: normal;
+  color: #3c3c3c;
+  background: linear-gradient(0deg, rgb(0 0 0 / 2%) 0%, rgb(0 0 0 / 0%) 100%), #fff;
+  box-shadow: inset 0 0 0 0.165px rgb(0 0 0 / 15%);
+}
+.talk {
+  padding-inline: 5.267px;
+  border-radius: 328.836px;
+  line-height: 1.2;
+  color: #fff;
+  background: linear-gradient(180deg, rgb(255 255 255 / 20%) 0%, rgb(255 255 255 / 0%) 100%), #1b1b1b;
+  box-shadow:
+    0 0.181px 0.362px -0.362px rgb(0 0 0 / 20%),
+    0 0.362px 0.724px -0.362px rgb(0 0 0 / 15%),
+    0 1.448px 2.172px -1.448px rgb(0 0 0 / 5%),
+    inset 0 0.181px 0.181px rgb(255 255 255 / 25%),
+    inset 0 -0.181px 0.181px rgb(0 0 0 / 10%),
+    inset 0 0 0 0.199px rgb(0 0 0 / 10%);
+}
+
+/* 285:19249: hero copy and phone field. */
+.hero {
+  position: absolute;
+  left: 21.07px;
+  top: 47.4px;
+  display: flex;
+  width: 214.945px;
+  height: 78.012px;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  gap: 11.85px;
+}
+.heroText { display: flex; width: 100%; flex-direction: column; gap: 7.9px; }
+.backed { display: flex; align-items: center; gap: 1.975px; font-size: 4.608px; line-height: 1.5; white-space: nowrap; }
+.yc { position: relative; width: 31.819px; height: 6.583px; flex: none; }
+.ycMark { position: absolute; left: 0; top: 0; width: 6.583px; height: 6.583px; }
+.ycWordmark { position: absolute; left: 8.228px; top: 1.097px; width: 23.591px; height: 3.665px; }
+.headline { display: flex; flex-direction: column; gap: 3.95px; }
+.headline h1 { font-size: 14.483px; line-height: normal; letter-spacing: -0.2897px; white-space: nowrap; }
+.headline p { width: 190.258px; font-size: 5.267px; line-height: 1.5; color: #6c6760; }
+
+.phone {
+  padding: 1.317px;
+  border-radius: 32.917px;
+  background: #fff;
+  filter: drop-shadow(0 0.181px 0.494px rgb(0 0 0 / 12%)) drop-shadow(0 1.448px 1.086px rgb(0 0 0 / 5%));
+}
+.phoneField {
+  position: relative;
+  display: flex;
+  width: 133.641px;
+  align-items: flex-start;
+  gap: 3.292px;
+  padding: 0.987px 0.987px 0.987px 3.292px;
+  overflow: hidden;
+  border: 0.329px solid rgb(255 255 255 / 30%);
+  border-radius: 32.917px;
+  background: #fdfdfd;
+  box-shadow:
+    0 0.181px 0.362px -0.362px rgb(0 0 0 / 20%),
+    0 1.448px 2.172px -1.448px rgb(0 0 0 / 5%),
+    inset 0 0.181px 0.181px rgb(255 255 255 / 25%),
+    inset 0 -0.181px 0.181px rgb(0 0 0 / 10%),
+    inset 0 0 0 0.199px rgb(0 0 0 / 10%);
+}
+.placeholder {
+  display: flex;
+  min-width: 0;
+  flex: 1 0 0;
+  align-items: center;
+  padding: 3.292px 2.633px;
+  font-family: 'Career Agent Inter', Inter, Arial, sans-serif;
+  font-size: 5.267px;
+  line-height: 1;
+  white-space: nowrap;
+  color: #a3a3a3;
+}
+.callMe {
+  position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  padding: 2.633px 6.583px;
+  border-radius: 328.836px;
+  font-family: 'Career Agent Inter', Inter, Arial, sans-serif;
+  font-size: 5.267px;
+  font-weight: 500;
+  line-height: 6.583px;
+  text-align: center;
+  white-space: nowrap;
+  color: #fff;
+  background: linear-gradient(180deg, rgb(255 255 255 / 20%) 0%, rgb(255 255 255 / 0%) 100%), #0d76f2;
+  box-shadow:
+    0 0.181px 0.362px -0.362px rgb(0 0 0 / 20%),
+    0 0.362px 0.724px -0.362px rgb(0 0 0 / 15%),
+    0 1.448px 2.172px -1.448px rgb(0 0 0 / 5%),
+    inset 0 0.181px 0.181px rgb(255 255 255 / 25%),
+    inset 0 -0.181px 0.181px rgb(0 0 0 / 10%),
+    inset 0 0 0 0.199px rgb(0 0 0 / 10%);
+}
+
+/* 285:19278: the story cards. 131.666 squares 3.95 apart, overflowing both page edges. */
+.stories {
+  position: absolute;
+  left: 10.53px;
+  top: 153.72px;
+  width: 452.932px;
+  height: 131.666px;
+}
+/* The cards sit on one track that the timeline moves; CareerAgentCard places each card. */
+.track { position: absolute; inset: 0; will-change: transform; }
+.story {
+  position: absolute;
+  top: 0;
+  width: 131.666px;
+  height: 131.666px;
+  overflow: hidden;
+  border-radius: 1.317px;
+  background: #fff;
+}
+.gradient { position: absolute; width: 234.22px; height: 131.749px; object-fit: cover; }
+.person { position: absolute; object-fit: cover; }
+.storyLogo { position: absolute; }
+
+.storyBox {
+  position: absolute;
+  left: calc(50% + 0.07px);
+  top: calc(50% + 0.03px);
+  display: flex;
+  width: 111.39px;
+  flex-direction: column;
+  padding: 6.583px;
+  border-radius: 1.185px;
+  background: #fff;
+  transform: translate(-50%, -50%);
+}
+.quote { display: flex; flex-direction: column; font-size: 4.74px; line-height: 1.5; letter-spacing: -0.0474px; white-space: pre-wrap; }
+.stats { display: flex; align-items: flex-start; gap: 3.555px; white-space: nowrap; }
+.stat { display: flex; min-width: 0; flex: 1 0 0; flex-direction: column; }
+.statValue { font-size: 5.925px; line-height: 1.1; letter-spacing: -0.0592px; }
+.statLabel { font-size: 4.147px; line-height: 1.5; letter-spacing: -0.0415px; }
+
+.storyFooter {
+  position: absolute;
+  left: 10.2px;
+  top: 105.99px;
+  display: flex;
+  width: 111.258px;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+.personName { display: flex; width: 58.262px; flex-direction: column; gap: 1.317px; font-size: 4.608px; line-height: 1.5; white-space: nowrap; color: #fff; }
+.watch {
+  display: flex;
+  align-items: center;
+  gap: 1.317px;
+  padding: 1.317px 3.95px 1.317px 1.317px;
+  border-radius: 32.917px;
+  background: rgb(255 255 255 / 14%);
+  backdrop-filter: blur(4.74px);
+}
+.playButton {
+  position: relative;
+  width: 7.9px;
+  height: 7.9px;
+  flex: none;
+  overflow: hidden;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 50%);
+  box-shadow:
+    0 0.165px 0.329px -0.165px rgb(0 0 0 / 25%),
+    0 0.329px 0.658px -0.329px rgb(0 0 0 / 20%),
+    0 0.658px 0.987px -0.329px rgb(0 0 0 / 10%),
+    0 0.987px 1.317px -0.658px rgb(0 0 0 / 5%),
+    inset 0 -0.165px 0.165px rgb(0 0 0 / 10%);
+}
+.playButton img { position: absolute; left: 2.3px; top: 1.98px; width: 3.95px; height: 3.95px; }
+.watchLabel { font-size: 4.608px; line-height: 1; white-space: nowrap; color: #fff; }

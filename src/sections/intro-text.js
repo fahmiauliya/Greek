@@ -25,7 +25,7 @@ export const INTRO_CONTACT = {
 };
 
 const NAME = 'Fahmi Auliya';
-const ROLE = 'Product Designer';
+const ROLE = 'Design Engineer';   // (fahmi, Dec 2: "we are design engineering"; hidden, for screen readers and search)
 // (fahmi, Nov 29: Figma "Hero / 02 Settled") the copy, with his line breaks at desktop width (phones: natural wrap, flow())
 const P1 = 'My work sits somewhere between designing products and\nbuilding them. I’m Fahmi auliya a design engineer working across product design and front-end development';
 const P2 = 'I work on interfaces, interactions, motion,\nuse code and Framer to take my designs further.';
@@ -40,6 +40,10 @@ export const TALK = 'Let’s Talk', TALK_URL = 'https://t.me/fahmiauliya';
 // only the action changes, "Copied" and a check, for MAIL.hold s, carved in and out as the hero text (mailSwap). The address: INTRO_CONTACT.email
 // (fahmi's, Nov 30; project-cta.js CTA_EMAIL is the same)
 const MAIL = { ask: 'Prefer email? ', act: 'Copy here', done: 'Copied', hold: 1.6, ico: 10, gap: 6, sq: 5.83, stroke: 0.9, soft: '#6F6A62' };
+// (fahmi, Dec 3, as the contact line Dec 2) the word sits in one fixed slot (as wide as "Copy here"), "Copied" centred in
+// it, so the line and the icon never move; the swap: the old word and icon carved out from their own middles (0-0.14 s),
+// then the new ones carved in the same way (0.14-0.30 s), never both at once (s)
+const MSWAP = { out: 0.10, at: 0.14, in: 0.12, ramp: 0.04 };
 
 export const INK = '#1d1b18';        // #1b1b1b in Figma; the hue of the wall's darkest crevice (167,166,164), as dark
 const ROLE_INK = '#6b6862';
@@ -183,8 +187,12 @@ export function createIntroText() {
   #intro .i-mail { position: absolute; left: 0; display: flex; align-items: center; gap: ${MAIL.gap}px; margin: 0; padding: 0; border: 0;
     background: none; font: 400 ${SIZE}px/${LINE}px ${FAMILY}, serif; letter-spacing: 0; text-transform: none; white-space: nowrap; color: ${MAIL.soft};
     text-shadow: ${css(SH.para)}; cursor: pointer; pointer-events: auto; -webkit-appearance: none; appearance: none; }
-  #intro .i-mail-b { color: ${INK}; text-decoration: underline; text-underline-offset: 2px; }
-  #intro .i-mail.copied .i-mail-b { text-decoration: none; }
+  #intro .i-mail-b { display: inline-grid; justify-items: center; color: ${INK}; }
+  #intro .i-mail-b::before, #intro .i-mail-b::after { grid-area: 1 / 1; visibility: hidden; }
+  #intro .i-mail-b::before { content: "${MAIL.act}"; content: "${MAIL.act}" / ""; }
+  #intro .i-mail-b::after { content: "${MAIL.done}"; content: "${MAIL.done}" / ""; }
+  #intro .i-mail-t { grid-area: 1 / 1; text-decoration: underline; text-underline-offset: 2px; }
+  #intro .i-mail.copied .i-mail-t { text-decoration: none; }
   #intro-layer:not(.ghost) .i-mail:hover { color: ${INK}; }
   #intro .i-mail-ico { display: block; width: ${MAIL.ico}px; height: ${MAIL.ico}px; flex: none; }
   #intro .i-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -212,7 +220,7 @@ export function createIntroText() {
     <p class="i-p i-p2">${P2}</p>
     <a class="i-me" href="${ABOUT}" aria-label="About ${NAME}"></a>
     <a class="i-copy" href="${TALK_URL}" target="_blank" rel="noopener noreferrer"><span class="i-label">${TALK}</span></a>
-    <button type="button" class="i-mail" aria-label="Copy email address"><span class="i-mail-a">${MAIL.ask}</span><span class="i-mail-b">${MAIL.act}</span><span class="i-mail-ico" aria-hidden="true"></span></button>
+    <button type="button" class="i-mail"><span class="i-mail-a">${MAIL.ask}</span><span class="i-mail-b"><span class="i-mail-t">${MAIL.act}</span></span><span class="i-mail-ico" aria-hidden="true"></span></button>
     <span class="i-sr" aria-live="polite"></span>
     <nav class="i-links" aria-label="Elsewhere">${LINKS.map(link).join('')}</nav>
   </div>`;
@@ -268,7 +276,7 @@ export function createIntroText() {
     top('.i-name', t.name); top('.i-role', t.role);
     top('.i-p1', t.p1); top('.i-p2', t.p2); top('.i-copy', t.column); top('.i-mail', t.mail); top('.i-links', t.row);
     // the email line centred as it reads at rest ("...? Copy" and the icon); its left edge kept when "Copied" runs longer
-    { const ml = $('.i-mail'); if (!ml.classList.contains('copied')) mailLeft = (W - ml.getBoundingClientRect().width / scale) / 2; ml.style.left = mailLeft + 'px'; }
+    { const ml = $('.i-mail'); mailLeft = (W - ml.getBoundingClientRect().width / scale) / 2; ml.style.left = mailLeft + 'px'; }   // (one width in both states)
     block.style.height = H + 'px';
     // the About link over the underlined word (after the paragraphs have their tops)
     const p1 = $('.i-p1'), node = p1.firstChild, at = node.data.indexOf(UNDERLINE), me = $('.i-me');
@@ -484,10 +492,11 @@ export function createIntroText() {
   function composeCarve(t, cv = carve) {       // the region: old sinking, new rising, per pixel
     const carve = cv;
     const { T, rw, rh, x0, y0 } = carve, ease = (u) => 1 - (1 - u) * (1 - u) * (1 - u);
+    const Tb = carve.Tb || T, lag = carve.lag ?? CARVE.lag, ramp = carve.ramp ?? CARVE.ramp;   // (the email line: its own times)
     for (let k = 0; k < 2; k++) {
       const A = carve.a[k], B = carve.b[k], g = carve.out[k].getContext('2d'), img = g.createImageData(rw, rh), o = img.data;
       for (let i = 0, p = 0; p < T.length; p++, i += 4) {
-        const uo = Math.min(1, Math.max(0, (t - T[p]) / CARVE.ramp)), un = ease(Math.min(1, Math.max(0, (t - T[p] - CARVE.lag) / CARVE.ramp)));
+        const uo = Math.min(1, Math.max(0, (t - T[p]) / ramp)), un = ease(Math.min(1, Math.max(0, (t - Tb[p] - lag) / ramp)));
         const wa = (A[i + 3] / 255) * (1 - uo), wb = (B[i + 3] / 255) * un, al = wa + wb;
         if (al <= 0) continue;
         for (let c = 0; c < 3; c++) o[i + c] = (A[i + c] * wa + B[i + c] * wb) / al;
@@ -594,10 +603,19 @@ export function createIntroText() {
     if (under) { g.fillStyle = colour; shadow(g, SH.para); g.beginPath(); g.roundRect(r.x, r.y + asc + ULINE.dy, r.w, ULINE.h, ULINE.h / 2); g.fill(); noShadow(g); }
   }
   // the action: "Copy" underlined and the copy icon, or "Copied" and a check (the state the HTML is in now)
+  // the icon's box: across, as laid out; up and down, centred on the letters' cap height (the flex line put it on the
+  // line box's middle, ~2.3 px under the letters' middle at 12 px: fahmi, Dec 3 "icon not at the center")
+  const meas = document.createElement('canvas').getContext('2d');
+  function mailIco(b) {
+    meas.font = '400 ' + SIZE + 'px ' + FAMILY;
+    const r = rel($('.i-mail-ico').getBoundingClientRect(), b), t = rel($('.i-mail-t').getBoundingClientRect(), b);
+    const mid = t.y + meas.measureText('Hg').fontBoundingBoxAscent - meas.measureText('H').actualBoundingBoxAscent / 2;
+    return { x: r.x, y: mid - r.h / 2, w: r.w, h: r.h };
+  }
   function mailAct(g, b) {
-    const B = $('.i-mail-b'), I = $('.i-mail-ico'), done = $('.i-mail').classList.contains('copied');
+    const B = $('.i-mail-t'), done = $('.i-mail').classList.contains('copied');
     mailText(g, b, B, INK, !done);
-    const r = rel(I.getBoundingClientRect(), b), k = r.w / MAIL.ico, q = MAIL.sq * k, rad = 1.3 * k;
+    const r = mailIco(b), k = r.w / MAIL.ico, q = MAIL.sq * k, rad = 1.3 * k;
     g.save(); g.lineWidth = MAIL.stroke * k; g.strokeStyle = INK; g.lineCap = g.lineJoin = 'round'; shadow(g, SH.para);
     if (done) { g.beginPath(); g.moveTo(r.x + 1.6 * k, r.y + 5.3 * k); g.lineTo(r.x + 4 * k, r.y + 7.7 * k); g.lineTo(r.x + 8.6 * k, r.y + 2.4 * k); g.stroke(); }
     else {
@@ -616,33 +634,37 @@ export function createIntroText() {
     const was = flat; flat = isFlat; mailAct(g, block.getBoundingClientRect()); flat = was;
     return c;
   }
-  // Copy <-> Copied: the word and its icon carved out and in, per pixel behind a liquid front from the word's centre
-  // (the hero text's own appear, as the old tablet label's relabel/composeCarve). The question does not move.
+  // Copy <-> Copied: the word and its icon carved out, then in, per pixel behind liquid fronts from their own middles
+  // (the hero text's own appear, as the old tablet label's relabel/composeCarve; MSWAP). Nothing on the line moves.
   let mcarve = null;
   function mailSwap(done) {
     const el = $('.i-mail'), set = () => {
-      el.classList.toggle('copied', done); $('.i-mail-b').textContent = done ? MAIL.done : MAIL.act;
-      el.setAttribute('aria-label', done ? 'Email address copied' : 'Copy email address'); pieceBox = null;
+      el.classList.toggle('copied', done); $('.i-mail-t').textContent = done ? MAIL.done : MAIL.act;
+      pieceBox = null;   // (its name is its own text, as shown; .i-sr says "copied")
     };
     if (RM || !ready) { mcarve = null; set(); if (ready) draw(); return; }
-    const box2 = () => { const b = block.getBoundingClientRect(), w = rel($('.i-mail-b').getBoundingClientRect(), b), i = rel($('.i-mail-ico').getBoundingClientRect(), b);
-      return { x0: w.x, x1: i.x + i.w, y0: Math.min(w.y, i.y), y1: Math.max(w.y + w.h, i.y + i.h), cx: w.x + w.w / 2, cy: w.y + w.h / 2 }; };
-    const r0 = box2(), a = [actLayer(false), actLayer(true)];
+    const a = [actLayer(false), actLayer(true)];
     set();
-    const r1 = box2(), bb = [actLayer(false), actLayer(true)];
-    const x0 = Math.max(0, Math.floor((PAD + Math.min(r0.x0, r1.x0) - 4) * pr)), y0 = Math.max(0, Math.floor((PAD + Math.min(r0.y0, r1.y0) - 4) * pr));
-    const x1 = Math.min(canvas.width, Math.ceil((PAD + Math.max(r0.x1, r1.x1) + 4) * pr)), y1 = Math.min(canvas.height, Math.ceil((PAD + Math.max(r0.y1, r1.y1) + 4) * pr));
-    const rw = x1 - x0, rh = y1 - y0, cx = (PAD + r1.cx) * pr, cy = (PAD + r1.cy) * pr, reachPx = Math.max(1, (Math.max(r0.x1, r1.x1) - Math.min(r0.x0, r1.x0)) / 2) * pr;
-    const T = new Float32Array(rw * rh);       // each pixel's arrival (s): out from the word's centre, a liquid edge
+    const bb = [actLayer(false), actLayer(true)];
+    // the region: the word's slot and the icon (neither moves), in device px
+    const bk = block.getBoundingClientRect(), s = rel($('.i-mail-b').getBoundingClientRect(), bk), i = mailIco(bk);
+    const x0 = Math.max(0, Math.floor((PAD + Math.min(s.x, i.x) - 4) * pr)), y0 = Math.max(0, Math.floor((PAD + Math.min(s.y, i.y) - 4) * pr));
+    const x1 = Math.min(canvas.width, Math.ceil((PAD + Math.max(s.x + s.w, i.x + i.w) + 4) * pr)), y1 = Math.min(canvas.height, Math.ceil((PAD + Math.max(s.y + s.h, i.y + i.h) + 4) * pr));
+    const rw = x1 - x0, rh = y1 - y0, split = (PAD + s.x + s.w + MAIL.gap / 2) * pr;
+    // two fronts at once, each from its own middle: the word's (an ellipse across the slot) and the icon's
+    const F = [{ cx: (PAD + s.x + s.w / 2) * pr, cy: (PAD + s.y + s.h / 2) * pr, R: (s.w / 2) * pr, sy: 2.5 },
+      { cx: (PAD + i.x + i.w / 2) * pr, cy: (PAD + i.y + i.h / 2) * pr, R: (i.w / 2) * 1.45 * pr, sy: 1 }];
+    const T = new Float32Array(rw * rh), Tb = new Float32Array(rw * rh);   // each pixel's time out and time in (s)
     for (let y = 0; y < rh; y++) for (let x = 0; x < rw; x++) {
-      const px = x0 + x, py = y0 + y, r = Math.min(1, Math.hypot(px - cx, (py - cy) * 2.5) / reachPx);
+      const px = x0 + x, py = y0 + y, f = px < split ? F[0] : F[1], r = Math.min(1, Math.hypot(px - f.cx, (py - f.cy) * f.sy) / f.R);
       const liquid = vnoise(px / (14 * pr), py / (14 * pr)) * 0.6 + vnoise(px / (5 * pr) + 9.1, py / (5 * pr) + 3.3) * 0.25;
-      T[y * rw + x] = Math.max(0, CARVE.span * (r + 0.22 * liquid * Math.min(1, r * 3)));
+      const u = Math.min(1, Math.max(0, r + 0.22 * liquid * Math.min(1, r * 3)));
+      T[y * rw + x] = MSWAP.out * u; Tb[y * rw + x] = MSWAP.in * u;
     }
     const data = (c) => c.getContext('2d', { willReadFrequently: true }).getImageData(x0, y0, rw, rh).data;
     const out = [0, 1].map(() => { const c = document.createElement('canvas'); c.width = canvas.width; c.height = canvas.height; return c; });
-    const me = mcarve = { a: a.map(data), b: bb.map(data), T, x0, y0, rw, rh, t0: performance.now() / 1000, out };
-    const end = CARVE.span * 1.4 + CARVE.lag + CARVE.ramp;
+    const me = mcarve = { a: a.map(data), b: bb.map(data), T, Tb, lag: MSWAP.at, ramp: MSWAP.ramp, x0, y0, rw, rh, t0: performance.now() / 1000, out };
+    const end = MSWAP.at + MSWAP.in + MSWAP.ramp;
     const frame = () => {
       if (mcarve !== me) return;
       const t = window.__carveAt != null ? window.__carveAt : performance.now() / 1000 - me.t0;   // (tests: hold a moment)

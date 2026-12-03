@@ -26,6 +26,8 @@ export function mountSoundUi({ waitFor = null, dark = () => false } = {}) {
     if (t && !t.closest('#room .card')) sound.press();
   }, { capture: true, passive: true });
 
+  if (!sound.room) return null;                           // (fahmi, Dec 2: room sound off for now, so no icon: sound.js ROOM_LOOP)
+
   const style = document.createElement('style');
   style.textContent = `
   #snd { position: fixed; left: 20px; bottom: 20px; z-index: 60; width: 32px; height: 32px; margin: 0; padding: 0; border: 0; border-radius: 50%;

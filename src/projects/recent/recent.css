@@ -1,0 +1,5 @@
+/* The live Recent cards (mount.jsx): his old site's card viewport and scene fit (recentWork.css, global.css there). */
+.rw-live { position: absolute; inset: 0; z-index: 1; overflow: hidden; }
+.rw-live .recent-work-card-viewport { position: absolute; inset: 0; overflow: hidden; }
+.rw-live .scene-fit { position: absolute; inset: 0; overflow: hidden; }
+.rw-live .scene-fit-stage { position: absolute; top: 0; left: 0; transform-origin: 0 0; }

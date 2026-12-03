@@ -14,8 +14,9 @@
 // - The canvas reaches PAD past the plaque's box each side, so the turning corners never clip.
 import * as THREE from 'three';
 import STONE_FRAG from '../core/glsl/stone.frag.glsl?raw';
-import { REDUCED_MOTION, TEST } from '../core/hero-core.js';
+import { REDUCED_MOTION, TEST } from '../core/env.js';
 import { RELIEF_TUNE } from './relief-object.js';
+import { createPlaqueCrumble, DUST_AFTER } from './plaque-crumble.js';
 
 const TILT = 6 * Math.PI / 180, PAD = 0.14, FOV = 16;
 const SPRING = { w: 9.0, z: 0.38 };                      // rad/s, damping ratio (under 1: one soft overshoot)
@@ -248,7 +249,7 @@ const DUST_FRAG = `
 // the top left (the hero hover's, still), with a soft key beside it
 // lazy: only the first face is loaded at the start; the others on show() (or prefetch()), their files fetched ahead in idle
 // time by prefetchAll(); a face not on screen is taken off the GPU after a morph
-export function createPlaqueMesh({ el, dir = '/about/', name = 'plaque', faces = [name], letters = true, letterMaps = true, wall = [0.925, 0.922, 0.914], shadowRGB = '29, 27, 24', tune = {}, base = null, torch = null, lazy = false, mapDir = dir, moss = null, nName = null, mossHover = null }) {
+export function createPlaqueMesh({ el, dir = '/about/', name = 'plaque', faces = [name], letters = true, letterMaps = true, wall = [0.925, 0.922, 0.914], shadowRGB = '29, 27, 24', tune = {}, base = null, torch = null, lazy = false, mapDir = dir, moss = null, nName = null, mossHover = null, lettersAfter = null }) {
   const T = { ...RELIEF_TUNE, ...tune };
   const MOVE = !REDUCED_MOTION && !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
   const canvas = document.createElement('canvas');
@@ -257,13 +258,18 @@ export function createPlaqueMesh({ el, dir = '/about/', name = 'plaque', faces =
   el.appendChild(canvas);
   let renderer = null, failed = false, ready = null, face = null, group = null, FH = 1, lettersV = 1, sizeDirty = true;
   const riseU = { value: 1 }, aspU = { value: new THREE.Vector2(1, 1) }, wallU = { value: new THREE.Vector3(...wall) }, plU = { value: null };
+  const crumble = base || REDUCED_MOTION ? null : createPlaqueCrumble({ wall, pad: PAD, dur: 0.8 });   // (Dec 3: the plaque comes in through running circles; never the coins; dur: about.js RISE)
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(FOV, 1, 0.1, 100);
   const U = (v) => ({ value: v });
   try {
     renderer = new THREE.WebGLRenderer({ canvas, alpha: true, premultipliedAlpha: true, antialias: true, preserveDrawingBuffer: TEST });   // (tests read it back)
     renderer.setClearColor(0x000000, 0); renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
   } catch (e) { failed = true; }
-  const bitmap = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); })
+  // a file: the download about.html's head already started (window.__aPre; once, and asked for again if it failed), or a new one
+  const ask = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); });
+  const get = (u) => { const pre = window.__aPre && window.__aPre[u]; if (!pre) return ask(u); delete window.__aPre[u]; return pre.catch(() => ask(u)); };
+  const json = (u) => get(u).then((b) => b.text()).then(JSON.parse);
+  const bitmap = (u) => get(u)
     .then((b) => createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))
     .then((bm) => { const t = new THREE.Texture(bm); t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = renderer.capabilities.getMaxAnisotropy();
       t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.needsUpdate = true; return t; });
@@ -272,11 +278,17 @@ export function createPlaqueMesh({ el, dir = '/about/', name = 'plaque', faces =
   // letterMaps false (perf, 26 Nov: phones, whose inscription stays at 0): only the no-letters maps are loaded and stand
   // in for the lettered ones. At letters 0 the shader's mix() takes the no-letters side exactly and the ink is x 0; the
   // slab reads only the plaster's alpha, which is the same in both (checked): the same pixels, 2.8 MB less
-  const loadFace = (f) => (letters && !letterMaps ? Promise.all([
-    fetch(dir + f + '.json').then((r) => r.json()),
+  // lettersAfter (Dec 2, speed: a promise, the page has appeared): the plaque is ready with its no-letters maps alone (the
+  // same stand-in as above; the rise has no letters); the lettered ones are loaded after it, then `lettered` resolves
+  const loadBare = (f) => Promise.all([
+    json(dir + f + '.json'),
+    ...['', '-normal', '-shape'].map((x) => bitmap(dir + (nName || f + 'n') + x + '.webp')), bitmap(dir + f + '-aux.webp'),
+  ]).then(([meta, plN, nmN, shN, aux]) => { plN.premultiplyAlpha = false; return { meta, pl: plN, nm: nmN, sh: shN, aux, ink: black(), plN, nmN, shN }; });
+  const loadFace = (f) => (letters && letterMaps && lettersAfter ? loadBare(f) : letters && !letterMaps ? Promise.all([
+    json(dir + f + '.json'),
     ...['n', 'n-normal', 'n-shape', '-aux'].map((x) => bitmap(mapDir + f + x + '.webp')),   // (mapDir: phones, public/about/phone/: the same maps 1152 wide)
   ]).then(([meta, plN, nmN, shN, aux]) => { plN.premultiplyAlpha = false; return { meta, pl: plN, nm: nmN, sh: shN, aux, ink: black(), plN, nmN, shN }; }) : Promise.all([
-    fetch(dir + f + '.json').then((r) => r.json()),
+    json(dir + f + '.json'),
     ...['', '-normal', '-shape', '-aux'].map((x) => bitmap(dir + f + x + '.webp')),
     ...(letters ? [bitmap(dir + f + '-ink.webp'), ...['', '-normal', '-shape'].map((x) => bitmap(dir + (nName || f + 'n') + x + '.webp'))] : []),   // (nName: another set's no-letters maps, e.g. the moss preview's)
   ]).then(([meta, pl, nm, sh, aux, ink, plN, nmN, shN]) => {
@@ -292,7 +304,7 @@ export function createPlaqueMesh({ el, dir = '/about/', name = 'plaque', faces =
     FH = 2 * meta.height / meta.width; aspU.value.set(2 / FH, 1);
     const k = meta.frameW / meta.panelW;
     group = new THREE.Group(); scene.add(group);
-    const fm = new THREE.ShaderMaterial({ vertexShader: FACE_VERT, fragmentShader: faceFrag(STONE_FRAG, letters, mossHover ? 'hover' : !!moss), defines: { FH: FH.toFixed(6) },
+    const fm = new THREE.ShaderMaterial({ vertexShader: FACE_VERT, fragmentShader: crumble ? faceFrag(STONE_FRAG, letters, mossHover ? 'hover' : !!moss).replace('if (baseMode < 0.5) c = mix(wallCol, c, vRise);', '') : faceFrag(STONE_FRAG, letters, mossHover ? 'hover' : !!moss), defines: { FH: FH.toFixed(6) },
       transparent: true, premultipliedAlpha: true, depthTest: true, depthWrite: true,
       uniforms: { plaster: U(pl), normalMap: U(nm), shapeNormal: U(sh), heightMap: U(aux), foldMap: U(aux), mask: U(aux), trail: U(null), inkMap: U(ink),
         plasterN: U(plN), normalMapN: U(nmN), shapeNormalN: U(shN),
@@ -313,7 +325,7 @@ export function createPlaqueMesh({ el, dir = '/about/', name = 'plaque', faces =
     // the slab behind the face: the plaque's outline in LAYERS steps back to THICK, darker as it goes back
     const sideGeo = new THREE.PlaneGeometry(2, FH, 1, 1);
     for (let i = 1; i <= LAYERS; i++) {
-      const m = new THREE.Mesh(sideGeo, new THREE.ShaderMaterial({ vertexShader: SIDE_VERT, fragmentShader: SIDE_FRAG, transparent: true, premultipliedAlpha: true, extensions: { derivatives: true }, uniforms: { plaster: plU, shade: U(1.0 - 0.45 * i / LAYERS), rise: bs ? U(1) : riseU, riseAsp: aspU, wallCol: wallU } }));
+      const m = new THREE.Mesh(sideGeo, new THREE.ShaderMaterial({ vertexShader: SIDE_VERT, fragmentShader: SIDE_FRAG, transparent: true, premultipliedAlpha: true, extensions: { derivatives: true }, uniforms: { plaster: plU, shade: U(1.0 - 0.45 * i / LAYERS), rise: bs || crumble ? U(1) : riseU, riseAsp: aspU, wallCol: wallU } }));
       m.position.z = -THICK * i / LAYERS + meta.heightMin * k; m.renderOrder = -i; group.add(m);   // (back to front, the face last: its soft outline over them)
     }
     plU.value = pl;
@@ -329,13 +341,23 @@ export function createPlaqueMesh({ el, dir = '/about/', name = 'plaque', faces =
       uniforms: { mask: U(aux), maskB: fm.uniforms.maskB, hbMin: fm.uniforms.hbMin, hbScale: fm.uniforms.hbScale, baseMode: fm.uniforms.baseMode, heightMin: fm.uniforms.heightMin, heightScale: fm.uniforms.heightScale, dustT: U(1e3), outDur: U(0.5), rise0: U(1), dpr: U(1), fh: U(FH), riseAsp: aspU } }));
     dust.frustumCulled = false; dust.renderOrder = 5;   // (fahmi: no dust; kept out of the scene)
     // its textures onto the GPU one per frame, then its programs compiled, before the page shows it (no long frame)
+    if (crumble) scene.add(crumble.mask, crumble.dust);
     const frame1 = () => new Promise((r) => requestAnimationFrame(r));
     return [...all.filter(Boolean), ...(bs ? [bs] : [])].flatMap((f) => [f.pl, f.nm, f.sh, f.aux, f.ink, f.plN, f.nmN, f.shN]).filter((t, i, a) => a.indexOf(t) === i).reduce((q, t) => q.then(frame1).then(() => renderer.initTexture(t)), Promise.resolve())
-      .then(frame1).then(() => (renderer.compileAsync ? renderer.compileAsync(scene, cam) : renderer.compile(scene, cam))).then(frame1)
+      .then(() => crumble && crumble.ready).then(frame1).then(() => (renderer.compileAsync ? renderer.compileAsync(scene, cam) : renderer.compile(scene, cam))).then(frame1)
       .then(() => { for (let i = sets.length - 1; i >= 0; i--) { if (!sets[i]) continue; useFace(i); if (bs) { setFace('2', sets[i]); face.material.uniforms.wB.value = 0.5; draw(); face.material.uniforms.wB.value = 0; } draw(); } })   // (each face drawn once: its textures bound before any swap)
-      .then(frame1).then(() => { draw(); });
+      .then(frame1).then(() => { if (crumble) { crumble.set(0.5, 0.4, true); draw(); crumble.set(riseU.value, 0, false); } draw(); });   // (the circles drawn once, unseen)
   });
   ready.catch((e) => { failed = true; console.warn('plaque:', e); });
+  const lettered = !(letters && letterMaps && lettersAfter) ? ready : ready.then(() => lettersAfter)
+    .then(() => Promise.all(['', '-normal', '-shape', '-ink'].map((x) => bitmap(dir + faces[0] + x + '.webp'))))
+    .then(([pl, nm, sh, ink]) => {
+      pl.premultiplyAlpha = false;
+      const frame1 = () => new Promise((r) => requestAnimationFrame(r));
+      return [pl, nm, sh, ink].reduce((q, t) => q.then(frame1).then(() => renderer.initTexture(t)), Promise.resolve())   // (one per frame, as above)
+        .then(() => { Object.assign(sets[0], { pl, nm, sh, ink }); useFace(0); draw(); });                                 // (letters 0: the same pixels)
+    });
+  lettered.catch((e) => console.warn('plaque letters:', e));
   // ---------------------------------------------------------------- the moss on hover (mossHover: { dir, name, grow })
   // the life field: R how far the moss has grown here (0..1 of END), G how dry; fed round the cursor's point on the
   // plaque (a ray onto the tilted face), held, then dried back; the loop runs only while some of it is alive or the
@@ -357,7 +379,7 @@ export function createPlaqueMesh({ el, dir = '/about/', name = 'plaque', faces =
     let ns = 1e-6; for (let k = 0; k < nr.length; k++) ns = Math.max(ns, Math.abs(nr[k])); for (let k = 0; k < nr.length; k++) nr[k] /= ns;
     return { fw, fh, tex, nk, nr, u: new Float32Array(fw * fh), idle: new Float32Array(fw * fh), dry: new Float32Array(fw * fh), on: false, uv: null, raf: 0, last: 0, ready: false, alive: false };
   })();
-  if (mossHover && MOVE && window.innerWidth >= 1024) ready.then(() => new Promise((r) => (window.requestIdleCallback || ((f) => setTimeout(f, 300)))(r, { timeout: 3000 })))
+  if (mossHover && MOVE && window.innerWidth >= 1024) lettered.then(() => mossHover.after).then(() => new Promise((r) => (window.requestIdleCallback || ((f) => setTimeout(f, 300)))(r, { timeout: 3000 })))
     .then(() => Promise.all([...['', '-normal', '-shape'].map((x) => bitmap(mossHover.dir + mossHover.name + x + '.webp')), bitmap(mossHover.grow)]))
     .then(([pm, nm, sm, gm]) => {
       pm.premultiplyAlpha = false; for (const t of [gm]) { t.generateMipmaps = false; t.minFilter = t.magFilter = THREE.NearestFilter; }   // (the times: never blended into 'never')
@@ -430,6 +452,7 @@ export function createPlaqueMesh({ el, dir = '/about/', name = 'plaque', faces =
     const cw = r.width * (1 + 2 * PAD), ch = r.height * (1 + 2 * PAD);
     renderer.setPixelRatio(dpr); renderer.setSize(Math.max(1, Math.round(cw)), Math.max(1, Math.round(ch)), false);
     if (dust) dust.material.uniforms.dpr.value = dpr;
+    if (crumble) crumble.size(r.width, r.height, dpr);
     // framed as the flat plaque: its 2 units across fill r.width of the canvas's cw
     cam.aspect = cw / ch;
     const visH = FH * (1 + 2 * PAD);
@@ -463,7 +486,8 @@ export function createPlaqueMesh({ el, dir = '/about/', name = 'plaque', faces =
   }
   const shadow = { x: '1.0', y: '6.0', a: '0.280' };
   function setShadow(sx = shadow.x, sy = shadow.y) {        // (its strength grows with the rise)
-    const a = (0.28 * Math.min(1, Math.max(0, (riseU.value - 0.6) / 0.4))).toFixed(3);   // (only once most of it has risen)   // (only once most of it has risen)
+    const a = (0.28 * Math.min(1, Math.max(0, crumble ? (riseU.value - 0.88) / 0.12 : (riseU.value - 0.6) / 0.4))).toFixed(3);   // (the crumble: only once it is whole, none in its holes)
+      // (only once most of it has risen)   // (only once most of it has risen)
     if (sx === shadow.x && sy === shadow.y && a === shadow.a) return;
     shadow.x = sx; shadow.y = sy; shadow.a = a; el.style.filter = `drop-shadow(${sx}px ${sy}px 9px rgba(${shadowRGB}, ${a}))`;
   }
@@ -561,21 +585,28 @@ export function createPlaqueMesh({ el, dir = '/about/', name = 'plaque', faces =
   function kick() { if (!loop && group) { loop = true; if (!last) last = performance.now(); requestAnimationFrame(frame); } }
   if (window.ResizeObserver) new ResizeObserver(() => { sizeDirty = true; draw(); }).observe(el);
 
+  let fallT = 0, falling = false, playN = 0;             // (the crumble's clock, its dust, which play)
   return {
-    canvas, ready,
+    canvas, ready, lettered,
     get failed() { return failed; },
     get face() { return sets ? faces[cur] : null; },   // the face on the coin now (and the one it is turning to): for checks
     get toward() { return sw.next >= 0 ? faces[sw.next] : null; },
     letters(u) { lettersV = u; draw(); },             // the inscription: 0 .. 1
-    rise(u) { riseU.value = u; if (import.meta.env.DEV) window.__plaqueRise = u; setShadow(); draw(); },   // the plaque out of the wall: 0 .. 1
+    rise(u) { riseU.value = u; if (import.meta.env.DEV) window.__plaqueRise = u; if (crumble) crumble.set(u, fallT, falling); setShadow(); draw(); },   // the plaque out of the wall: 0 .. 1
     // the rise played over dur s (dir 1 up, -1 back into the wall); at its middle onHalf(), at its end onDone()
     play(dir, dur, onHalf = () => {}, onDone = () => {}) {
-      const t0 = performance.now(); let half = false;
+      const t0 = performance.now(), n = ++playN; let half = false;
+      const fall = (now) => {                           // (the last grains, after it is in)
+        if (n !== playN || !crumble) return;
+        fallT = (now - t0) / 1000; falling = fallT < dur + DUST_AFTER; crumble.set(riseU.value, fallT, falling); draw();
+        if (falling) requestAnimationFrame(fall);
+      };
       const step = (now) => {
         const k = Math.min((now - t0) / 1000 / dur, 1);
+        fallT = dir > 0 ? k * dur : (1 - k) * dur; falling = dir > 0;
         this.rise(dir > 0 ? k : 1 - k);
         if (!half && k >= 0.5) { half = true; onHalf(); }
-        if (k < 1) requestAnimationFrame(step); else onDone();
+        if (k < 1) requestAnimationFrame(step); else { if (dir > 0 && crumble) requestAnimationFrame(fall); onDone(); }
       };
       requestAnimationFrame(step);
     },

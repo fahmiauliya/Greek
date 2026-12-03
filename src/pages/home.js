@@ -3,27 +3,47 @@
 // project cards (src/sections/project-swap.js) with the game-style nav, whose two tabs swap the cards in place, then
 // the contact section's column under the last card (cta-balloon-wall.js; ?cta=1 jumps there).
 import { createProjectSwap } from '../sections/project-swap.js';
-import { createBalloonWall } from '../sections/cta-balloon-wall.js';
 import { createIntroText } from '../sections/intro-text.js';
 import { mountGreekHero } from '../sections/greek-hero.js';
 import { sound } from '../core/sound.js';
 import { TEST } from '../core/hero-core.js';
+import { createPreloader } from '../sections/preloader.js';
+
+// (Dec 3) the stone gate over the page while the hero's files come in, its count from them; it opens as the wall's
+// reveal starts (index.html: its markup, on from the first paint; null when it is off)
+const pre = createPreloader();
 
 const room = createProjectSwap();
 // the contact section's column (src/sections/cta-balloon-wall.js: the carving swells out of the wall where the cursor or
-// its hidden wanderer passes), its maps loaded once the section is within a screen of the window
-createBalloonWall({ section: room.cta.el, bg: room.cta.bg });
+// its hidden wanderer passes), its maps loaded once the section is within a screen of the window. The section's code and
+// its column's come once the visitor scrolls or its place is near (Lighthouse, Dec 2: not needed for the first paint); at
+// once for ?cta=1 and an address that opens a project.
+const toCta = new URLSearchParams(location.search).has('cta');
+{
+  let io = null;
+  const load = () => { removeEventListener('scroll', go); if (io) io.disconnect(); room.cta.load(); };
+  const go = () => { if (window.scrollY > window.innerHeight * 0.5) load(); };
+  if (toCta || /^#project\//.test(location.hash)) load();
+  else {
+    addEventListener('scroll', go, { passive: true });
+    io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) load(); }, { rootMargin: '100% 0px' });
+    io.observe(room.cta.el); go();
+  }
+}
 // ?cta=1: jump straight to the contact section (once the room's layout has settled)
-if (new URLSearchParams(location.search).has('cta')) {
+if (toCta) {
   const go = () => window.scrollTo(0, room.cta.el.getBoundingClientRect().top + window.scrollY);
   addEventListener('load', () => { setTimeout(go, 600); setTimeout(go, 2500); });
 }
 const intro = createIntroText();
-mountGreekHero({
+const hero = mountGreekHero({
   section: room, intro,                             // (the wall zooms back as it burns, to 94%, the bake's margin; the window
                                                     //  stays full of stone, only the holes open; a dark hole lights nothing)
-  onIntroStart: () => sound.wake(),                // (the reveal's start: the room loop where the browser allows it; no sound of its own)
+  onIntroStart: () => { sound.wake(); if (pre) pre.open(); },   // (the reveal's start: the room loop where the browser allows it; the gate opens)
+  ...(pre ? pre.hooks : {}),
 });
+if (pre) pre.zoom(hero && hero.canvas, document.getElementById('hero-poster'));   // (the page behind the gate at 120%)
+if (pre) pre.onEarly(() => hero && hero.earlyText && hero.earlyText());           // (its 6 s cap, before the stone: the text meanwhile)
 // the sound icon (the room loop on and off) and the buttons' tap: loaded in idle time once the page has shown (it
 // never holds the page up), in once the hero's text is; dark in the room
 const idle = (fn) => ('requestIdleCallback' in window ? requestIdleCallback(fn, { timeout: 2500 }) : setTimeout(fn, 800));

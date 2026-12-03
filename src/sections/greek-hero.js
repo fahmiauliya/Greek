@@ -11,7 +11,7 @@
 // without the intro (?nointro, reduced motion, ?manual) it is simply there. With the still image the HTML is
 // shown instead.
 import * as THREE from 'three';
-import { createHero, computeFit, placePoster, CORE, VERT, U, TEST, REDUCED_MOTION, V7_MAPS, v7Frame, STILL, POSTER, FH } from '../core/hero-core.js';
+import { createHero, computeFit, placePoster, CORE, VERT, U, TEST, REDUCED_MOTION, V7_MAPS, V7_BYTES, v7Frame, STILL, POSTER, FH } from '../core/hero-core.js';
 import { METAL } from './intro-text.js';
 import { openHeroGate } from '../core/hero-gate.js';
 import COMP_FRAG from '../core/glsl/composite9.frag.glsl?raw';
@@ -41,7 +41,9 @@ export const POSTER_CSS = `html, body { margin: 0; background: #ecebe9 url(${POS
 // room, so the wall outside the hole stays as it is). `wallEdge`: 'cut' cuts the shrinking wall at its own edge, so the
 // section shows around it; 'stone' never cuts it: the zoomed-out stone is drawn from the bake's rendered margin (128 px
 // a side, so wallEnd can go down to 3840 / 4096 = 0.9375), the window stays full of wall and only the hole opens.
-export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = null, onIntroStart = null, onTextReveal = null, holeLight = 0, wallEdge = 'stone' }) {
+// `progress`, `onIntroReady`, `holdStart` (optional): the Home preloader's hooks into hero-core (src/sections/preloader.js).
+export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = null, onIntroStart = null, onTextReveal = null, holeLight = 0, wallEdge = 'stone',
+  progress = null, onIntroReady = null, holdStart = null }) {
   // ---------------------------------------------------------------- page styles
   const style = document.createElement('style');
   style.textContent = `
@@ -115,12 +117,17 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
   const TEXT_OUT = 0.5, CARVE_AT = 0.05;
   const HANDOFF_COLOUR = '#ecebe9', HANDOFF_FADE = 0.12;   // the linked page's colour (pages/about.html: the wall's own), s
   const PHONE = () => window.innerWidth < 760;       // (as pages/about.js: the phone layout and its maps)
+  // (fahmi, Dec 2: it must always play) a click while the text or the wall is still coming in, or a little scrolled: the same
+  // leave, from where things are (LEAVE_P: the burn up to which it plays; the holes close as it starts, the scroll stays).
+  // Further in: the page fades to the linked page's colour over DEEP_FADE s. EARLY_WAIT: ms the bare wall waits for the page
+  const LEAVE_P = 0.1, DEEP_FADE = 0.35, EARLY_WAIT = 300, EARLY_BY = 1200;
   const PHONE_WAIT = 1000, PHONE_BARE_BY = 1500;      // ms: the bare wall waits for the page at most; the wall bare by then after the tap (phones)
 
   // ---------------------------------------------------------------- the still image (no WebGL, a failed map)
   // The finished stone as the page background, and the cards without the burn once the page is scrolled
   // half way (as under reduced motion).
   let still = false;
+  let textEarly = false;                 // (Dec 3) the Home preloader's cap opened onto the bare wall: the text is in already (earlyText)
   function stillScroll() { const on = scrollTarget() >= 0.5; section.show(on); if (intro) intro.setMode(on ? 'hidden' : 'visible'); }
   function showStill() {
     if (still) return;
@@ -149,9 +156,10 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
   // ---------------------------------------------------------------- the hero
   let live = false;                      // the render loop runs the burn (the intro over, the maps in): it owns the room and the canvas
   hero = createHero({
-    maps: V7_MAPS,
+    maps: V7_MAPS, holeLight,
     frames: v7Frame,
     onIntroStart,
+    progress, bytes: V7_BYTES, onIntroReady, holdStart,
     wallScale: () => wallScale(burn.p),
     // the intro's tablet and icons are carved shapes too: the hover's trail grows on them (composite9's tmMetal)
     touchesMore: (x, y) => !!(compMat && compMat.uniforms.tmOn.value > 0 && intro.hitMetal(hero.fit.x + x / 2 * hero.fit.w, hero.fit.y + y / FH * hero.fit.h)),
@@ -186,7 +194,7 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
         }
         if (intro) {
           const on = intro.ready && (!introRunning || hero.introProgress() >= TEXT_AT);   // (fahmi: from halfway through the wall's reveal)
-          if (on && !text.done) {                                                  // revealed right after the intro
+          if (on && !text.done && !text.out) {                                     // revealed right after the intro
             if (!text.reveal || REDUCED_MOTION) text.done = true;
             else {
               // the reveal's own clock: a long frame (e.g. a big texture upload elsewhere) delays it, never skips it
@@ -198,9 +206,9 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
           let rv = !on || text.done ? -1 : text.rt;
           if (text.out) {                                                          // the hand-off: the reveal backwards
             text.out.t += Math.min(Math.max(dt, 0), 1 / 30);
-            const u = Math.min(text.out.t / TEXT_OUT, 1);
+            const from = text.out.from, u = Math.min(text.out.t / (TEXT_OUT * Math.max(0.5, from / 2)), 1);   // (from: how far in it was, 2 s: all)
             if (text.out.t >= CARVE_AT && !text.out.carving) { text.out.carving = true; text.out.carve(); }
-            rv = 2.0 * (1 - u);                                                     // (composite9 RV_T 2 s, backwards)
+            rv = from * (1 - u);                                                    // (composite9 RV_T 2 s, backwards)
             if (u >= 1 && !text.out.gone) { text.out.gone = true; rv = 0; }
             if (text.out.gone) rv = 0;
           }
@@ -210,7 +218,7 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
             text.signalled = true; window.__heroTextRevealed = true; window.dispatchEvent(new Event('hero:text-revealed'));
           }
           if (TEST && window.__textReveal !== undefined) rv = window.__textReveal;   // (test hook: a moment of the reveal)
-          cu.textReveal.value = rv; cu.textLeave.value = text.out ? 1 : 0;
+          cu.textReveal.value = rv; cu.textLeave.value = text.out && text.out.from >= 2 ? 1 : 0;   // (still coming in: back the way it came, on its own seed)
           cu.textOn.value = on && !(TEST && window.__noText) ? 1 : 0;              // (test hook: the wall alone)
           cu.tmOn.value = metalHover && cu.textOn.value > 0 && text.done && p === 0 ? 1 : 0;   // the tablet's metal: once the text is in, before the burn
           intro.setScale(introRunning ? 1 : wallScale(p));
@@ -272,7 +280,7 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
     placeSpots(hero.fit);
     if (!hero.introRunning()) { dropPosterCopy(); document.body.style.backgroundImage = 'none'; }
     if (intro) {
-      text.reveal = hero.introRunning();               // revealed after the intro; otherwise it is there
+      text.reveal = hero.introRunning() && !textEarly;  // revealed after the intro; otherwise it is there
       // a redraw (the font in, Copy Email's label) uploads the canvases once (new textures if the block's height
       // changed with the font) and draws one frame
       intro.onRedraw(() => { if (!still) placeText(hero.fit); lastCompP = -1; hero.kick(); });
@@ -327,9 +335,18 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
       const a = e.target.closest && e.target.closest('#intro a.i-me');
       if (!a || e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button) return;
       if (leaving) { e.preventDefault(); return; }       // (a second tap while it is under way)
-      if (REDUCED_MOTION || still || !compMat || text.out || !text.done || burn.p > 0) return;   // a plain link
+      if (REDUCED_MOTION || text.out) return;            // a plain link
       e.preventDefault();
-      const href = a.href;
+      const href = a.href, early = !text.done || !hero || hero.introRunning();
+      // further into the burn, or no live wall: a fade to the page's colour. Phones, early or scrolled: as fast as the
+      // plain link it was (the page is asked for at once), the fade over the wait
+      if (still || !compMat || burn.p > LEAVE_P || (PHONE() && (early || burn.p > 0))) {
+        if (fading) return; fading = true;
+        veilIn(PHONE() ? 0.2 : DEEP_FADE);
+        if (PHONE()) window.location.href = href;
+        else { warmOnce(href).catch(() => {}); setTimeout(() => { window.location.href = href; }, DEEP_FADE * 1000 + 40); }
+        return;
+      }
       // (fahmi, Nov 26: on a slow phone the text went, then the wall sat empty for 7 s while the page loaded, and a swipe
       // then started the burn) the hero stays exactly as it is, the page held still, until the page is loaded and its
       // first screen decoded (warmPage); then the hand-off plays unchanged and the page opens from the cache. If the page
@@ -351,28 +368,37 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
         // (phones) the page's own request first: the warm-up still coming (thrown away at the navigation anyway) and
         // the other sections' downloads stop now (src/projects/shell.js listens), so it is not queued behind them
         if (phone) { stopWarm(); window.dispatchEvent(new Event('hero:handoff-leave')); }
-        const veil = document.createElement('div'); veil.id = 'handoff-veil';
-        veil.style.cssText = `position:fixed;inset:0;z-index:2147483647;pointer-events:none;background:${HANDOFF_COLOUR};opacity:0;transition:opacity ${HANDOFF_FADE}s ease`;
-        document.body.appendChild(veil);
-        requestAnimationFrame(() => requestAnimationFrame(() => { veil.style.opacity = '1'; }));
+        veilIn(HANDOFF_FADE);
         setTimeout(nav, HANDOFF_FADE * 1000 + 40);
       };
       const bare = () => {                               // (the page opens once it is in; a page that fails: a plain navigation)
         if (bared) return; bared = true; mark('bare');
-        if (phone) Promise.race([ready, new Promise((r) => setTimeout(r, PHONE_WAIT))]).then(go, nav);
+        if (phone || early) Promise.race([ready, new Promise((r) => setTimeout(r, phone ? PHONE_WAIT : EARLY_WAIT))]).then(go, early ? go : nav);
         else ready.then(go, nav);
       };
-      const sinks = hero.exitPrepare && hero.exitPrepare(phone ? { cached: true } : undefined);   // (the frames fetched again now, while the page loads)
+      // (the wall still coming in: it stops there and sinks from there; otherwise the frames are fetched again now, while the page loads)
+      const inIntro = hero.introLeave && hero.introLeave();
+      if (inIntro === 'bare' && hero.stopDownloads && hero.stopDownloads()) stopped = true;   // (its maps and frames would hold the page's files back)
+      const sinks = inIntro ? inIntro === 'sink' : hero.exitPrepare && hero.exitPrepare(phone ? { cached: true } : undefined);
       const start = () => {
         if (started || gone) return; started = true; mark('start');
-        text.out = { t: 0, gone: false, carving: false,
-          carve: () => { if (sinks) hero.exitStart(bare); else setTimeout(bare, (TEXT_OUT - CARVE_AT) * 1000); } };
+        text.out = { t: 0, gone: false, carving: false, from: text.done ? 2 : Math.min(text.rt || 0, 2),
+          carve: () => { if (sinks) hero.exitStart(bare); else if (inIntro) bare(); else setTimeout(bare, (TEXT_OUT - CARVE_AT) * 1000); } };
         hero.kick && hero.kick();
       };
       if (phone) { start(); setTimeout(bare, PHONE_BARE_BY); }   // (phones: bare by then even if the exit's frames are slow)
+      if (early) { start(); setTimeout(bare, EARLY_BY); }              // (at once: what is there leaves while the page loads)
       ready.then(start, () => { if (!started) nav(); });
       setTimeout(nav, 60000);
     });
+    let fading = false;
+    function veilIn(s) {                 // the linked page's colour over everything, in s seconds
+      const veil = document.createElement('div'); veil.id = 'handoff-veil';
+      veil.style.cssText = `position:fixed;inset:0;z-index:2147483647;pointer-events:none;background:${HANDOFF_COLOUR};opacity:0;transition:opacity ${s}s ease`;
+      document.body.appendChild(veil);
+      requestAnimationFrame(() => requestAnimationFrame(() => { veil.style.opacity = '1'; }));
+    }
+    function veilOff(s = 0.25) { const veil = document.getElementById('handoff-veil'); if (veil) { veil.style.transition = `opacity ${s}s ease`; veil.style.opacity = '0'; setTimeout(() => veil.remove(), s * 1000 + 50); } }
     // (phones) the page's files on their way the moment a finger touches the link (if the prefetch has not done it yet)
     document.addEventListener('pointerdown', (e) => {
       const a = PHONE() && e.target.closest && e.target.closest('#intro a.i-me');
@@ -435,13 +461,23 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
     window.addEventListener('pageshow', (e) => {
       if (e.persisted && leaving) { leaving = false; holdScroll(false); }   // (back: the page scrolls again)
       if (e.persisted && stopped) { stopped = false; if (hero.resumeDownloads) hero.resumeDownloads(); }   // (what the hand-off stopped)
+      // (fahmi, Dec 3 00:22 WIB "when back to home not smooth") a phone leaves with a fade, not the exit, so back here the
+      // whole hero came back in one 0.25 s fade. Now the veil lifts slower and the text carves in again, as on a first visit
+      if (e.persisted && fading) {
+        fading = false;
+        if (PHONE() && !REDUCED_MOTION) {
+          if (!text.out && burn.p <= 0) { text.done = false; text.reveal = true; text.t0 = null; text.rt = 0; hero.kick && hero.kick(); }
+          veilOff(0.5); return;
+        }
+        veilOff();
+      }
       if (!e.persisted || !text.out) return;
       // (fahmi: no pop) the carvings rise back out of the bare wall the page was left on (the exit's frames the other
       // way, from the first frame shown), the veil lifting over them; then the text comes in as it does
       const textIn = () => { text.out = null; text.done = false; text.reveal = true; text.t0 = null; text.rt = 0; hero.kick && hero.kick(); };
+      if (hero.introReturn && hero.introReturn()) { textIn(); veilOff(); return; }   // (left while it was coming in: it comes in again)
       const playing = hero.exitReturn && hero.exitReturn(textIn);
-      const veil = document.getElementById('handoff-veil');
-      if (veil) { veil.style.transition = 'opacity 0.25s ease'; veil.style.opacity = '0'; setTimeout(() => veil.remove(), 300); }
+      veilOff();
       if (!playing) { if (hero.exitCancel) hero.exitCancel(); textIn(); }
       hero.kick && hero.kick();
     });
@@ -460,5 +496,9 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
       return Math.hypot(dx, dy) / vh < holeR(pi) * k;
     });
   }
+  // (Dec 3, Design II's audit: on a slow line the Home preloader held the page 14 to 24 s; it now opens at 6 s) opened
+  // before the stone can show: the text shows as HTML over the bare wall meanwhile, as with the still image, and the
+  // live stone takes it over when it comes, already in (no second reveal)
+  if (hero) hero.earlyText = () => { if (live || still || !intro) return; textEarly = true; text.reveal = false; text.done = true; intro.setMode('visible'); };
   return hero;
 }

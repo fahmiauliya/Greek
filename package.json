@@ -12,6 +12,7 @@
     "test": "node tests/hero-check.mjs"
   },
   "dependencies": {
+    "motion": "^14.14.0",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "three": "0.186.1"

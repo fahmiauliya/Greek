@@ -99,7 +99,7 @@ function CoverStage({ Scene, size, place }) {
 
 // The page's pieces: start() mounts the cover (now: it is called in a frame of its own) and lines the tiles up;
 // stop() freezes the queue (a close begins); teardown(done) unmounts them one per frame, then calls done.
-export function createLive({ parts, coverBox, size, place, panel, gallery, scroller }) {
+export function createLive({ parts, coverBox, size, place, panel, gallery, scroller, eager = [] }) {
   setFrozen(false);
   const mounted = [];                                 // unmounts, in mount order
   const box = document.createElement('div');
@@ -113,21 +113,25 @@ export function createLive({ parts, coverBox, size, place, panel, gallery, scrol
 
   const waiting = new Map();                          // slot -> cancel (queued to mount)
   let last = null;                                    // the last tile mounted: the next waits for its commit (one per frame)
-  const io = new IntersectionObserver((entries) => {
-    for (const e of entries) {
-      const slot = e.target;
-      if (!e.isIntersecting || waiting.has(slot)) continue;
-      const job = () => {
-        // a transition's commit isn't sliced: one tile's commit at a time, never two landing in the same frame
-        if (last && last.host.isConnected && !last.host.firstChild) { waiting.set(slot, enqueue(job, () => distanceFromScreen(slot))); return; }
-        io.unobserve(slot);
-        if (!slot.isConnected) return;
-        mounted.push(last = mountInto(slot, parts.tile(slot.dataset.tile)));
-      };
-      waiting.set(slot, enqueue(job, () => distanceFromScreen(slot)));
-    }
-  }, { root: scroller, rootMargin: '0px 0px 100% 0px' });   // on screen, or within a screen below it
-  for (const slot of gallery.querySelectorAll('figure[data-tile]')) io.observe(slot);
+  const queue = (slot) => {                           // (once per slot: queued to mount, nearest to the screen first)
+    if (waiting.has(slot)) return;
+    const job = () => {
+      // a transition's commit isn't sliced: one tile's commit at a time, never two landing in the same frame
+      if (last && last.host.isConnected && !last.host.firstChild) { waiting.set(slot, enqueue(job, () => distanceFromScreen(slot))); return; }
+      io.unobserve(slot);
+      if (!slot.isConnected) return;
+      mounted.push(last = mountInto(slot, parts.tile(slot.dataset.tile)));
+    };
+    waiting.set(slot, enqueue(job, () => distanceFromScreen(slot)));
+  };
+  const io = new IntersectionObserver((entries) => { for (const e of entries) if (e.isIntersecting) queue(e.target); },
+    { root: scroller, rootMargin: '0px 0px 100% 0px' });   // on screen, or within a screen below it
+  // eager: tiles built at once wherever they are (after those on screen, the queue's order), not when scrolled near:
+  // the visuals the magnifier opens (sections/visual-zoom.js, fahmi Dec 2), so a click never finds them not there yet
+  for (const slot of gallery.querySelectorAll('figure[data-tile]')) {
+    io.observe(slot);
+    if (eager.includes(slot.dataset.tile)) { slot.dataset.eager = ''; queue(slot); }   // (its scene loads at once too: BeamGallery)
+  }
 
   return {
     box,

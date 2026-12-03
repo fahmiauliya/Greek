@@ -10,7 +10,7 @@ import * as THREE from 'three';
 import STONE_FRAG from '../core/glsl/stone.frag.glsl?raw';
 import TRAIL_FRAG from '../core/glsl/trail.frag.glsl?raw';
 import VERT from '../core/glsl/hero.vert.glsl?raw';
-import { REDUCED_MOTION } from '../core/hero-core.js';
+import { REDUCED_MOTION } from '../core/env.js';
 
 const MAXP = 128, BUSY_AFTER_INPUT = 3.5, TRAIL_SETTLED = 0.004;
 const POT = 0.42, REACH = 0.6, DARK = 0.13;

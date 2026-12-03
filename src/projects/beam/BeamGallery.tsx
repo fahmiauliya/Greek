@@ -40,7 +40,9 @@ function PortedMotion({ width, height, children }: { width: number; height: numb
   const firstScreenReady = useFirstScreenReady();
   const near = useNearView(ref) && firstScreenReady;
   const [loaded, setLoaded] = useState(false);
-  useEffect(() => { if (near) setLoaded(true); }, [near]);
+  // Greek site (fahmi, Dec 2): a slot marked data-eager (island.jsx: a visual the magnifier opens) loads at once, not
+  // when scrolled near, so a click on it never finds it still empty; it plays only on screen, as the rest
+  useEffect(() => { if (near || (firstScreenReady && ref.current?.closest('[data-eager]'))) setLoaded(true); }, [near, firstScreenReady]);
   return (
     <div className="beam-content-coded" ref={ref}>
       {loaded && <Suspense fallback={null}><SceneFit width={width} height={height} contain>{children}</SceneFit></Suspense>}

@@ -288,7 +288,7 @@ const MOTION4_CSS = `
      wall covers the nav and the hole uncovers it like the cards. (Nov 29, fahmi 11:08: 12 px from the top of the
      window, phones too) */
   .gn-wrap { position: fixed; top: 12px; left: 0; right: 0; z-index: 1; display: flex; justify-content: center; pointer-events: none; }
-  @media (max-width: 699px) { .gn-wrap { top: 12px; } }
+  @media (max-width: 699px) { .gn-wrap { top: 24px; } }   /* (Dec 3 10:56, fahmi: "the top too close with the top edge") */
   .gn-box { position: relative; }
   .gn-box.gn-rising { padding: ${PAD.top}px ${PAD.x}px ${PAD.bottom}px; margin: -${PAD.top}px -${PAD.x}px -${PAD.bottom}px;
     -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }

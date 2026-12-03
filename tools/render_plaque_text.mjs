@@ -9,11 +9,11 @@ const { chromium } = require('playwright-core');
 const SCALE = Number(process.env.SCALE || 2.3);
 // (fahmi, Nov 26: optical balance) the block's top in frame px: up from the Figma's 252 so the stone under the text is
 // about 1.15 x the stone over it in the inner panel (frame px 189.3-606.2: the reference's 193-618); measured, see below
-const TOP = Number(process.env.TOP || 235);
-const P = [
-  ['I’m a product designer focused on simplifying complex product problems into clear solutions. I usually start by understanding the problem, shaping the flow, and designing the interface. I stay involved beyond Figma through prototyping, motion, design systems, code implementation, and Framer implementation.', 1.3],
-  ['Previously, I worked at Blissful Studio, where I worked across websites, web apps, mobile products, brand identity, and other digital experiences.', 1.3],
-  ['More recently, I’ve been focused on product design, design systems, interaction, and design-to-code, finding better ways for design and<br>engineering to work together.', 1.3],   // (fahmi, Nov 26: a forced break, no lone "together." on the stone)
+// (Dec 2: two paragraphs, 236 px tall, 4 + 6 lines: 273 keeps the stone under the text ~1.15 x the stone over it)
+const TOP = Number(process.env.TOP || 273);
+const P = [   // (fahmi, Dec 2 11:16 WIB: "just replace all text using that text about section": his two paragraphs, the full stops added)
+  ['At Blissful Design, the projects ranged from websites and web apps to mobile products and branding. Some projects also involved implementation with code and Framer, so the work didn’t stop at the design files.', 1.3],
+  ['Lately, front-end development and motion have become a bigger part of my work. More time goes into trying out interactions in the browser and seeing how the details feel once everything is moving. That’s one of the parts I enjoy most, being able to work on both the design and what happens after it leaves Figma.', 1.3],
 ];
 const html = `<!doctype html><html><head><style>
   @font-face { font-family: 'GFS Neohellenic'; src: url(http://localhost:5200/intro/fonts/GFSNeohellenic-Regular.woff2) format('woff2'); }

@@ -144,10 +144,16 @@
   line-height: 1;
 }
 
+/* (Greek site, Dec 3: the gallery reset `.pw-gal p { margin: 0 }` wiped .path's gap, so src sat on ~/project;
+   two classes win it back. The rows get a little more air too: .815 -> .95cqw) */
+.machineBody .path {
+  margin: 0 0 1.257cqw;
+}
+
 .fileList {
   display: flex;
   flex-direction: column;
-  gap: .815cqw;
+  gap: .95cqw;
 }
 
 .fileRow {

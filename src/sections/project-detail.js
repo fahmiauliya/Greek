@@ -23,21 +23,26 @@ import { plaqueBarArt } from './game-nav.js';
 import { PLASTER, TILE, plasterTile } from '../projects/plaster.js';
 import { projectInfo, hasPage, galleryShell, storyShell, warm, coverPlace, preloadStills, stillImage, realSlugs, addStills } from '../projects/shell.js';
 import { createStoryReveal } from './story-reveal.js';
+import { STONE_CSS, STONE_PROP, stoneOn, stoneOff } from './project-stone.js';   // (fahmi, Dec 2: the story pages' light stone)
 import { sound } from '../core/sound.js';
 import { watch as watchText, hide as hideText, reveal as revealText, show as showText } from '../core/blotch-reveal.js';
 import { createWaterTiles } from '../core/water-tile.js';
 import { OPEN_S_SHARED, OPEN_GLIDE } from './project-list.js';
 import { heroGate } from '../core/hero-gate.js';
+import { pagePictures } from '../core/load-progress.js';
+import { initVisualZoom, zoomTiles } from './visual-zoom.js';   // (fahmi, Dec 2: the magnifier, Beam's content 2 for now)
 
 // the stone pills' grain (procedural: an SVG noise tile, dark specks at a low opacity)
 const GRAIN = `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .2 0 0 0 0 .19 0 0 0 0 .17 1.4 0 0 0 -.45'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23n)' opacity='.1'/%3E%3C/svg%3E")`;
 const ROWS = ['even', 'wide-left', 'even', 'even', 'wide-right', 'even', 'even'];
 const HASH = /^#project\/([a-z]+)-(\d{2})$/;
 
+const COVER_BYTES = 80e3, WALL_BYTES = 478e3;   // (about: the preloader weighs them by these)
 export function createProjectDetail({ sets, count, wall, reducedMotion = false, onOpen, onClose }) {
+  initVisualZoom();
   const style = document.createElement('style');
   style.textContent = `
-  #pd { --pdbar: 58px; position: fixed; inset: var(--pdbar) 0 0 0; z-index: 40; overflow-y: auto; overscroll-behavior: contain;
+  #pd { --pdbar: 58px; position: fixed; inset: var(--pdbar) 0 0 0; z-index: 40; overflow-y: auto; overscroll-behavior: none;   /* (fahmi, Dec 2: no browser bounce at the ends, the pull is the drag there) */
     background: rgb(${PLASTER.join(', ')}) var(--pd-plaster, none) repeat fixed 0 0 / ${TILE}px ${TILE}px;   /* the hero's light plaster (src/projects/plaster.js), fixed to the window as the room's stone was */
     color: rgba(29, 27, 24, 0.62); font: 400 12px/16.8px 'Geist', system-ui, sans-serif; letter-spacing: -0.24px; }
   #pd[hidden] { display: none; }
@@ -172,23 +177,44 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     transform: translateY(var(--ring-y, 0px)); opacity: var(--ring-o, 0); }   /* (centred by its margins, the whole window wide to lay out in: one line on a phone too) */
   #pd .ps-prev { top: var(--pdbar); padding-top: 19.5px; --ring-y: -100%; }   /* (under the bar) */
   #pd .ps-next { bottom: 0; padding-bottom: 19.5px; --ring-y: 100%; }
-  #pd .ps-pull-l { margin: 0; padding: 4px 0; border: 0; background: none; display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; font: inherit; color: inherit; cursor: default; }   /* (one line, the ring at its left: (o) NEXT PROJECT · BEAM) */
-  #pd .ps-pull-l b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* (a long name on a phone: cut short, never wrapped) */
-  #pd .ps-pull-l span::after { content: '·'; margin-left: 8px; color: rgba(29, 27, 24, 0.35); }
-  #pd .ps-pull-l span { font: 400 12px/16px 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; letter-spacing: 0.04em; text-transform: uppercase; color: rgba(29, 27, 24, 0.5); }
-  #pd .ps-pull-l b { font: 400 12px/16px 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; letter-spacing: 0.04em; text-transform: uppercase; color: rgba(29, 27, 24, 0.88);
+  /* (fahmi, Dec 2: the space under the bar felt wasted) the previous one in the bar: where its empty middle has room
+     (desktop), the ring and the name come down from the window's top edge into the bar's centre and fill there, the
+     page giving only PULL_BAR; no room (phones): under the bar as before (placePrev) */
+  #pd-bar .ps-pull { position: absolute; top: 0; left: 0; right: 0; height: 56px; margin: 0 auto; width: max-content; z-index: 1; display: flex; flex-direction: row; align-items: center; gap: 10px;
+    pointer-events: none; transform: translateY(var(--ring-y, -56px)); opacity: var(--ring-o, 0); }
+  /* (fahmi, Dec 2: Figma 813:815 "Pull tip v2 · A Stele", his pick) how to reach the other projects, once per visitor
+     each: a small carved stele whose pediment points at the ring, the ring resting in its place (.peek) while it shows;
+     honed stone (the pills' grain, a top light), cut corners, the inner line and tympanum incised. In and out in the
+     text's blotches; its padding is room for the shadow inside the blotches' mask */
+  #pd .pd-tip { position: fixed; z-index: 7; left: 0; top: 0; padding: 36px; pointer-events: none; }
+  #pd .pd-tip-s { position: relative; filter: drop-shadow(0 10px 14px rgba(15, 15, 15, 0.15)) drop-shadow(0 1px 1px rgba(15, 15, 15, 0.1)); }
+  #pd .pd-tip-bg { position: absolute; inset: 0; background: ${GRAIN}, linear-gradient(180deg, #f3f2ef 0%, #ecebe9 55%, #e1dfdb 100%); }
+  #pd .pd-tip-l { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+  #pd .pd-tip-c { position: relative; box-sizing: border-box; max-width: calc(100vw - 32px); display: flex; align-items: center; gap: 14px; padding: 12px 12px 12px 18px; pointer-events: auto; }
+  #pd .pd-tip.up .pd-tip-c { padding-top: 21px; } #pd .pd-tip.down .pd-tip-c { padding-bottom: 21px; } #pd .pd-tip.left .pd-tip-c { padding-left: 25px; }
+  #pd .pd-tip.out .pd-tip-c { pointer-events: none; }
+  #pd .pd-tip circle { fill: none; stroke-width: 1.5; }
+  #pd .pd-tip-t { min-width: 0; display: flex; flex-direction: column; gap: 2px; font: 400 12px/16px 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; letter-spacing: 0; color: #6f6a62; }
+  #pd .pd-tip-t b { font-weight: 400; white-space: nowrap; letter-spacing: 0.04em; text-transform: uppercase; color: rgba(29, 27, 24, 0.88); }
+  #pd .pd-tip-d { flex: none; width: 1px; height: 28px; background: rgba(29, 27, 24, 0.14); box-shadow: 1px 0 0 rgba(255, 255, 255, 0.85); }
+  :is(#pd, #pd-bar) .ps-pull.pd-ease { transition: transform .5s cubic-bezier(.2, .7, .2, 1), opacity .4s ease; }   /* (the ring easing up to rest by its tip, or away after) */
+  :is(#pd, #pd-bar) .ps-pull-l { margin: 0; padding: 4px 0; border: 0; background: none; display: flex; align-items: baseline; gap: 8px; min-width: 0; white-space: nowrap; font: inherit; color: inherit; cursor: default; }   /* (one line, the ring at its left: (o) NEXT PROJECT · BEAM) */
+  :is(#pd, #pd-bar) .ps-pull-l b { min-width: 0; overflow: hidden; text-overflow: ellipsis; }   /* (a long name on a phone: cut short, never wrapped) */
+  :is(#pd, #pd-bar) .ps-pull-l span::after { content: '·'; margin-left: 8px; color: rgba(29, 27, 24, 0.35); }
+  :is(#pd, #pd-bar) .ps-pull-l span { font: 400 12px/16px 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; letter-spacing: 0.04em; text-transform: uppercase; color: rgba(29, 27, 24, 0.5); }
+  :is(#pd, #pd-bar) .ps-pull-l b { font: 400 12px/16px 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; letter-spacing: 0.04em; text-transform: uppercase; color: rgba(29, 27, 24, 0.88);
     transition: transform .2s ease; }
   /* the ring (fahmi's pick, Nov 29: Figma "Project pull · G × button" 594:216): a flat round button made like the bar's x
      (29 px, #ebe9e5, the same hairline shadow) with an arrow in it, down for the next, up for the previous; the dark
      ring fills around its edge from the top; full, the button is pressed (#e3e1dc) as that project opens */
-  #pd .ps-pull-b { position: relative; flex: none; width: 29px; height: 29px; border-radius: 50%; display: grid; place-items: center;
+  :is(#pd, #pd-bar) .ps-pull-b { position: relative; flex: none; width: 29px; height: 29px; border-radius: 50%; display: grid; place-items: center;
     background: #ebe9e5; box-shadow: 0 0 0.5px rgba(0, 0, 0, 0.3), 0 1px 1.5px rgba(0, 0, 0, 0.05); color: #837e78; }
-  #pd .ps-pull.full .ps-pull-b { background: #e3e1dc; color: #34312c; }
-  #pd .ps-pull-r { position: absolute; inset: 0; display: block; transform: rotate(-90deg); }
-  #pd .ps-pull-a { position: relative; display: block; }
-  #pd .ps-pull circle { fill: none; stroke-width: 1.5; }
-  #pd .ps-pull-t { stroke: rgba(29, 27, 24, 0.08); }
-  #pd .ps-pull-f { stroke: #34312c; stroke-dasharray: 86.39; stroke-dashoffset: 86.39; }
+  :is(#pd, #pd-bar) .ps-pull.full .ps-pull-b { background: #e3e1dc; color: #34312c; }
+  :is(#pd, #pd-bar) .ps-pull-r { position: absolute; inset: 0; display: block; transform: rotate(-90deg); }
+  :is(#pd, #pd-bar) .ps-pull-a { position: relative; display: block; }
+  :is(#pd, #pd-bar) .ps-pull circle { fill: none; stroke-width: 1.5; }
+  :is(#pd, #pd-bar) .ps-pull-t { stroke: rgba(29, 27, 24, 0.08); }
+  :is(#pd, #pd-bar) .ps-pull-f { stroke: #34312c; stroke-dasharray: 86.39; stroke-dashoffset: 86.39; }
   /* its bar (fahmi's Figma 501:16, Frame 1 508:1927): a 56 px band at the top, two panels on a darker base,
      2 px apart and 2 px clear of the page under them (the page starts at 58). Left: the project's number (a 20 px box)
      and name, cut short before the right panel; right: Visit site (once past the intro) and x, 24 px in, 12 apart.
@@ -276,14 +302,27 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     /* (phones: the same 56 px bar and 2 px strip, 16 px in) */
     #pd-bar.pd-story h1 { padding: 8px 16px; }
     #pd-bar.pd-story .pd-bar-r { padding: 12px 16px; }
-    #pd .ps-beat { min-height: 0; padding: 50px 16px 14px; flex-direction: column; gap: 40px; }
-    #pd .ps-left { flex-direction: column-reverse; }
-    #pd .ps-two { flex-direction: column; gap: 56px; width: 100%; }
+    /* (fahmi, Dec 2 23:07 / 23:52 recordings) every part's text comes first, above its picture(s), and the gaps group
+       them: text to its picture 24, picture to its caption 8, the two pictures of a pair 32, one part to the next 96 */
+    #pd .ps-beat { min-height: 0; padding: 48px 16px; flex-direction: column; gap: 24px; }
+    #pd .ps-left { flex-direction: column; }
+    #pd .ps-right .ps-col { order: -1; }
+    #pd .ps-two { flex-direction: column; gap: 32px; width: 100%; }
     #pd .ps-item, #pd .ps-row .ps-item { width: 100%; margin-left: 0; }
     #pd .ps-col { flex: none; }
     #pd .ps-rows { padding: 16px 16px 0; }
-    #pd .ps-rows { gap: 100px; }
-    #pd .ps-row { flex-direction: column; gap: 100px; }
+    #pd .ps-rows { gap: 96px; }
+    #pd .ps-row { flex-direction: column; gap: 96px; }
+    /* (fahmi, Dec 2 22:30 / 22:40 recordings at 393) the side lines take the screen's width (their 440 px let the whole
+       page pan sideways: captions cut, visuals off-centre), and nothing may pan it sideways again; the captions in the
+       flow, centred, close under their picture, 40 px before what follows (they sat 4 px over the next line and read as
+       one with it); room under the last one (it sat under the footer band) */
+    #pd { overflow-x: hidden; }
+    #pd .ps-col { width: 100%; }
+    #pd .ps-cap { position: static; margin-top: 8px; text-align: center; white-space: normal; }
+    /* (fahmi, Dec 3: the story lines' enters are set for desktop; on a phone they wrap on their own) */
+    #pd .ps-line { white-space: normal; }
+    #pd .ps-rows { padding-top: 48px; padding-bottom: 64px; }
   }
   @media (max-width: 759px) {
     #pd-bar { top: 2px; }
@@ -294,8 +333,9 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     #pd .pd-row .pd-tile { aspect-ratio: 734 / 585; }
   }
 `;
+  style.textContent += STONE_CSS;
   // (every #pd rule also holds for a page sliding out (.pd-ghost, goTo): the same look while it leaves)
-  style.textContent = style.textContent.replace(/#pd(?![-\w])/g, ':is(#pd, .pd-ghost)');
+  style.textContent = style.textContent.replace(/#pd(?![-\w])/g, ':is(#pd, .pd-ghost)') + STONE_PROP;
   document.head.appendChild(style);
 
   const el = document.createElement('div');
@@ -523,10 +563,16 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     return im.decode().then(() => { realImgs.set(slug, im); for (const k of [...realCache.keys()]) if (k.startsWith(slug + '-')) realCache.delete(k); },
       () => { if (!have) delete realCovers[slug]; });
   };
-  const coversReady = heroGate.then(() => fetch('/projects/covers.json')).then((r) => (r.ok ? r.json() : {})).then((j) => {
-    realCovers = j || {};
-    return Promise.all(Object.keys(realCovers).map(loadCover));
-  }, () => {});
+  // (fahmi, Dec 3 14:48 "the image still looks like skeleton": the room's first card showed its dark stand-in, then its
+  // picture popped in) the covers of the cards the room shows first (the first set) load at once, alongside the hero,
+  // and the Home preloader counts them and opens only once they are in (core/load-progress.js pagePictures), so the room
+  // is drawn with its real pictures from the start. The others still wait for the hero (core/hero-gate.js), as before.
+  const firstKey = sets[0][0], firstN = typeof count === 'function' ? count(firstKey) : count;
+  const isFirst = (slug) => { const m = /^([a-z]+)-(\d+)$/.exec(slug); return !!m && m[1] === firstKey && +m[2] <= firstN; };
+  const coversJson = fetch('/projects/covers.json').then((r) => (r.ok ? r.json() : {})).then((j) => { realCovers = j || {}; return realCovers; }, () => ({}));
+  const firstCovers = coversJson.then((c) => Promise.all(Object.keys(c).filter(isFirst).map((slug) => pagePictures.add('cover:' + slug, COVER_BYTES, loadCover(slug)))));
+  const coversReady = Promise.all([firstCovers, heroGate.then(() => coversJson)])
+    .then(([, c]) => Promise.all(Object.keys(c).filter((slug) => !isFirst(slug)).map(loadCover)), () => {});
   // the real projects' first-row tile stills (a few small images, the ones an open's picture shows), in idle time
   // once the covers are in: so an open's picture has them however it is opened (no hover, a tap)
   coversReady.then(() => (window.requestIdleCallback || setTimeout)(() => { for (const slug of realSlugs) preloadStills(slug, { first: true }); }, { timeout: 3000 }));
@@ -612,7 +658,9 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   // element in order (backgrounds, borders with their radii, the icon's dotted halo, the text word by word at the
   // positions the browser gave it). live: the page is open, as it is scrolled; otherwise it is laid out unseen.
   const wallImg = new Image(); let wallReady = Promise.resolve();
-  if (wall) wallReady = heroGate.then(() => { wallImg.src = wall; return wallImg.decode(); }).catch(() => {});   // (the hero first: core/hero-gate.js)
+  if (wall) { wallImg.src = wall; wallReady = pagePictures.add('room-wall', WALL_BYTES, wallImg.decode().catch(() => {})); }   // (Dec 3: at once, with the first covers)
+  const firstReady = Promise.all([wallReady, firstCovers]).catch(() => {});
+  firstReady.then(() => pagePictures.done());
   const rgba = (c) => { const m = /rgba?\(([^)]+)\)/.exec(c || ''); if (!m) return null; const v = m[1].split(/[ ,/]+/).filter(Boolean).map(Number); return v.length < 4 ? [...v, 1] : v; };
   // the page's elements in order, for its picture: a real project's tiles count as their panels only (the figure, and
   // a Beam tile's preview panel), as the gallery's shell has them, and the live cover not at all, so the close's
@@ -686,7 +734,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     requestAnimationFrame(() => warm(p.slug).then(({ m, parts }) => requestAnimationFrame(() => {
       if (live !== t || !cur || cur.slug !== p.slug) return;
       t.ctl = m.createLive({ parts, coverBox: el.querySelector('.pd-img'), size: info.cover, place: coverPlace, panel: info.panel,
-        gallery: el.querySelector('section.pw-gal'), scroller: el });
+        gallery: el.querySelector('section.pw-gal'), scroller: el, eager: zoomTiles(p.slug) });   // (the magnifier's: built at once)
       const box = t.ctl.box;
       box.style.visibility = 'hidden';
       Promise.all([...box.querySelectorAll('img')].map((i) => i.decode().catch(() => {}))).then(() => requestAnimationFrame(() => {
@@ -721,6 +769,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   // as fast as it winds), held only REV_HOLD_MS after that; let go, held HOLD_MS, then the page eases back from where it
   // is (ease-out cubic, SETTLE_MS + SETTLE_PER_MS for a full pull's 140 px), the ring and its name following
   const UNWIND_PX = 260, REV_HOLD_MS = 150, SETTLE_MS = 250, SETTLE_PER_MS = 200;
+  const PULL_BAR = 40, BAR_IN = 0.35;                // (fahmi, Dec 2) the previous ring in the bar: the page's most move then; the ring is down in the bar by this much of the pull
   const offOf = (v) => PULL_TOP * (1 - (1 - v) * (1 - v)), vOf = (off) => 1 - Math.sqrt(Math.max(0, 1 - off / PULL_TOP));
   const UNWIND_TAU = 0.06;                           // (s: an unwind's wheel steps followed smoothly, not stepped)
   const mkPull = (dir) => ({ dir, v: 0, ring: null, armed: false, last: 0, prev: 0, edgeAt: 0, input: 0, hold: HOLD_MS, settle: null, goal: null, t: 0, raf: 0 });
@@ -733,12 +782,16 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     // its sound (fahmi, Nov 26): an inhale following the ring from rest; let go, it fades; full, a bell (goTo)
     if (q.v > 0 && !q.snd && was === 0) q.snd = sound.pull();
     if (q.snd) { if (q.v > 0) q.snd.set(q.v); else { q.snd.release(); q.snd = null; } }
-    const px = (o) => (reducedMotion ? 0 : PULL_TOP * (1 - (1 - o.v) * (1 - o.v)));
+    const px = (o) => (reducedMotion ? 0 : (o.inBar ? PULL_BAR : PULL_TOP) * (1 - (1 - o.v) * (1 - o.v)));
     el.style.setProperty('--pull', (px(pulls.prev) - px(pulls.next)).toFixed(1) + 'px');   // (the page with the pull: down at the top, up at the end)
+    if (q.peek && q.v === 0 && was > 0 && tip.q !== q) { peek(q, false); return; }   // (a pull that began under a tip, back at rest: its ring eases away)
+    if (q.v > 0 && tip.el) tipOff(tip.q === q);         // (a pull starts: its tip goes, done for good when it is that way)
     if (!q.ring) return;
-    const h = q.ring.offsetHeight || 90, p = px(q), y = reducedMotion ? (q.v > 0 ? 0 : h) : Math.max(0, h - p);
+    const h = q.inBar ? 56 : q.ring.offsetHeight || 90, p = px(q);
+    // (in the bar: down from the window's top edge by BAR_IN of the pull, easing out, then the ring fills where it is)
+    const y = q.peek ? 0 : reducedMotion ? (q.v > 0 ? 0 : h) : q.inBar ? h * Math.pow(1 - Math.min(1, q.v / BAR_IN), 3) : Math.max(0, h - p);
     q.ring.style.setProperty('--ring-y', (q.dir < 0 ? -y : y).toFixed(1) + 'px');
-    q.ring.style.setProperty('--ring-o', Math.min(1, q.v * 2.5).toFixed(3));
+    q.ring.style.setProperty('--ring-o', q.peek ? '1' : Math.min(1, q.v * 2.5).toFixed(3));
     q.ring.querySelector('.ps-pull-f').style.strokeDashoffset = (RING * (1 - q.v)).toFixed(2);
     q.ring.classList.toggle('full', q.v >= 1);   // (full: the button pressed, as that project opens)
   }
@@ -797,7 +850,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     }
     close({ fromHistory: true, animate: false });
     history.replaceState(was ? { pd: next.slug } : null, '', '#project/' + next.slug);
-    show(next, { push: false }); pushed = was;
+    show(next, { push: false }); pushed = was; tip.back = dir > 0;
     el.style.overflowY = 'hidden'; clearTimeout(goTo.hold);
     const done = () => {
       document.documentElement.classList.remove('project-vt-close');
@@ -808,6 +861,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
       crinkleHold = performance.now() + 1500;          // (the pull's own wheel momentum scrolling the new page on: no crinkle)
       // (the push's own momentum would scroll the new page on: it starts at its top, held there a moment)
       goTo.hold = setTimeout(() => { el.style.overflowY = ''; }, 300);
+      setTimeout(() => { if (cur === next) tipCheck(); }, 350);   // (fahmi, Dec 2: arrived by a pull, at the top: the way back)
     };
     if (!ghost) { done(); return; }
     pull.going = true; goTo.busy = true;               // (no input, no close, while it slides)
@@ -864,38 +918,19 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   };
   el.addEventListener('touchend', touchUp, { passive: true });
   el.addEventListener('touchcancel', touchUp, { passive: true });
-  // the showcase's cursor water on the page's pictures (fahmi, Nov 25; core/water-tile.js): the cover (on a story page
-  // only while its intro is not over it) and the visuals, by their stills; not the ones that keep moving (their still,
-  // the first frame, would show a jump): Beam's upload, Bifrost's hero, background, binary wave and carousel. Only
-  // while the page is open and still (not while it scrolls, opens or closes).
-  const STILL_ONLY = { 'selected-01': ['14'], 'selected-02': ['motion-02', 'motion-03', 'motion-12', 'motion-04'] };
-  let scrolledAt = 0, storyTiles = null;
-  heroGate.then(() => fetch('/projects/story-tiles.json')).then((r) => (r.ok ? r.json() : null)).then((j) => { storyTiles = j; }, () => {});
-  const stills = new Map();                              // src -> its Image (loading or loaded)
-  const storyStill = (src) => { let i = stills.get(src); if (!i) { i = new Image(); i.decoding = 'async'; i.src = src; stills.set(src, i); } return i.complete && i.naturalWidth ? i : null; };
+  // the showcase's cursor water on the page's cover (fahmi, Nov 25; core/water-tile.js), on a story page only while its
+  // intro is not over it. The cover alone (fahmi, Dec 2: on the visuals "I feel that effect annoy when see the project
+  // details, leave for the cover"; public/projects/story-tiles.json and its stills are unused since). Only while the page
+  // is open and still (not while it scrolls, opens or closes).
+  let scrolledAt = 0;
   const water = createWaterTiles({
     targets: () => {
-      if (!cur || el.hidden) return [];
-      const out = [], skip = STILL_ONLY[cur.slug] || [];
+      if (!cur || el.hidden || storyOf(cur)) return [];   // (none on the story pages, whose covers crumble: fahmi, Dec 3)
       const pi = el.querySelector('.pd-img'), big = pi && pi.querySelector('canvas.pd-big');
-      if (big && (!reveal || reveal.p === 0)) out.push({ el: pi, src: () => big });
-      // a story page's visuals: their own pictures as laid out there (tools/capture_story_stills.mjs, one set at a
-      // 2048 px window: they keep their proportions at every width), each loaded the first time it is hovered
-      if (el.classList.contains('pd-story')) {
-        const set = storyTiles && storyTiles[cur.slug]; if (!set) return out;
-        for (const f of el.querySelectorAll('.ps-gal figure[data-tile]')) {
-          const k = f.dataset.tile; if (skip.includes(k) || !set.keys.includes(k)) continue;
-          out.push({ el: f, src: () => storyStill(`/projects/${cur.slug}/story-${set.width}/${k}.webp`) });
-        }
-        return out;
-      }
-      for (const f of el.querySelectorAll('figure[data-tile]')) {
-        if (skip.includes(f.dataset.tile)) continue;
-        const img = f.querySelector('img.pw-still'); if (img) out.push({ el: f, src: () => img });
-      }
-      return out;
+      return big && (!reveal || reveal.p === 0) ? [{ el: pi, src: () => big }] : [];
     },
-    allowed: () => !!cur && !el.hidden && !el.classList.contains('pd-closing') && performance.now() - scrolledAt > 150,
+    allowed: () => !!cur && !el.hidden && !el.classList.contains('pd-closing') && performance.now() - scrolledAt > 150
+      && (!reveal || reveal.p === 0),                     // (never under the intro: stirred, then scrolled away, it would bring the cover back behind the text)
     zIndex: 40,                                          // (over the page, under its bar: a picture scrolled under it stays under it)
   });
   el.addEventListener('scroll', () => {
@@ -904,6 +939,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     revealAt();
     secsAt();
     barVisit();
+    tipScroll();
   }, { passive: true });
 
   // the bar's Visit site: only once the intro's own pill (.ps-visit) has gone up under the bar; back up, gone again
@@ -913,7 +949,119 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     const on = !iv || iv.getBoundingClientRect().bottom < barH();
     v.classList.toggle('on', on); v.parentElement.parentElement.classList.toggle('on', on);   // (the panel widens with it: .pd-bar-vw)
   }
+  // (fahmi, Dec 2) the previous ring's place: in the bar's empty middle when it fits there, 16 px clear of the name and
+  // of the right panel at its widest (Visit site on); else under the bar in the page, as before
+  function fitsBar(w) {
+    const name = bar.querySelector('.pd-bar-name'), r = bar.querySelector('.pd-bar-r');
+    if (!name || !r || !bar.classList.contains('pd-story')) return false;
+    const vw = bar.querySelector('.pd-bar-vw'), visit = bar.querySelector('.pd-bar-visit'), b = bar.getBoundingClientRect(), mid = b.left + b.width / 2;
+    const right = r.getBoundingClientRect().left - (vw && visit && !vw.classList.contains('on') ? visit.offsetWidth + 12 : 0);
+    return mid - w / 2 >= name.getBoundingClientRect().right + 16 && mid + w / 2 <= right - 16;
+  }
+  function placePrev() {
+    const q = pulls.prev, ring = q.ring;
+    for (const r of bar.querySelectorAll('.ps-prev')) if (r !== ring) r.remove();
+    if (!ring) { q.inBar = false; return; }
+    const inBar = fitsBar(ring.offsetWidth);
+    if (inBar !== (ring.parentNode === bar)) { ring.style.removeProperty('--ring-y'); (inBar ? bar : el).appendChild(ring); }
+    q.inBar = inBar; pullSet(q, q.v);
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (cur) placePrev(); });
+  // (fahmi, Dec 2: Figma 813:815, his pick A "Stele") how to reach the other projects, pointing at the place, once per
+  // visitor each (the browser remembers): the next tip when a page's end is reached and the page rests there (beside the
+  // ring, or above it where there is no room: phones), the back tip after a next pull lands (under the previous ring).
+  // Its ring rests in its place while it shows (q.peek). Done for good once the visitor pulls that way or taps Okay;
+  // scrolled away from that edge instead, it goes, and comes back the next time
+  const TIP = { next: 'pd-tip-next', prev: 'pd-tip-prev' }, TIP_REST_MS = 350, TIP_IN = 0.7, TIP_OUT = 0.45, TIP_PAD = 36;
+  const tip = { el: null, q: null, key: '', t: 0, done: {}, back: false };   // (back: this page was reached by the next pull)
+  const tipSeen = (key) => { if (tip.done[key]) return true; try { return localStorage.getItem(key) === '1'; } catch (e) { return false; } };
+  const tipMark = (key) => { tip.done[key] = true; try { localStorage.setItem(key, '1'); } catch (e) { /* (private window: this visit only) */ } };
+  function peek(q, on) {                              // the ring up in its place (or away again), eased; then it follows the pull as ever
+    if (!q.ring || !!q.peek === on) return;
+    q.peek = on; const r = q.ring;
+    r.classList.add('pd-ease'); clearTimeout(r.__ease); r.__ease = setTimeout(() => r.classList.remove('pd-ease'), 520);
+    pullSet(q, q.v);
+  }
+  // the stele (Figma 813:758 / :777 / :796): cut corners (5), a pediment on the pointing side (P high, hw half wide, at a
+  // along that side), its tympanum and the inner line incised (a groove, its light edge under it); u along the pointing
+  // side, v across it
+  function stele(W, H, mode, a) {
+    const left = mode === 'left', L = left ? H : W, D = left ? W : H, P = left ? 7 : 9, hw = left ? 18 : 26, c = 5, i = 4, ci = 3;
+    a = Math.max(c + hw, Math.min(L - c - hw, a));
+    const map = (pts) => pts.map(([u, v]) => (mode === 'up' ? [u, v] : mode === 'down' ? [u, D - v] : [v, u]));
+    const r2 = (n) => Math.round(n * 100) / 100;
+    const edge = (e) => map([[c, P + e], [a - hw, P + e], [a, e], [a + hw, P + e], [L - c, P + e], [L - e, P + c], [L - e, D - c], [L - c, D - e], [c, D - e], [e, D - c], [e, P + c]]);
+    const ta = 4.8, tw = (P + i - ta) * hw / P;
+    const rect = map([[i + ci, P + i], [L - i - ci, P + i], [L - i, P + i + ci], [L - i, D - i - ci], [L - i - ci, D - i], [i + ci, D - i], [i, D - i - ci], [i, P + i + ci]]);
+    const tym = map([[a - tw, P + i], [a, ta], [a + tw, P + i]]);
+    const d = (pts, close, dx = 0, dy = 0) => 'M' + pts.map(([x, y]) => r2(x + dx) + ' ' + r2(y + dy)).join('L') + (close ? 'Z' : '');
+    return {
+      clip: 'polygon(' + edge(0).map(([x, y]) => r2(x) + 'px ' + r2(y) + 'px').join(', ') + ')',
+      svg: `<svg class="pd-tip-l" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" fill="none" aria-hidden="true">`
+        + `<path d="${d(rect, true, 0.5, 1)}${d(tym, false, 0.5, 1)}" stroke="#fff" stroke-opacity=".85"/>`
+        + `<path d="${d(rect, true)}${d(tym, false)}" stroke="#1d1b18" stroke-opacity=".15"/>`
+        + `<path d="${d(edge(0.5), true)}" stroke="#1d1b18" stroke-opacity=".18"/></svg>`,
+    };
+  }
+  function tipOn(q) {
+    const key = q === pulls.next ? TIP.next : TIP.prev;
+    if (!cur || !q.ring || tip.el || tipSeen(key) || q.v > 0 || pull.going || el.hidden) return;
+    const next = q === pulls.next;
+    const t = document.createElement('div'); t.className = 'pd-tip'; t.setAttribute('role', 'note');
+    t.innerHTML = `<div class="pd-tip-s"><div class="pd-tip-bg"></div><div class="pd-tip-c">${RING_SVG(next ? ARROW_DOWN : ARROW_UP)}`
+      + `<span class="pd-tip-t"><b>${next ? 'Next project' : 'Previous project'}</b><span>${next ? 'Keep scrolling past the end' : 'Pull down at the top to go back'}</span></span>`
+      + '<i class="pd-tip-d"></i><button type="button" class="stone stone-talk pd-tip-ok"><span>Okay</span></button></div></div>';
+    t.querySelector('.ps-pull-f').style.strokeDashoffset = (RING / 2).toFixed(2);   // (half full, as in the card: what a pull does)
+    t.querySelector('.pd-tip-ok').addEventListener('click', () => tipOff(true));
+    hideText(t); el.appendChild(t);
+    tip.el = t; tip.q = q; tip.key = key;
+    tipPlace();                                       // (measured before the ring eases up: its rect less its slide is its rest)
+    peek(q, true);
+    if (reducedMotion) showText(t); else revealText(t, 1, () => {}, TIP_IN);
+  }
+  function tipPlace() {                               // where its ring rests (its rect less the slide it is in now)
+    const t = tip.el, q = tip.q; if (!t || !q || !q.ring) return;
+    const s = t.querySelector('.pd-tip-s'), vw = window.innerWidth;
+    const ry = parseFloat(q.ring.style.getPropertyValue('--ring-y')) || 0;
+    const rest = (n) => { const r = n.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top - ry, b: r.bottom - ry }; };
+    const btn = rest(q.ring.querySelector('.ps-pull-b')), lab = rest(q.ring.querySelector('.ps-pull-l'));
+    const cx = (btn.l + lab.r) / 2;
+    // (fahmi, Dec 2 18:27: "not at the left or right side, make it top or bottom") over the next ring, under the previous
+    const mode = q === pulls.next ? 'down' : 'up';
+    t.className = 'pd-tip ' + mode;
+    const W = s.offsetWidth, H = s.offsetHeight;
+    const x = Math.max(16, Math.min(vw - 16 - W, cx - W / 2)), a = cx - x;
+    const y = mode === 'down' ? btn.t - 8 - H : q.inBar ? bar.getBoundingClientRect().bottom + 2 : btn.b + 8;
+    const sh = stele(W, H, mode, a);
+    t.querySelector('.pd-tip-bg').style.clipPath = sh.clip;
+    const old = s.querySelector('.pd-tip-l'); if (old) old.remove();
+    s.querySelector('.pd-tip-c').insertAdjacentHTML('beforebegin', sh.svg);
+    t.style.transform = `translate(${Math.round(x - TIP_PAD)}px, ${Math.round(y - TIP_PAD)}px)`;
+  }
+  function tipOff(mark = false, now = false) {
+    clearTimeout(tip.t); tip.t = 0;
+    const t = tip.el, q = tip.q; if (!t) return;
+    if (mark) tipMark(tip.key);
+    tip.el = null; tip.q = null;
+    if (q && q.v === 0) peek(q, false);              // (pulling: its ring stays up through that pull, away once it rests: pullSet)
+    if (now || reducedMotion) { t.remove(); return; }
+    t.classList.add('out');
+    revealText(t, -1, () => t.remove(), TIP_OUT);
+  }
+  // (fahmi, Dec 2 18:15 + 18:25) the page resting at either end: the next tip at the end; the back tip at the top, but
+  // only on a page reached by the next pull ("after go to the next page the previous info appear, not at the first time")
+  function tipCheck() {
+    tip.t = 0;
+    if (!cur || pull.going || tip.el || el.hidden) return;
+    if (atEnd() && el.scrollTop > 0) tipOn(pulls.next); else if (atTop() && tip.back) tipOn(pulls.prev);
+  }
+  function tipScroll() {                             // scrolled away from its edge: it goes (to come back there); at an edge: a moment's rest, then its tip
+    clearTimeout(tip.t); tip.t = 0;
+    if (tip.el) { if (tip.q === pulls.next ? !atEnd() : el.scrollTop > 40) tipOff(); else return; }
+    if (atEnd() || atTop()) tip.t = setTimeout(tipCheck, TIP_REST_MS);
+  }
   function storyOff() {
+    tipOff(false, true);
     secsOff();
     if (beatIo) { beatIo.disconnect(); beatIo = null; }
     if (reveal) { reveal.destroy(); reveal = null; }
@@ -924,12 +1072,13 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     storyOff();
     // every page: the rings, the name, the sections and their marks
     pulls.next.ring = el.querySelector('.ps-next'); pulls.prev.ring = el.querySelector('.ps-prev'); pullSet(pulls.next, 0); pullSet(pulls.prev, 0);
+    placePrev();
     pull.lock = performance.now() + LOCK_MS; pull.rested = false;
     secsOn();
     const info = storyOf(p); bar.classList.toggle('ps-on', !!info);
     if (!info) return;
     const box = el.querySelector('.ps-cover');
-    if (box) reveal = createStoryReveal({ box, cover: box.querySelector('.pd-img'), paras: info.description || [], visit: box.querySelector('.ps-visit'), reducedMotion });
+    if (box) reveal = createStoryReveal({ box, cover: box.querySelector('.pd-img'), paras: info.description || [], visit: box.querySelector('.ps-visit'), reducedMotion, page: el, burn: p.slug });   // (the covers story-reveal.js has holes for)
     revealAt();
     barVisit();
     const beats = el.querySelectorAll('.ps-beat'); if (!beats.length) return;
@@ -937,7 +1086,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     beatIo = new IntersectionObserver((es) => { for (const e of es) if (e.isIntersecting) { e.target.classList.add('in'); beatIo.unobserve(e.target); } }, { root: el, threshold: 0.4 });
     for (const b of beats) beatIo.observe(b);
   }
-  window.addEventListener('resize', () => { if (cur) { setStoryBox(cur); if (reveal) { reveal.resize(); revealAt(); } secsMeasure(); secsAt(); } }, { passive: true });
+  window.addEventListener('resize', () => { if (cur) { setStoryBox(cur); if (reveal) { reveal.resize(); revealAt(); } secsMeasure(); secsAt(); placePrev(); tipPlace(); } }, { passive: true });
 
   // ---------------------------------------------------------------- the story's sections (fahmi, Nov 25)
   // Every beat and every row is a screen of its own. As one leaves the middle of the window it slides up (SEC_Y px) and
@@ -950,6 +1099,9 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   // bottom edge goes from EDGE of a window down to the top. Whatever is in the middle is always clear. Not the first
   // section (the cover and its intro: their own motion) nor the last (the page's end stays still).
   const SEC_Y = 100, EDGE = 0.3;
+  // (fahmi, Dec 2 22:40 "some content look running in the place") on a phone 100 px is an eighth of the screen: the
+  // sections moved against the finger. Phones scroll them as they are (the texts still carve in)
+  const SEC_PHONE = matchMedia('(max-width: 759px)');
   let secs = [], secTop = [], secH = [], secNav = null, secRaf = 0, secCur = -1, crinkleHold = 0;
   function secsMeasure() {
     if (!secs.length) return;
@@ -965,7 +1117,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     secs.forEach((s, i) => {
       const dist = secTop[i] + secH[i] / 2 - mid;
       if (Math.abs(dist) < bd) { bd = Math.abs(dist); best = i; }
-      if (reducedMotion || i === 0 || i === last || s.classList.contains('pd-hero')) return;
+      if (reducedMotion || SEC_PHONE.matches || i === 0 || i === last || s.classList.contains('pd-hero')) return;
       const top = secTop[i] - st, bottom = top + secH[i];
       const kin = Math.min(1, Math.max(0, (vh - top) / (EDGE * vh))), kout = Math.min(1, Math.max(0, bottom / (EDGE * vh)));
       const ease = (k) => k * k * (3 - 2 * k), k = ease(Math.min(kin, kout));
@@ -1030,12 +1182,14 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     if (barT.enter && performance.now() - (barT.t0 || 0) < BAR.at * 1000 - 50 && !bar.classList.contains('pd-in')) {
       barIn(false); clearTimeout(barT.x); barT.x = 0; xPlay(bar.querySelector('.pd-x'), 'in');   // (its x turns in once, as the page shows)
     }
-    cur = p; began = null;
+    cur = p; began = null; tip.back = false;
     renderPage(p);
     el.hidden = false; el.scrollTop = 0;
     document.documentElement.classList.add('pd-open');
     bar.querySelector('.pd-x').focus({ preventScroll: true, focusVisible: false });   // (no focus ring unless the keyboard moves it)
     storyOn(p);
+    { const land = (barT.t0 || 0) + (BAR.at + BAR.slide) * 1000 - performance.now(); tip.t = setTimeout(tipCheck, Math.max(600, land + 300)); }   // (opened: at the top once the bar has landed)
+    if (storyOf(p)) stoneOn(el, { now: !!document.querySelector('.pd-ghost') }); else stoneOff(el);
     mountLive(p);
     // (fahmi, Nov 24: the hero text's appear on every text) the page's text blocks come in in blotches as they scroll
     // into view and go out again when scrolled back up past (the bar's label comes in with the bar, begin)
@@ -1047,6 +1201,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     if (el.hidden || !cur || el.classList.contains('pd-closing') || goTo.busy) return;
     const p = cur; cur = null;
     if (live && live.ctl) live.ctl.stop();                            // nothing mounts or unmounts from here
+    if (animate) stoneOff(el);                                        // (the stone fades to the flat wall as the bar lifts)
     if (reveal) reveal.to(0, 0.45);                                   // (a story page: the cover back while it scrolls to its top)
     pull.going = true;
     document.removeEventListener('keydown', onKey);
@@ -1055,6 +1210,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     // (fahmi, Nov 29) animated: the bar slides up first (its text with it), the cover's close starts once it is up;
     // the room's tab comes back 0.47 s into that close (as before). At once otherwise
     barClear(); clearTimeout(barT.x); barT.x = 0;
+    tipOff(false, true);                                              // (a tip: wiped with the page)
     if (animate && btns.length) {
       xPlay(bar.querySelector('.pd-x'), 'out');                         // (its x turns out as the bar lifts)
       bar.classList.remove('pd-in'); bar.classList.add('pd-out');
@@ -1101,5 +1257,5 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   }
 
   const project = (key, n) => { const set = sets.find(([k]) => k === key); return { key, label: set[1], tab: set[2], n, slug: `${key}-${nn(n)}` }; };
-  return { project, begin, coverBox, isStory: (p) => !!storyOf(p), warm: warmUp, isReal: (p) => !!projectInfo(p.slug), firstStills: (p) => preloadStills(p.slug, { first: true }), show, close, paint, parse, coverLight, wallTile, realCanvas, cardCover, get el() { return el; }, get wallReady() { return Promise.all([wallReady, coversReady]); }, setHandOff(fn) { handOff = fn; }, get current() { return cur; } };
+  return { project, begin, coverBox, isStory: (p) => !!storyOf(p), warm: warmUp, isReal: (p) => !!projectInfo(p.slug), firstStills: (p) => preloadStills(p.slug, { first: true }), show, close, paint, parse, coverLight, wallTile, realCanvas, cardCover, get el() { return el; }, get wallReady() { return firstReady; }, setHandOff(fn) { handOff = fn; }, get current() { return cur; } };
 }

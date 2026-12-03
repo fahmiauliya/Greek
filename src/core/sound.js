@@ -8,6 +8,10 @@
 // the room loop, and stays silent where the browser blocks it.
 // The sound icon turns only the room loop on and off; every other sound always plays.
 
+// (fahmi, Dec 2: room sound off for now) false: the room loop never plays, its samples are not made
+// and its icon is not shown; every other sound is as before. Back: true.
+const ROOM_LOOP = false;
+
 const KEY = 'greek-room-loop'; // 'off' when the visitor turned the loop off
 const MASTER = 0.7;
 
@@ -27,7 +31,7 @@ function build(c) {
   NB.white = makeNoise('white', 2); NB.pink = makeNoise('pink', 2); NB.brown = makeNoise('brown', 2);
   R.room = makeVerb(0.7, 3.2, master); R.hall = makeVerb(2.4, 2.2, master);
   LG = ctx.createGain(); LG.gain.value = 1; LG.connect(master);
-  R.loop = makeVerb(3.4, 2.0, LG);
+  if (ROOM_LOOP) R.loop = makeVerb(3.4, 2.0, LG);
 }
 const AC = () => window.AudioContext || window.webkitAudioContext;
 const ready = () => !!ctx && ctx.state === 'running';
@@ -96,7 +100,7 @@ function samples(key, chans, len, mk) {
 }
 function idleMake() {
   if (ctx) return;
-  JOBS.forEach(([key, chans, sec, mk]) => PRE.set(key, job(key, chans, Math.floor(PRE_SR * sec), mk)));
+  JOBS.filter(([key]) => ROOM_LOOP || (key !== 'v3.4' && key !== 'npink13.7')).forEach(([key, chans, sec, mk]) => PRE.set(key, job(key, chans, Math.floor(PRE_SR * sec), mk)));
   const queue = [...PRE.values()];
   const ric = window.requestIdleCallback || (fn => setTimeout(() => fn({ timeRemaining: () => 4 }), 30));
   const step = dl => {
@@ -348,7 +352,7 @@ function lyreHall(r) {
   fill();
 }
 function startLoop() {
-  if (loopRig || loopOff || !ready()) return;
+  if (!ROOM_LOOP || loopRig || loopOff || !ready()) return;
   loopRig = rig(3); lyreHall(loopRig); loopStartedAt = performance.now(); notify();
 }
 function stopLoop() { if (loopRig) { loopRig.stop(0.8); loopRig = null; notify(); } }
@@ -357,6 +361,7 @@ function notify() { const on = !!loopRig; listeners.forEach(fn => { try { fn(on)
 /* ---------- public ---------- */
 function play(name) { if (ready()) SND[name](ctx.currentTime + 0.01); }
 export const sound = {
+  room: ROOM_LOOP,
   // wake: at the reveal's start, tries once to start the engine and the room loop (no sound of its own);
   // silent if the browser blocks it (the first click then starts it)
   wake() {

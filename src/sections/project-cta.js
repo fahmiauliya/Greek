@@ -1,5 +1,12 @@
 // Section part: the call to action at the end of the room's showcase (after the last project card), one full screen tall,
 // on the contact section's column (cta-balloon-wall.js draws it into .cta-bg).
+// (fahmi, Dec 2 11:07 WIB: "im already improve it, i feel this more better, let's try implement it", his frame 760:16397,
+// page Website · Home) the layout now: one group in the middle of the screen (125 px tall, centred both ways): the carved
+// Φ and his sentence, his four links as icons 24 px under it (under the sentence's first letter); 160 px on, the Let's
+// Talk stone, 234 wide (the same stone stretched across, as Figma scales it), LET'S TALK in its middle (no Telegram
+// label), and the email line centred 15 px under it. The top line (Product designer) and the foot (the copyright) are
+// gone. Appear: the Φ and the sentence, the stone 0.1 s later, the links and the email line 0.2 s later. Under 1024 px
+// the stone and the email line go under the sentence. The notes below describe the Dec 1 layout (v3), for its history.
 // (fahmi, Dec 1 21:42 WIB: "go update the CTA to the code") the layout of his Figma frame "CTA · your combine v3 · email
 // copy line" (Portfolio v1.0, page Website · Home, 726:660), measured at 1440 x 900:
 // - the row in the middle, 40 px in from the sides, its top at 416 of 900: on the left the carved Φ (the Greek F, for
@@ -32,13 +39,12 @@
 // The nav is not over this section: its top edge pushes the nav up and off (project-swap.js).
 // The layout before this one (eyebrow, 40 px headline, stone tablet with the F medallion): tmp/bk-0112-cta/.
 import { INTRO_CONTACT, TALK_URL } from './intro-text.js';
-import { hide, show, rowTo } from '../core/blotch-reveal.js';
+import { hide, show, rowTo, setMask, HIDE, blotchAt, blotchInk } from '../core/blotch-reveal.js';
 import { fx5, grain5, lg5, rg5, LOOKS5, K5, W5 } from './game-nav.js';
 
 export const CTA_EMAIL = INTRO_CONTACT.email;                   // (fahmi's own address, Nov 30)
 export const CTA_EMAIL_PLACEHOLDER = !INTRO_CONTACT.email;      // (false now: kept for anything that still reads it)
-const TITLE = ['Whether you need a designer for your product or team,', 'have a question, or just want to say hi'];
-const ROLE = 'Product designer';
+const TITLE = ['Have something to design, build or bring to life?', 'I’d love to hear what you’re working on'];   // (fahmi, Dec 2 11:40 WIB: his pick, option I; from his new About text)
 const MAIL = { ask: 'Prefer email?', act: 'Copy here', done: 'Copied', hold: 1600 };
 const ARRIVE = 0.45, LEAVE = 0.5;                               // the section's top, x the window: arrived at/above; black lifts below
 const UP = 0.06, DOWN = 0.05;                                   // x the window: back up this far = out (0.15 left a lit band under the black); back down this far = in again
@@ -79,8 +85,54 @@ const COPY_ICON = '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" a
   '<path transform="translate(3.33 3.33)" d="M1.04 0L4.79 0C5.37 0 5.83 0.47 5.83 1.04L5.83 4.79C5.83 5.37 5.37 5.83 4.79 5.83L1.04 5.83C0.47 5.83 0 5.37 0 4.79L0 1.04C0 0.47 0.47 0 1.04 0Z"/>' +
   '<path transform="translate(0.83 0.83)" d="M0.83 5.83C0.38 5.83 0 5.46 0 5L0 0.83C0 0.38 0.38 0 0.83 0L5 0C5.46 0 5.83 0.38 5.83 0.83"/></g></svg>';
 const CHECK_ICON = '<svg width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true" focusable="false"><path transform="translate(1.67 2.5)" d="M6.67 0L2.08 4.58L0 2.5" stroke="currentColor" stroke-width=".9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-// the Telegram arrow (8 x 8, the path at 1.5, 1.5)
-const ARROW = '<svg width="8" height="8" viewBox="0 0 8 8" fill="none" aria-hidden="true" focusable="false"><path transform="translate(1.5 1.5)" d="M0 5L5 0M5 0L1 0M5 0L5 4" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+// the email line's "Copy here" <-> "Copied" (fahmi, Dec 2 13:55 WIB: his pick, the ink swap): one clock v, 0 (Copy here) ..
+// SWAP s (Copied), run forwards or back from wherever it is, so a click midway never jumps. The word dissolves in the site's
+// blotches (blotch-reveal.js, drawn 1:1 here: the line is small), then the other blooms in; the underline draws away
+// to the left. (fahmi, 14:03 WIB: "too slow", the text centred, its box a fixed width, the icon in its place) both words sit
+// centred in a box as wide as "Copy here", so the icon never moves: the copy shape goes out where the check comes in
+const SWAP = 0.3, PART = { out: [0, 0.14], line: [0, 0.13], in: [0.14, 0.3], icoOut: [0, 0.14], icoIn: [0.14, 0.29] };
+const within = ([a, b], v) => Math.min(Math.max((v - a) / (b - a), 0), 1), easeIO = (x) => x * x * (3 - 2 * x);
+function inkSwap(mail) {
+  const q = (s) => mail.querySelector(s), act = q('.ce-rest .ce-t'), line = q('.ce-u'), copy = q('.ce-rest svg'), done = q('.ce-done .ce-t'), check = q('.ce-done svg');
+  const at = (f, u) => blotchInk(f[0], f[1], f[2], u) * Math.min(1, u / 0.15);   // (from nothing: the first blotches never pop)
+  const ink = (el, seed) => {            // an element's blotches: paint(u), 0 gone .. 1 whole
+    let w = 0, h = 0, F = null, cv = null, g = null, img = null, even = null;
+    return (u) => {
+      if (u <= 0) { setMask(el, HIDE); return; }
+      if (u >= 1) { setMask(el, ''); return; }
+      const r = el.getBoundingClientRect(), W = Math.max(1, Math.ceil(r.width)), H = Math.max(1, Math.ceil(r.height));
+      if (W !== w || H !== h) {
+        w = W; h = H; F = []; for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) F.push(blotchAt(i * 1.4 + seed * 97, j * 1.4 + seed * 31));
+        cv = document.createElement('canvas'); cv.width = w; cv.height = h; g = cv.getContext('2d'); img = g.createImageData(w, h);
+        even = []; for (let n = 0; n <= 24; n++) { let a = 0; for (const f of F) a += at(f, n / 24); even.push(a / F.length); }   // (how much ink there is at each moment)
+      }
+      let n = 1; while (n < 24 && even[n] < u) n++;          // (on a word this small the blotches would all go in two frames: the ink goes evenly)
+      const x = (n - 1 + Math.min(Math.max((u - even[n - 1]) / Math.max(even[n] - even[n - 1], 1e-4), 0), 1)) / 24;
+      for (let k = 0; k < F.length; k++) img.data[k * 4 + 3] = Math.round(at(F[k], x) * 255);
+      g.putImageData(img, 0, 0); setMask(el, `url(${cv.toDataURL()})`, w, h);
+    };
+  };
+  const pAct = ink(act, 1), pCopy = ink(copy, 2), pDone = ink(done, 3), pCheck = ink(check, 4);
+  let v = 0, to = 0, raf = 0, last = 0;
+  const paint = () => {
+    pAct(1 - within(PART.out, v)); pDone(within(PART.in, v)); pCopy(1 - within(PART.icoOut, v)); pCheck(within(PART.icoIn, v));
+    line.style.clipPath = `inset(0 ${(100 * easeIO(within(PART.line, v))).toFixed(1)}% -4px 0)`;
+  };
+  const rest = () => {                    // at an end: the plain line, as the stylesheet has it
+    raf = 0; mail.classList.remove('swap');
+    for (const el of [act, copy, done, check]) setMask(el, ''); line.style.clipPath = '';
+  };
+  const step = (now) => {
+    v += Math.sign(to - v) * Math.min(Math.abs(to - v), Math.min(now - last, 50) / 1000); last = now;
+    if (v === to) { rest(); return; }
+    paint(); raf = requestAnimationFrame(step);
+  };
+  return (on) => {
+    to = on ? SWAP : 0; mail.classList.toggle('done', on);
+    if (raf || v === to) return;
+    mail.classList.add('swap'); paint(); last = performance.now(); raf = requestAnimationFrame(step);
+  };
+}
 // the carved Φ: GFS Neohellenic 32 (its glyph from Figma 726:667, in its 22 x 33 box), inner shade above, lit edge below
 const PHI = 'M18.94 9.73C18.94 11.75 18.28 13.48 16.96 14.91C15.47 16.51 13.37 17.37 10.66 17.47C10.72 18.52 10.83 19.32 10.98 19.87L8.13 19.87C8.23 19.59 8.34 18.81 8.45 17.5C5.76 17.5 3.64 16.67 2.08 15.01C0.69 13.56 0 11.8 0 9.73C0 7.49 0.68 5.64 2.05 4.19C3.58 2.51 5.71 1.66 8.42 1.66C8.39 1.11 8.3 0.55 8.13 0L10.94 0C10.92 0.32 10.86 0.87 10.75 1.66C13.57 1.66 15.69 2.51 17.12 4.19C18.34 5.6 18.94 7.45 18.94 9.73ZM16.8 9.73C16.84 5.53 14.79 3.39 10.66 3.33C10.63 3.95 10.62 4.8 10.62 5.89C10.62 6.98 10.62 8.3 10.62 9.86L10.62 15.71C12.71 15.71 14.3 15.09 15.39 13.86C16.33 12.79 16.8 11.41 16.8 9.73ZM8.51 15.71L8.51 9.89C8.51 8.01 8.51 6.53 8.51 5.44C8.51 4.35 8.5 3.66 8.48 3.36C6.47 3.36 4.93 3.94 3.84 5.09C2.75 6.22 2.22 7.75 2.24 9.7C2.28 11.45 2.75 12.83 3.65 13.86C4.74 15.09 6.36 15.71 8.51 15.71Z';
 const phiSvg = () => `<svg class="cta-mark" width="22" height="33" viewBox="0 0 22 33" overflow="visible" aria-hidden="true" focusable="false"><defs>` +
@@ -96,6 +148,13 @@ const STONE = {
   marks: { x: 10.97, y: 4.94, d: 'M307.02 2.12L308.86 0M221.57 8.61L224.02 7.1M270.03 24.09L271.97 23.15M204.27 5.7L206.23 4.82M106.63 13.66L109.37 9.6M148.91 11.82L151.96 7.84M174.94 26.46L176.43 24.46M167.65 15.24L169.49 12.33M204.27 11.08L208.75 8.63M197.61 13.7L201.29 11.92M168.75 16.25L170.74 15.31M137.8 21.12L139.71 19.01M220.4 15.05L224.51 12.24M112.69 11.43L117.51 9.23M258.05 3.38L259.94 2.25M0 26.99L2.04 23.77M212.81 14.6L216.03 11.25M229.3 8.43L231.49 5.83M106.9 6.31L108.78 3.65M202.23 9.35L204.68 6.39M118.31 2.96L119.9 0.95M133.17 24.01L136.41 20.85M227.34 2.77L228.97 0.6M202.51 24.23L203.97 22.29M122.48 22.31L125.4 20.13M188.64 16.81L191.85 14.64' },
   cracks: { x: 1.89, y: 1.9, d: 'M205.02 34.26L206.07 31.22L205.18 28.57L207.19 26.2L207.63 23.72L207.39 23.68L206.83 26L204.64 28.43L205.35 31.18L204.2 33.94L205.02 34.26ZM0 22.07L2.83 22.8L4.53 21.61L7.18 22.22L7.24 21.98L4.49 21.19L2.79 22.2L0.22 21.33L0 22.07ZM262.08 0L261.45 2.56L263.13 4.25L262.7 6.27L262.92 6.33L263.49 4.15L261.97 2.44L262.74 0.2L262.08 0Z' },
 };
+// (Dec 2, his frame 760:16397) the stone 234 wide: Figma stretches the instance's vectors across (x times 234 / 352) and
+// leaves its effects as they are, so the paths' x are scaled here and the looks, grain and shadows drawn at 1:1
+const SW = 234, SK = SW / 352;
+const scaleX = (d, k) => { let i = 0; return d.replace(/[MLZ]|\d*\.?\d+/g, (t) => {
+  if (t === 'M' || t === 'L' || t === 'Z') { i = 0; return t; }
+  return i++ % 2 ? t : String(+(+t * k).toFixed(2)); }); };
+for (const o of Object.values(STONE)) { o.x = +(o.x * SK).toFixed(3); o.d = scaleX(o.d, SK); }
 // Rest = the nav's raised (selected) stone, Hover = its hover look, Pressed = its press look (LOOKS5); the slot, the
 // wall crack, the pits, chisel marks and cracks as there; the grain: the Figma set's two layers on the slot and the stone
 function stoneArt() {
@@ -121,7 +180,7 @@ function stoneArt() {
     G(S.pits, lipFill(S.pits.d, L.mlip, 0.2, 0.5, `fill="#000" fill-opacity="${L.pit}"`)) +
     G(S.marks, marks(S.marks.d, L)) +
     G(S.cracks, lipFill(S.cracks.d, L.clip, 0, 0.7, `fill="#000" fill-opacity="${L.crack}"`)) + '</g>').join('');
-  return `<svg class="cs-art" viewBox="0 0 352 38" fill="none" overflow="visible" aria-hidden="true" focusable="false"><defs>${defs.join('')}</defs>` +
+  return `<svg class="cs-art" viewBox="0 0 ${SW} 38" fill="none" overflow="visible" aria-hidden="true" focusable="false"><defs>${defs.join('')}</defs>` +
     G(S.slot, P(S.slot.d, 'fill="url(#c5g-slot)" filter="url(#c5f-slot)"') +
       P(S.slot.d, 'fill="#000" opacity=".45" filter="url(#c5n-slot-d)"') + P(S.slot.d, 'fill="#fff" opacity=".07" filter="url(#c5n-slot-l)"')) +
     G(S.crack, lipFill(S.crack.d, 0.1, 0, 0.7, 'fill="#000" fill-opacity=".82"')) + looks + '</svg>';
@@ -143,27 +202,27 @@ export function createProjectCta({ parent }) {
   #pcta .cta-bg canvas { z-index: 0 !important; }
   #pcta > :not(.cta-bg) { z-index: 1; }
   /* the vignette (Figma 726:664): an ellipse 142% of the section, clear to 60%, rgba(8, 7, 6, .45) at its edge */
-  #pcta .cta-bg::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: var(--wall-a, 1);   /* (comes in with the wall: on the black it would show as a light ring) */
+  #pcta .cta-bg::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; opacity: var(--wall-a, 0);   /* (comes in with the wall: on the black it would show as a light ring. Dec 3: 0 until the wall's code sets it, or it covered the screen for a moment as the section was added, .cta-bg being fixed) */
     background: radial-gradient(ellipse 71.01% 71% at 50% 50%, rgba(8, 7, 6, 0) 0%, rgba(8, 7, 6, 0) 60%, rgba(8, 7, 6, 0.45) 100%); }
-  #pcta .cta-small { margin: 0; font: 400 12px/20px 'Geist', system-ui, sans-serif; letter-spacing: 0.02em; color: rgba(232, 228, 222, 0.5); }
-  /* the row: its 68 px (the sentence's two lines and a 4 px foot) centred, on a whole pixel */
-  #pcta .cta-row { position: absolute; left: 40px; right: 40px; top: calc(50% - 34px); top: round(down, calc(50% - 34px), 1px);
-    display: flex; justify-content: space-between; align-items: flex-start; gap: 24px; }
-  #pcta .cta-lead { display: flex; align-items: flex-start; gap: 20px; }
+  #pcta .cta-small { margin: 0; font: 400 12px/20px 'Geist', system-ui, sans-serif; letter-spacing: 0.02em; color: rgba(232, 228, 222, 0.52); }   /* (.52: 4.5:1 on #101010) */
+  /* the group (Dec 2, Figma 760:16490): its 104 px centred, on a whole pixel (125 in Figma, before the links came closer); the sentence block and the stone 160 px apart */
+  #pcta .cta-row { position: absolute; left: 40px; right: 40px; top: calc(50% - 52px); top: round(down, calc(50% - 52px), 1px);
+    display: flex; justify-content: center; align-items: flex-start; gap: min(160px, calc(100% - 794px)); }
+  #pcta .cta-lead { flex: none; display: flex; flex-direction: column; align-items: flex-start; }
+  #pcta .cta-head { display: flex; align-items: flex-start; gap: 20px; }
+  #pcta .cta-act { flex: none; display: flex; flex-direction: column; align-items: center; gap: 15px; }
   #pcta .cta-mark { display: block; flex: none; width: 22px; height: 33px; overflow: visible; }
   #pcta .cta-title { margin: 0; width: 518px; font: 400 24px/32px 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; letter-spacing: 0;
     color: rgba(236, 232, 226, 0.78); white-space: nowrap; }
   /* the stone: a link to his Telegram */
-  #pcta .cta-stone { position: relative; display: block; flex: none; width: 352px; height: 38px; text-decoration: none; -webkit-tap-highlight-color: transparent; }
+  #pcta .cta-stone { position: relative; display: block; flex: none; width: 234px; height: 38px; text-decoration: none; -webkit-tap-highlight-color: transparent; }
   #pcta .cs-art { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; pointer-events: none; }
   #pcta .cs-look { opacity: 0; transition: opacity .16s ease; }
   #pcta .cs-raised { opacity: 1; }
-  #pcta .cs-face { position: absolute; left: 0.568%; top: 5.263%; width: 98.864%; height: 89.474%; box-sizing: border-box; padding: 0 18px;
-    display: flex; align-items: center; justify-content: space-between; white-space: nowrap;
+  #pcta .cs-face { position: absolute; left: 0; right: 0; top: 5.263%; height: 89.474%; box-sizing: border-box; padding: 0 18px;
+    display: flex; align-items: center; justify-content: center; white-space: nowrap;
     font: 400 12px/14px 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; letter-spacing: 0.6px; text-transform: uppercase; }
   #pcta .cs-talk { color: #ffffff; text-shadow: 0 .75px 1px rgba(0, 0, 0, .75); transition: color .16s ease, text-shadow .16s ease; }
-  #pcta .cs-tg { display: inline-flex; align-items: center; gap: 6px; color: #a8a39b; text-shadow: 0 .75px 0 rgba(255, 255, 255, .06); transition: color .16s ease; }
-  #pcta .cs-tg svg { display: block; flex: none; }
   @media (hover: hover) {
     #pcta .cta-stone:hover .cs-raised { opacity: 0; } #pcta .cta-stone:hover .cs-hover { opacity: 1; }
     #pcta .cta-stone:hover .cs-talk { color: #d9d5ce; text-shadow: 0 .75px 1px rgba(0, 0, 0, .6); }
@@ -173,45 +232,51 @@ export function createProjectCta({ parent }) {
   #pcta .cta-stone:focus-visible .cs-talk { color: #d9d5ce; text-shadow: 0 .75px 1px rgba(0, 0, 0, .6); }
   #pcta .cta-stone:active .cs-raised, #pcta .cta-stone:active .cs-hover { opacity: 0; } #pcta .cta-stone:active .cs-press { opacity: 1; }
   #pcta .cta-stone:active .cs-talk { color: #c4c0b9; text-shadow: 0 .75px 0 rgba(255, 255, 255, .06); }
-  #pcta .cta-stone:active .cs-tg { color: #8a857e; }
-  /* the top line: his role left, the email line right */
-  #pcta .cta-top { position: absolute; left: 40px; right: 40px; top: 41px; display: flex; justify-content: space-between; align-items: center; gap: 16px; }
+  /* the email line, under the stone */
   #pcta .cta-email { display: inline-flex; align-items: center; margin: 0; padding: 0; border: 0; background: none; cursor: pointer;
     font: inherit; letter-spacing: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
   #pcta .ce-a { display: grid; }
   #pcta .ce-s { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 6px; color: rgba(232, 228, 222, 0.82); transition: color .16s ease; }
   #pcta .ce-s svg { display: block; flex: none; }
-  #pcta .ce-w { text-decoration: underline; text-decoration-color: transparent; transition: text-decoration-color .16s ease; }
+  #pcta .ce-w { position: relative; }
+  #pcta .ce-done .ce-w { flex: 1; text-align: center; }   /* ("Copied" centred in "Copy here"'s width: the two share one grid cell, so the check is where the copy icon was) */
+  #pcta .ce-u { position: absolute; left: 0; top: 0; color: transparent; text-decoration: underline; text-decoration-color: transparent; transition: text-decoration-color .16s ease; }   /* (the underline on its own, over the word: it draws away in the swap) */
   #pcta .ce-done, #pcta .cta-email.done .ce-rest { visibility: hidden; }
   #pcta .cta-email.done .ce-done { visibility: visible; }
+  #pcta .cta-email.swap .ce-s { visibility: visible; }   /* (the ink swap under way: its masks show and hide the two) */
   @media (hover: hover) {
-    #pcta .cta-email:not(.done):hover .ce-rest { color: #f8f5f0; } #pcta .cta-email:not(.done):hover .ce-rest .ce-w { text-decoration-color: currentColor; }
+    #pcta .cta-email:hover .ce-rest { color: #f8f5f0; } #pcta .cta-email:hover .ce-rest .ce-u { text-decoration-color: #f8f5f0; }
   }
   #pcta .cta-email:focus { outline: none; }
-  #pcta .cta-email:not(.done):focus-visible .ce-rest { color: #f8f5f0; } #pcta .cta-email:not(.done):focus-visible .ce-rest .ce-w { text-decoration-color: currentColor; }
+  #pcta .cta-email:focus-visible .ce-rest { color: #f8f5f0; } #pcta .cta-email:focus-visible .ce-rest .ce-u { text-decoration-color: #f8f5f0; }
   #pcta .cta-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  /* the foot: the copyright left, the icons right (each in its 29 x 33 cell: the last glyph ends 40 px from the edge) */
-  #pcta .cta-foot { position: absolute; left: 40px; right: 32px; bottom: 40px; height: 20px; display: flex; justify-content: space-between; align-items: center; }
-  #pcta .cta-links { display: flex; gap: 4px; margin: 0; }
+  /* his links (fahmi, Dec 2 14:17 WIB: closer to the sentence, further left): 20 px seen between the sentence's lowest ink
+     and the icons, the first icon's left edge under the H's (each icon sits in its 29 x 33 cell, 8.5 px in) */
+  #pcta .cta-links { display: flex; gap: 4px; margin: 7px 0 0 35px; }
   #pcta .cta-links a { display: block; flex: none; width: 29px; height: 33px; color: rgba(232, 228, 222, 0.5); transition: color .16s ease; -webkit-tap-highlight-color: transparent; }
   #pcta .cta-links a svg { display: block; }
   #pcta .cta-links a[href]:hover, #pcta .cta-links a[href]:focus-visible { color: rgba(244, 241, 236, 0.95); outline: none; }
   #pcta .cta-links a:not([href]) { cursor: default; }
   @media (max-width: 1023px) {
     #pcta .cta-row { top: 50%; transform: translateY(-50%); flex-direction: column; justify-content: flex-start; gap: 32px; }
-    #pcta .cta-stone { margin-left: 42px; }
+    #pcta .cta-act { margin-left: 42px; }
   }
   @media (max-width: 699px) {
-    #pcta .cta-row { left: 24px; right: 24px; top: calc(50% - 40px); gap: 28px; }   /* (clear of the foot's strip) */
-    #pcta .cta-lead { gap: 14px; }
+    /* (fahmi, Dec 2 22:59 WIB: "make the content center align so content more balance") one column on the screen's middle: the Φ, the sentence, his links, the stone, the email line */
+    #pcta .cta-row { left: 24px; right: 24px; gap: 18px; align-items: center; }   /* (28 px seen between the icons' ink and the stone) */
+    #pcta .cta-lead { align-items: center; }
+    #pcta .cta-head { flex-direction: column; align-items: center; gap: 4px; }   /* (16 px seen: the Φ's box has room under its ink) */
     #pcta .cta-mark { width: 19.25px; height: 28.875px; }
-    #pcta .cta-title { width: auto; white-space: normal; font-size: 20px; line-height: 28px; text-wrap: pretty; }
+    #pcta .cta-title { width: auto; white-space: normal; font-size: 20px; line-height: 28px; text-align: center; text-wrap: balance; }
     #pcta .cta-br { display: none; }
-    #pcta .cta-row > .cta-stone { margin-left: 0; width: 100%; max-width: 352px; height: auto; aspect-ratio: 352 / 38; }
-    #pcta .cta-top { left: 24px; right: 24px; top: 24px; }   /* (the nav is pushed off by the section: project-swap.js) */
-    /* the foot on a strip of the room's dark (as before): the copyright left (clear of the sound icon), the icons right */
-    #pcta .cta-foot { left: 0; right: 0; bottom: 0; height: auto; padding: 40px 16px 14px 64px; flex-wrap: wrap; gap: 10px 20px;
-      background: linear-gradient(rgba(29, 27, 24, 0), #1d1b18 36px); }
+    #pcta .cta-links { margin-left: 0; }
+    #pcta .cta-act { margin-left: 0; max-width: 100%; }
+    #pcta .cta-stone { max-width: 100%; height: auto; aspect-ratio: 234 / 38; }
+    /* (fahmi, Dec 3 00:22 WIB: "social button at the CTA mobile put that at the bottom edge") his links on the screen's
+       bottom edge, centred, level with the sound icon (20 px up); the Φ, the sentence, the stone and the email line one
+       group on the middle */
+    #pcta .cta-row { top: 0; bottom: 0; transform: none; justify-content: center; gap: 24px; }
+    #pcta .cta-links { position: absolute; left: 0; right: 0; bottom: 20px; justify-content: center; margin: 0; }
   }`;
   document.head.appendChild(style);
 
@@ -221,19 +286,19 @@ export function createProjectCta({ parent }) {
   el.innerHTML = `
     <div class="cta-bg" aria-hidden="true"></div>
     <div class="cta-row">
-      <div class="cta-lead">${phiSvg()}<h2 class="cta-title">${esc(TITLE[0])}<br class="cta-br"> ${esc(TITLE[1])}</h2></div>
-      <a class="cta-stone" href="${esc(TALK_URL)}" target="_blank" rel="noopener noreferrer" aria-label="Let’s talk with Fahmi on Telegram">${stoneArt()}
-        <span class="cs-face" aria-hidden="true"><span class="cs-talk">Let’s Talk</span><span class="cs-tg"><span>Telegram</span>${ARROW}</span></span></a>
-    </div>
-    <div class="cta-top">
-      <p class="cta-small">${esc(ROLE)}</p>
-      <p class="cta-small"><button class="cta-email" type="button"><span>${esc(MAIL.ask)}&nbsp;</span><span class="ce-a"><span class="ce-s ce-rest"><span class="ce-w">${esc(MAIL.act)}</span>${COPY_ICON}</span><span class="ce-s ce-done"><span class="ce-w">${esc(MAIL.done)}</span>${CHECK_ICON}</span></span></button></p>
-      <span class="cta-sr" aria-live="polite"></span>
-    </div>
-    <div class="cta-foot"><p class="cta-small cta-copy">© 2026 Fahmi Auliya</p>
-    <p class="cta-links">${LINKS.map(([name, url]) => url
-      ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="${name}">${iconSvg(name)}</a>`
-      : `<a aria-disabled="true" aria-label="${name}">${iconSvg(name)}</a>`).join('')}</p></div>`;
+      <div class="cta-lead">
+        <div class="cta-head">${phiSvg()}<h2 class="cta-title">${esc(TITLE[0])}<br class="cta-br"> ${esc(TITLE[1])}</h2></div>
+        <p class="cta-links">${LINKS.map(([name, url]) => url
+          ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="${name}">${iconSvg(name)}</a>`
+          : `<a aria-disabled="true" aria-label="${name}">${iconSvg(name)}</a>`).join('')}</p>
+      </div>
+      <div class="cta-act">
+        <a class="cta-stone" href="${esc(TALK_URL)}" target="_blank" rel="noopener noreferrer" >${stoneArt()}
+          <span class="cs-face"><span class="cs-talk">Let’s Talk</span></span></a>
+        <p class="cta-small cta-copyline"><button class="cta-email" type="button"><span>${esc(MAIL.ask)}&nbsp;</span><span class="ce-a"><span class="ce-s ce-rest"><span class="ce-w"><span class="ce-t">${esc(MAIL.act)}</span><span class="ce-u" aria-hidden="true">${esc(MAIL.act)}</span></span>${COPY_ICON}</span><span class="ce-s ce-done"><span class="ce-w"><span class="ce-t">${esc(MAIL.done)}</span></span>${CHECK_ICON}</span></span></button></p>
+        <span class="cta-sr" aria-live="polite"></span>
+      </div>
+    </div>`;
   parent.appendChild(el);
   const dark = document.createElement('div'); dark.className = 'cta-dark'; dark.setAttribute('aria-hidden', 'true');
   parent.insertBefore(dark, el);                        // (right before the section: over the page behind, under the section)
@@ -248,19 +313,20 @@ export function createProjectCta({ parent }) {
       const ta = document.createElement('textarea'); ta.value = s; ta.setAttribute('readonly', ''); ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
       document.body.appendChild(ta); ta.select(); let ok = false; try { ok = document.execCommand('copy'); } catch (e) {} ta.remove(); return ok;
     };
+    const swap = RM ? (on) => mail.classList.toggle('done', on) : inkSwap(mail);
     mail.addEventListener('click', async () => {
       await copyText(CTA_EMAIL);
-      mail.classList.add('done'); live.textContent = 'Email address copied';
-      clearTimeout(t); t = setTimeout(() => { mail.classList.remove('done'); live.textContent = ''; }, MAIL.hold);
+      swap(true); live.textContent = 'Email address copied';
+      clearTimeout(t); t = setTimeout(() => { swap(false); live.textContent = ''; }, MAIL.hold);
     });
   }
 
   // the arrival: the black, then the content in reading order, close together, then the wall; back out (all at once,
   // from wherever each is) when the section goes back down
-  const steps = [[el.querySelector('.cta-lead'), 0], [el.querySelector('.cta-stone'), 100], [el.querySelector('.cta-top'), 200], [el.querySelector('.cta-foot'), 200]];
+  const steps = [[el.querySelector('.cta-head'), 0], [el.querySelector('.cta-stone'), 100], [el.querySelector('.cta-links'), 200], [el.querySelector('.cta-copyline'), 200]];
   if (RM) for (const [x] of steps) show(x); else for (const [x] of steps) hide(x);
   let shown = false, darkOn = false, ref = 0, first = true, outAt = -1e9, timers = [], raf = 0;
-  const wall = (d) => el.dispatchEvent(new CustomEvent('cta:wall', { detail: d }));
+  const wall = (d) => { el.__wall = d; el.dispatchEvent(new CustomEvent('cta:wall', { detail: d })); };   // (__wall: for a wall loaded later)
   const setDark = (v) => {
     if (v === darkOn) return; darkOn = v;
     dark.style.transitionDelay = v ? '0s' : Math.max(0, DARK_WAIT - (performance.now() - outAt)) + 'ms';
@@ -288,4 +354,14 @@ export function createProjectCta({ parent }) {
   addEventListener('scroll', later, { passive: true }); addEventListener('resize', later); later();
 
   return { el, bg: el.querySelector('.cta-bg') };
+}
+
+// the column's wall (cta-balloon-wall.js, the heaviest part of this section) loaded on demand (Lighthouse, Dec 2: its
+// code held the pages' first paint back); an arrival that came before it is passed on
+export function loadCtaWall(cta) {
+  return import('./cta-balloon-wall.js').then(({ createBalloonWall }) => {
+    const w = createBalloonWall({ section: cta.el, bg: cta.bg });
+    if (cta.el.__wall > 0) cta.el.dispatchEvent(new CustomEvent('cta:wall', { detail: 1 }));
+    return w;
+  });
 }

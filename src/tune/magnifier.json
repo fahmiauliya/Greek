@@ -1,0 +1,66 @@
+{
+  "open": {
+    "type": "easing",
+    "duration": 0.8,
+    "ease": [
+      0.16,
+      1,
+      0.3,
+      1
+    ]
+  },
+  "close": {
+    "type": "easing",
+    "duration": 0.8,
+    "ease": [
+      0.16,
+      1,
+      0.3,
+      1
+    ]
+  },
+  "inkIn": {
+    "type": "easing",
+    "duration": 0.9,
+    "ease": [
+      0.45,
+      0,
+      0.55,
+      1
+    ]
+  },
+  "inkOut": {
+    "type": "easing",
+    "duration": 0.75,
+    "ease": [
+      0.45,
+      0,
+      0.55,
+      1
+    ]
+  },
+  "inkOutDelay": 0.1,
+  "inkSoft": 0.12,
+  "lensIn": {
+    "type": "easing",
+    "duration": 0.6,
+    "ease": [
+      0,
+      0.69,
+      0.68,
+      1
+    ]
+  },
+  "lensOut": {
+    "type": "easing",
+    "duration": 0.4,
+    "ease": [
+      0.32,
+      0,
+      0.67,
+      0
+    ]
+  },
+  "follow": 16,
+  "zoom": 2.2
+}

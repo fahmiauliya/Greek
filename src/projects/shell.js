@@ -25,9 +25,9 @@ import './gallery.css';
 const BEAM_STORY = {
   beats: [
     { kind: 'right', tiles: [1], w: 973, lw: 235, line: 'Made in 2026, while Beam\nwas turning into a real product.' },
-    { kind: 'left', tiles: [2], w: 919, lw: 280, line: 'It needed two things at once, the product itself and a website to explain it.' },
-    { kind: 'under', tiles: [3], w: 888, lw: 310, line: 'I designed the product, then built the front end myself, so the design and the code stayed one thing.' },
-    { kind: 'pair', tiles: [5, 6], w: 656, lw: 360, line: 'By the end it was a product UI, a design system to hold it together, and a responsive website, all shipped.' },
+    { kind: 'left', tiles: [2], w: 919, lw: 280, line: 'It needed two things at once, the product itself\nand a website to explain it.' },
+    { kind: 'under', tiles: [3], w: 888, lw: 310, line: 'I designed the product, then built the front end myself,\nso the design and the code stayed one thing.' },
+    { kind: 'pair', tiles: [5, 6], w: 656, lw: 360, line: 'By the end it was a product UI, a design system\nto hold it together, and a responsive website, all shipped.' },
   ],
   rows: [[[8, 120, 814]], [[9, 58, 425], [10, 495, 888]], [[11, 664, 656]], [[12, 120, 656]], [[13, 120, 965]], [[14, 499, 821]]],
   captions: { 1: 'The workflow problem', 2: 'Secrets that travel', 3: 'The workspace demo', 5: 'The footer key visual', 6: 'Files on demand',
@@ -39,10 +39,10 @@ const BEAM_STORY = {
 // motion ids (bifrostMotions.ts); sizes in px of a 1440 px wide window.
 const BIFROST_STORY = {
   beats: [
-    { kind: 'right', tiles: ['motion-02'], w: 973, lw: 260, line: 'Made in 2025, for an open-source AI gateway that teams run in production.' },
-    { kind: 'left', tiles: ['motion-05'], w: 919, lw: 290, line: 'AI infrastructure is mostly invisible, so the website had to make it something you can see.' },
-    { kind: 'under', tiles: ['motion-03'], w: 1200, lw: 330, line: 'I designed the site, then built it in Framer myself, so the motion made it to the live site intact.' },
-    { kind: 'pair', tiles: ['motion-09', 'motion-11'], w: 656, lw: 360, line: 'By the end it was a full website design, responsive on every screen, and live in Framer.' },
+    { kind: 'right', tiles: ['motion-02'], w: 973, lw: 260, line: 'Made in 2025, for an open-source AI gateway\nthat teams run in production.' },
+    { kind: 'left', tiles: ['motion-05'], w: 919, lw: 290, line: 'AI infrastructure is mostly invisible,\nso the website had to make it something you can see.' },
+    { kind: 'under', tiles: ['motion-03'], w: 1200, lw: 330, line: 'I designed the site, then built it in Framer myself,\nso the motion made it to the live site intact.' },
+    { kind: 'pair', tiles: ['motion-09', 'motion-11'], w: 656, lw: 360, line: 'By the end it was a full website design,\nresponsive on every screen, and live in Framer.' },
   ],
   rows: [[['motion-01', 120, 814]], [['motion-06', 58, 425], ['motion-07', 495, 692]], [['motion-08', 664, 656]],
     [['motion-10', 120, 425], ['motion-12', 665, 656]], [['motion-04', 120, 821]], [['motion-13', 355, 965]]],
@@ -58,9 +58,9 @@ const BIFROST_STORY = {
 const ALMANAC_STORY = {
   beats: [
     { kind: 'right', tiles: ['1'], w: 973, lw: 235, line: 'Made in 2026, as Almanac got ready for its first launch.' },
-    { kind: 'left', tiles: ['2'], w: 919, lw: 280, line: 'Prediction markets all look alike, so it needed its own face while still feeling familiar to traders.' },
-    { kind: 'under', tiles: ['3'], w: 1320, lw: 310, line: 'I designed the product, from the market floor to the leaderboard, so every screen felt like one place.' },
-    { kind: 'pair', tiles: ['5', '6'], w: 656, lw: 360, line: 'By the end it was a product UI and a design system to hold it together, from markets to rewards.' },
+    { kind: 'left', tiles: ['2'], w: 919, lw: 280, line: 'Prediction markets all look alike, so it needed its own face while\nstill feeling familiar to traders.' },
+    { kind: 'under', tiles: ['3'], w: 1320, lw: 310, line: 'I designed the product, from the market floor\nto the leaderboard, so every screen felt like one place.' },
+    { kind: 'pair', tiles: ['5', '6'], w: 656, lw: 360, line: 'By the end it was a product UI and a design system\nto hold it together, from markets to rewards.' },
   ],
   rows: [[['8', 120, 814]], [['9', 58, 425], ['10', 495, 888]], [['11', 664, 656]], [['12', 120, 656]], [['13', 238, 965]]],
   captions: { 1: 'The market floor', 2: 'Questions about tomorrow', 3: 'Sports, futures and finance', 5: 'Funding in one step', 6: 'The weekly leaderboard',
@@ -73,10 +73,10 @@ const ALMANAC_STORY = {
 // a 1440 px wide window. The ring opens Beam (the four stories loop: Beam, Bifrost, Almanac, Avea).
 const AVEA_STORY = {
   beats: [
-    { kind: 'right', tiles: ['1'], w: 973, lw: 280, line: 'Avea was getting ready to meet investors and its first customers.' },
-    { kind: 'left', tiles: ['2'], w: 919, lw: 300, line: 'Robot infrastructure is hard to picture, so every page had to make one complex idea feel simple.' },
-    { kind: 'under', tiles: ['3'], w: 1320, lw: 340, line: 'I designed the pitch deck, the website and the VR interface operators use to take over a robot.' },
-    { kind: 'pair', tiles: ['5', '6'], ws: [852, 456], lw: 360, line: 'By the end it was a pitch deck, a website and a VR interface, all speaking one language.' },
+    { kind: 'right', tiles: ['1'], w: 973, lw: 280, line: 'Avea was getting ready to meet investors\nand its first customers.' },
+    { kind: 'left', tiles: ['2'], w: 919, lw: 300, line: 'Robot infrastructure is hard to picture,\nso every page had to make one complex idea feel simple.' },
+    { kind: 'under', tiles: ['3'], w: 1320, lw: 340, line: 'I designed the pitch deck, the website\nand the VR interface operators use to take over a robot.' },
+    { kind: 'pair', tiles: ['5', '6'], ws: [852, 456], lw: 360, line: 'By the end it was a pitch deck, a website\nand a VR interface, all speaking one language.' },
   ],
   rows: [[['8', 120, 814]], [['9', 58, 425], ['10', 495, 888]], [['11', 313, 814]]],
   captions: { 1: 'Sizing the market', 2: 'Building with design partners', 3: 'Three pages of the website', 5: 'One control layer, on the street',
@@ -100,7 +100,7 @@ const PROJECTS = {
   // place, 06: their card covers were swapped with it)
   'selected-03': { id: 'almanac', cover: [836, 627], panel: '#000000', ...almanacProject,
     description: ['Almanac is a prediction market where people trade on what happens next, in crypto, sports, finance and politics.',
-      'The sharpest traders climb a weekly leaderboard and earn rewards on top of their profits.'],
+      'The sharpest traders climb a weekly leaderboard and earn rewards\non top of their profits.'],
     preview: { text: 'A prediction market where people trade on what happens next,\nwith a weekly leaderboard for the sharpest traders.',
       tags: ['Product UI', 'Design System', 'Web App'] },
     story: ALMANAC_STORY },
@@ -135,7 +135,11 @@ const RECENT = {
   'recent-05': { id: 'agent-walkthrough', title: 'Agent Walkthrough', category: 'Product Design' },
   'recent-06': { id: 'career-agent', title: 'Career Agent', category: 'Landing Page' },
   'recent-07': { id: 'velocity', title: 'Velocity', category: 'Web App' },
+  'recent-08': { id: 'next-project', title: 'Next project', category: 'Product Design', soon: true },   // (a place kept: the carved lock, public/projects/recent-soon; out with this line)
 };
+// (fahmi, Dec 2, his Figma 822:992) a Recent card's label over its picture: the name, the category and its number of the real
+// ones (01/07), or (soon): project-swap.js
+{ const real = Object.values(RECENT).filter((r) => !r.soon), two = (n) => String(n).padStart(2, '0'); real.forEach((r, i) => { r.no = `${two(i + 1)}/${two(real.length)}`; }); }
 export const RECENT_COUNT = Object.keys(RECENT).length;
 export const projectInfo = (slug) => PROJECTS[slug] || RECENT[slug] || null;
 // a project with its own page (Beam, Bifrost): the others only have a card
