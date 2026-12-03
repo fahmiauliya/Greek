@@ -14,7 +14,7 @@
 // lights from the top right, so every x offset is mirrored), the #1b1b1b ink is the wall's darkest crevice
 // tone brought to the same darkness, Copy Email is a raised plaster tablet and the icons are pressed in.
 
-import { viewH } from '../core/hero-core.js';   // (Dec 4: phones' steady height, as greek-hero.js's burn)
+import { viewH, heroScreens } from '../core/hero-core.js';   // (Dec 4: phones' steady height, as greek-hero.js's burn)
 
 // ---------------------------------------------------------------- contact: fill these in
 // An empty value does nothing (no link, nothing copied, no placeholder text). Links open in a new tab.
@@ -230,7 +230,7 @@ export function createIntroText() {
   // past the hero (the scroll where greek-hero.js's burn is complete, p >= 0.999 of 3 window heights), from the
   // scroll alone: a slow first visit whose hero maps are still loading never draws the burn that would hide this layer
   const pastHero = () => {
-    const on = window.scrollY >= 0.999 * 3 * viewH();   // (Dec 4: viewH, not innerHeight: Safari's toolbar moving no longer flips it)
+    const on = window.scrollY >= 0.999 * heroScreens() * viewH();   // (Dec 4: viewH, not innerHeight: Safari's toolbar moving no longer flips it)
     if (on === layer.classList.contains('past')) return;
     layer.classList.toggle('past', on);
     if (on) layer.setAttribute('inert', ''); else layer.removeAttribute('inert');

@@ -18,7 +18,7 @@ import STONE_FRAG from '../core/glsl/stone.frag.glsl?raw';
 import TRAIL_FRAG from '../core/glsl/trail.frag.glsl?raw';
 import VERT from '../core/glsl/hero.vert.glsl?raw';
 import NOISE from '../core/glsl/burn7-noise.glsl?raw';
-import { TEST, REDUCED_MOTION } from '../core/hero-core.js';
+import { TEST, REDUCED_MOTION, heroScreens } from '../core/hero-core.js';
 
 const DIR = '/room-v5/';
 const SIDES = ['left', 'right'];
@@ -175,7 +175,7 @@ export function createRoomColumns({ room, cards }) {
     };
     timer = setTimeout(check, 305);
   }
-  const nearRoom = () => window.scrollY > 0.3 * 3 * window.innerHeight;   // the burn under way: the room is coming
+  const nearRoom = () => window.scrollY > 0.3 * heroScreens() * window.innerHeight;   // the burn under way: the room is coming
   function begin() {
     if (started || failed) return;
     started = true;

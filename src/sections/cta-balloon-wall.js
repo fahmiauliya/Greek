@@ -50,7 +50,7 @@ import COMMON from '../core/glsl/balloon-common.glsl?raw';
 import VERT0 from '../core/glsl/balloon.vert.glsl?raw';
 import FRAG0 from '../core/glsl/balloon.frag.glsl?raw';
 import TRAIL from '../core/glsl/balloon-trail.frag.glsl?raw';
-import { REDUCED_MOTION } from '../core/hero-core.js';
+import { REDUCED_MOTION, heroScreens } from '../core/hero-core.js';
 
 const VERT = COMMON + '\n' + VERT0, FRAG = COMMON + '\n' + FRAG0;
 const DIR = '/cta-column/';
@@ -513,7 +513,7 @@ export function createBalloonWall({ section, bg, black = false }) {
   const near = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { load(); near.disconnect(); } }, { rootMargin: '100% 0px' });
   near.observe(section);
   {
-    const arrive = () => { if (window.scrollY >= 3 * window.innerHeight - 1) { removeEventListener('scroll', arrive); setTimeout(() => idle(load), 400); } };
+    const arrive = () => { if (window.scrollY >= heroScreens() * window.innerHeight - 1) { removeEventListener('scroll', arrive); setTimeout(() => idle(load), 400); } };
     addEventListener('scroll', arrive, { passive: true }); arrive();
   }
   if (!MOVE) addEventListener('scroll', () => { if (inView && loaded) draw(); }, { passive: true });
@@ -528,6 +528,10 @@ export function createBalloonWall({ section, bg, black = false }) {
   window.addEventListener('resize', () => { if (loaded) { layout(); draw(); } }, { passive: true });
   section.addEventListener('cta:wall', (e) => {        // from project-cta.js: 1 once the content is in, -1 when it goes
     if (!MOVE) return;
+    // (Dec 4, phones: the section joins the showcase) 2: there as it scrolls in, no appear (one still loading: its quick
+    // appear); -2: put away at once (it is off screen, below)
+    if (e.detail === 2) { if (loaded) { bgU = 1; bgK = 1; bgDir = 0; vig(); if (inView) draw(); } else bgDir = 1; wake(); return; }
+    if (e.detail === -2) { bgU = 0; bgK = 1; bgDir = 0; vig(); return; }
     bgDir = e.detail > 0 ? 1 : -1; wake();
   });
   const api = {

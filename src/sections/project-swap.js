@@ -15,7 +15,7 @@ import { createGameNav } from './game-nav.js';
 import { createProjectDetail } from './project-detail.js';
 import { createProjectList } from './project-list.js';
 import { createRoomColumns } from './room-columns.js';
-import { TEST, REDUCED_MOTION } from '../core/hero-core.js';
+import { TEST, REDUCED_MOTION, heroScreens } from '../core/hero-core.js';
 import { projectInfo, hasPage, RECENT_COUNT } from '../projects/shell.js';
 import { openPicture } from './visual-zoom.js';
 
@@ -189,7 +189,9 @@ export function createProjectSwap() {
   document.body.appendChild(track);
   const panel = track.querySelector('#room-panel');
   const setEl = Object.fromEntries(SETS.map(([key]) => [key, track.querySelector('.set-' + key)]));
-  const burnEnd = () => 3 * window.innerHeight;
+  const burnEnd = () => heroScreens() * window.innerHeight;   // (Dec 4: phones 2 screens)
+  const spacerFit = () => { const sp = track.querySelector('#room-spacer'); if (sp) sp.style.height = heroScreens() === 3 ? '' : heroScreens() * 100 + 'vh'; };
+  spacerFit(); window.addEventListener('resize', spacerFit);
 
   let active = SETS[0][0], anims = [];
   // fahmi's sketch (as shares of the window at 2048 x 1056): the card 44.8% wide at 2.08 : 1, centred, 4.9% of the

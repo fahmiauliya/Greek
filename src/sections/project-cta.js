@@ -198,6 +198,9 @@ export function createProjectCta({ parent }) {
   @media (prefers-reduced-motion: reduce) { .cta-dark { transition: none; } }
   #pcta { position: relative; z-index: 1; height: 100vh; height: 100svh; min-height: 520px; box-sizing: border-box; overflow: hidden; color: rgba(232, 228, 222, 0.86); }
   #pcta .cta-bg { position: absolute; inset: 0; z-index: 0; isolation: isolate; pointer-events: none; }     /* the column (cta-balloon-wall.js) */
+  #pcta.join { background: #121110; }                  /* (under the wall until its code is in: the room's darkest stone) */
+  #pcta.join::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; z-index: 2; pointer-events: none;   /* the joint: a cut line, its lit lip under it */
+    background: linear-gradient(rgba(0, 0, 0, 0.62) 0 1px, rgba(236, 232, 226, 0.09) 1px 2px); }
   #pcta.pin .cta-bg { position: fixed; }                /* (pinned to the screen: it fades in and out in place, never scrolls) */
   #pcta .cta-bg canvas { z-index: 0 !important; }
   #pcta > :not(.cta-bg) { z-index: 1; }
@@ -267,8 +270,8 @@ export function createProjectCta({ parent }) {
     #pcta .cta-lead { align-items: center; }
     #pcta .cta-head { flex-direction: column; align-items: center; gap: 4px; }   /* (16 px seen: the Φ's box has room under its ink) */
     #pcta .cta-mark { width: 19.25px; height: 28.875px; }
-    #pcta .cta-title { width: auto; white-space: normal; font-size: 20px; line-height: 28px; text-align: center; text-wrap: balance; }
-    #pcta .cta-br { display: none; }
+    /* (fahmi, Dec 4 02:53 WIB: "make the cta in 2 line") one sentence a line, 18/26 (the longer 334 px: a 390 phone has 342; a 375 one lets it into its 24 px sides by 4 px, centred) */
+    #pcta .cta-title { width: auto; white-space: nowrap; font-size: 18px; line-height: 26px; text-align: center; }
     #pcta .cta-links { margin-left: 0; }
     #pcta .cta-act { margin-left: 0; max-width: 100%; }
     #pcta .cta-stone { max-width: 100%; height: auto; aspect-ratio: 234 / 38; }
@@ -282,7 +285,11 @@ export function createProjectCta({ parent }) {
 
   const el = document.createElement('section');
   el.id = 'pcta'; el.setAttribute('aria-label', 'Contact');
-  if (!RM) el.classList.add('pin');
+  // (Dec 4, fahmi on his iPhone: "make it cta section line connect with the showcase project, no use that fading black")
+  // phones: the section is the showcase's next part: it scrolls in with its wall already on it (not pinned, no black),
+  // a carved line where the two meet, the text comes in once as it arrives and stays until the section is off below
+  const JOIN = !RM && !!(window.matchMedia && window.matchMedia('(hover: none)').matches) && window.innerWidth < 700;
+  if (JOIN) el.classList.add('join'); else if (!RM) el.classList.add('pin');
   el.innerHTML = `
     <div class="cta-bg" aria-hidden="true"></div>
     <div class="cta-row">
@@ -334,6 +341,7 @@ export function createProjectCta({ parent }) {
   };
   const set = (v) => {
     if (v === shown) return; shown = v;
+    if (JOIN) { timers.forEach(clearTimeout); timers = []; if (v) for (const [x, ms] of steps) timers.push(setTimeout(() => rowTo(x, 1, 0.8), ms / 2)); else for (const [x] of steps) hide(x); return; }
     if (v) setDark(true); else outAt = performance.now();
     if (RM) return;
     timers.forEach(clearTimeout); timers = [];
@@ -344,8 +352,14 @@ export function createProjectCta({ parent }) {
       timers.push(setTimeout(() => wall(1), P ? 0 : CONTENT_DELAY + WALL_AFTER));
     } else { for (const [x] of steps) rowTo(x, -1); wall(-1); }
   };
+  let wallOn = false;
   const check = () => {
     raf = 0; const t = el.getBoundingClientRect().top / window.innerHeight;
+    if (JOIN) {                                       // (the wall there as it comes into view; the text once, until it is off below)
+      if (t < 1 !== wallOn) { wallOn = t < 1; wall(wallOn ? 2 : -2); }
+      if (!shown && t <= ARRIVE) set(true); else if (shown && t >= 1) set(false);
+      return;
+    }
     // ref: the deepest point while in (back up UP from it = out), the highest while out (back down DOWN from it = in)
     if (first) { first = false; ref = t; if (t <= ARRIVE) set(true); }
     else if (shown) { ref = Math.min(ref, t); if (t > ref + UP || t > LEAVE) { set(false); ref = t; } }
@@ -363,7 +377,7 @@ export function createProjectCta({ parent }) {
 export function loadCtaWall(cta) {
   return import('./cta-balloon-wall.js').then(({ createBalloonWall }) => {
     const w = createBalloonWall({ section: cta.el, bg: cta.bg });
-    if (cta.el.__wall > 0) cta.el.dispatchEvent(new CustomEvent('cta:wall', { detail: 1 }));
+    if (cta.el.__wall > 0) cta.el.dispatchEvent(new CustomEvent('cta:wall', { detail: cta.el.__wall }));
     return w;
   });
 }

@@ -114,7 +114,10 @@ export function watch(els, { reverse = true, threshold = 0.2 } = {}) {
   for (const el of els) hide(el);
   const io = new IntersectionObserver((es) => {
     for (const e of es) {
-      if (e.isIntersecting) rowTo(e.target, 1);
+      // (Dec 4, fahmi "some bug text appear", phones) one coming back in from the window's top (skipped by a flick on
+      // the way down, so still hidden): there at once, not drawn in under the bar
+      if (e.isIntersecting && e.boundingClientRect.top < 0 && !e.target.__shown && window.innerWidth < 700) show(e.target);
+      else if (e.isIntersecting) rowTo(e.target, 1);
       else if (reverse && e.boundingClientRect.top > 0 && (e.target.__shown || e.target.__rv)) rowTo(e.target, -1);   // (below the window: scrolled back up)
     }
   }, { threshold });

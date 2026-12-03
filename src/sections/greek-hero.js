@@ -11,7 +11,7 @@
 // without the intro (?nointro, reduced motion, ?manual) it is simply there. With the still image the HTML is
 // shown instead.
 import * as THREE from 'three';
-import { createHero, computeFit, placePoster, CORE, VERT, U, TEST, REDUCED_MOTION, V7_MAPS, V7_BYTES, v7Frame, PHONE_BYTES, phoneLite, phoneFits, isPhone, CROP, STILL, POSTER, POSTER_CUT, FH, viewH } from '../core/hero-core.js';
+import { createHero, computeFit, placePoster, CORE, VERT, U, TEST, REDUCED_MOTION, V7_MAPS, V7_BYTES, v7Frame, PHONE_BYTES, phoneLite, phoneFits, isPhone, heroScreens, CROP, STILL, POSTER, POSTER_CUT, FH, viewH } from '../core/hero-core.js';
 import { METAL } from './intro-text.js';
 import { openHeroGate } from '../core/hero-gate.js';
 import COMP_FRAG from '../core/glsl/composite9.frag.glsl?raw';
@@ -86,7 +86,33 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
   const median3 = (px) => [0, 1, 2].map((k) => px.map((q) => q[k]).sort((a, b) => a - b)[1]);
 
   // ---------------------------------------------------------------- the burn (composite pass)
-  const scrollTarget = () => Math.min(Math.max(window.scrollY / (3 * viewH()), 0), 1);
+  const scrollTarget = () => { const s = Math.min(Math.max(window.scrollY / (heroScreens() * viewH()), 0), 1); return isPhone() ? evenP(s) : s; };
+  // (Dec 4, phones: "feel hard scroll like stuck at some point") the burn's progress from the scroll, paced by what
+  // shows: over 2 screens the holes eat the wall at an even rate (on a narrow phone they have it all by p ~0.55, and
+  // p's later part only brightened the card), then the card brightens to full by the end. The same burn at every p;
+  // only its pacing changes: s = 0.7 x the window's share inside the holes + 0.25 x the card's brightness + 0.05 x p
+  let evenT = null, evenA = 0;
+  function evenP(s) {
+    if (s <= 0 || s >= 1) return s;
+    const asp = window.innerWidth / viewH();
+    if (!evenT || Math.abs(asp - evenA) > 0.02) {
+      evenA = asp;
+      const N = 200, F = new Float32Array(N + 1), GX = 20, GY = Math.round(GX / asp), pts = [];
+      for (let y = 0; y < GY; y++) for (let x = 0; x < GX; x++) pts.push([(x + 0.5) / GX * asp, (y + 0.5) / GY]);   // (window heights)
+      const cover = (p) => {
+        const rs = BURN_SPOTS.map(([fx, fy, st, k]) => [fx * asp, 1 - fy, holeR(Math.min(Math.max((p - st) / (1 - st), 0), 1)) * k]);
+        let n = 0; for (const [x, y] of pts) if (rs.some(([ox, oy, r]) => r > 0 && Math.hypot(x - ox, y - oy) < r)) n++;
+        return n / pts.length;
+      };
+      const card = (p) => { const t = Math.min(p / 0.8, 1); return t * t * (3 - 2 * t); };   // (project-list.js burnFade on phones)
+      for (let i = 0; i <= N; i++) { const p = i / N; F[i] = 0.7 * cover(p) + 0.25 * card(p) + 0.05 * p; }
+      for (let i = 0; i <= N; i++) F[i] /= F[N];
+      evenT = F;
+    }
+    const F = evenT, N = F.length - 1;
+    let lo = 0, hi = N; while (hi - lo > 1) { const m = (lo + hi) >> 1; if (F[m] <= s) lo = m; else hi = m; }
+    return (lo + (s - F[lo]) / Math.max(F[hi] - F[lo], 1e-6)) / N;
+  }
   let leaving = false;                   // the hand-off to the About page is pending (its page loading) or running: no burn
   function burnTarget() {
     if (leaving) return 0;

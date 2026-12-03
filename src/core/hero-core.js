@@ -85,6 +85,8 @@ export const v7Frame = (i) => V7 + 'frames/f' + String(i).padStart(2, '0') + '.j
 export const CROP = { x: 1184, w: 1728, full: (i) => i === 47 };
 const touchOnly = () => !!(window.matchMedia && window.matchMedia('(hover: none)').matches);
 export const isPhone = () => touchOnly() && Math.min(window.innerWidth, window.innerHeight) < 600;
+// (Dec 4, fahmi "hero to showcase feel hard scroll like stuck"): the burn's scroll, in screens: phones 2, else 3
+export const heroScreens = () => (isPhone() ? 2 : 3);
 // (trial, phones with ?dpr15 only, for fahmi to compare) the hero and the room drawn at 1.5 px per CSS px, not 2
 export const DPR_MAX = isPhone() && new URLSearchParams(window.location.search).has('dpr15') ? 1.5 : 2;
 // (Dec 4, fahmi's iPhone: "that page need stay fix not scroll like that") phones: Safari's toolbar going away as the scroll

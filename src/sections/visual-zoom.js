@@ -294,8 +294,9 @@ export function initVisualZoom() {
   const wall = root.querySelector('.vz-wall'), fit = root.querySelector('.vz-fit'), lens = root.querySelector('.vz-lens'), mag = root.querySelector('.vz-mag');
   const rim = root.querySelector('.vz-rim'); rim.decoding = 'async';
   const hint = root.querySelector('.vz-hint'); unshow(hint);
-  // (the visitor has dragged the lens once in this visit: the hint stays away)
-  let dragged = false; try { dragged = sessionStorage.getItem('vz-dragged') === '1'; } catch { /* private window */ }
+  // (the lens dragged once in this open: the hint goes. Dec 4, fahmi "hold info to show magnifier missing": it was once a
+  // visit, so after one drag it never came back; now every open shows it again)
+  let dragged = false;
   const DRAG = 8;                                      // (px the finger moves before it counts as a drag)
   let open = null;                                     // { fig, src, cw, ch, f, x0, y0, from }
   let mir = null;                                      // the copies following the page's visual (mirror)
@@ -539,6 +540,7 @@ export function initVisualZoom() {
     // landed (the flight only ever shrinks them, so they stay sharp), their scenes fitted to that size (refit)
     const L = P && P.live, f0 = fitScale(sw, sh), [cw, ch] = L ? liveBox(L.shape) : [Math.round(sw * f0), Math.round(sh * f0)];
     open = { fig, src, cw, ch, from: L ? cropAt(r, cw, ch, L.art0) : { x: r.left, y: r.top, s: r.width / cw }, lsIn: 1, lk: 0, lensOn: false, lensVis: false, touch: !canHover(), hold: null, pic: !!P, hide: P && P.hide, live: L || null };
+    dragged = false;
     root.classList.toggle('touch', open.touch); root.classList.toggle('live', !!L); unshow(hint);
     layout();
     const copies = P ? [P.pic] : [src.cloneNode(true), src.cloneNode(true)], [a, b] = copies;
@@ -687,7 +689,7 @@ export function initVisualZoom() {
   });
   const letGo = (e) => { const o = open; if (!o || o.hold !== e.pointerId) return;
     o.hold = null; kick();
-    if (e.type === 'pointerup' && o.moved && !dragged) { dragged = true; try { sessionStorage.setItem('vz-dragged', '1'); } catch { /* private window */ } hintAway(0.5); }
+    if (e.type === 'pointerup' && o.moved && !dragged) { dragged = true; hintAway(0.5); }
   };
   addEventListener('pointerup', letGo); addEventListener('pointercancel', letGo);
   root.addEventListener('contextmenu', (e) => { if (open && open.touch) e.preventDefault(); });
