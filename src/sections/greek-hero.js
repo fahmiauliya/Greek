@@ -11,7 +11,7 @@
 // without the intro (?nointro, reduced motion, ?manual) it is simply there. With the still image the HTML is
 // shown instead.
 import * as THREE from 'three';
-import { createHero, computeFit, placePoster, CORE, VERT, U, TEST, REDUCED_MOTION, V7_MAPS, V7_BYTES, v7Frame, STILL, POSTER, FH } from '../core/hero-core.js';
+import { createHero, computeFit, placePoster, CORE, VERT, U, TEST, REDUCED_MOTION, V7_MAPS, V7_BYTES, v7Frame, PHONE_MAPS, PHONE_BYTES, phoneFrame, phoneFits, STILL, POSTER, FH } from '../core/hero-core.js';
 import { METAL } from './intro-text.js';
 import { openHeroGate } from '../core/hero-gate.js';
 import COMP_FRAG from '../core/glsl/composite9.frag.glsl?raw';
@@ -32,6 +32,8 @@ export const POSTER_CSS = `html, body { margin: 0; background: #ecebe9 url(${POS
 #hero-poster { position: absolute; inset: 1px; overflow: hidden; z-index: 0; pointer-events: none; }
 #hero-poster img { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: calc(${PW}); height: calc(${PH}); max-width: none; }`;
 
+const HOLD_AFTER = 1500;                         // ms after a linked project closes (its move back to the card): the hero's files
+const TEST_FULL = TEST && new URLSearchParams(window.location.search).has('fullhero');   // (dev: the full pictures on a phone too, to compare)
 // Sound hooks (src/core/sound.js, optional; neither changes a pixel): `onIntroStart(t0)` gets the reveal's start,
 // `onTextReveal()` fires as the text starts to bloom in.
 // The burn: the wall catches fire at BURN_SPOTS at once (src/core/glsl/burn-multi.glsl in burn7's place, with burn7.glsl's
@@ -155,17 +157,27 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
 
   // ---------------------------------------------------------------- the hero
   let live = false;                      // the render loop runs the burn (the intro over, the maps in): it owns the room and the canvas
+  // (Dec 3) phones held upright: the lighter pictures (hero-core.js PHONE_MAPS), the metal's after the text is in; opened by
+  // a project's link, the hero is not fetched before the project closes (the close lands in the room, the hero out of sight)
+  const light = phoneFits() && !TEST_FULL;
+  const textIn = light ? new Promise((r) => { if (window.__heroTextRevealed) r(); else window.addEventListener('hero:text-revealed', () => r(), { once: true }); }) : null;
+  const root = document.documentElement;
+  const hold = light && /^#project\//.test(location.hash) && root.classList.contains('pd-open') ? new Promise((r) => {
+    const mo = new MutationObserver(() => { if (root.classList.contains('pd-open')) return; mo.disconnect(); setTimeout(r, HOLD_AFTER); });
+    mo.observe(root, { attributes: true, attributeFilter: ['class'] });
+  }) : null;
   hero = createHero({
-    maps: V7_MAPS, holeLight,
-    frames: v7Frame,
+    maps: light ? PHONE_MAPS : V7_MAPS, holeLight,
+    frames: light ? phoneFrame : v7Frame,
+    later: textIn, hold, wide: light ? { when: () => !phoneFits(), maps: V7_MAPS, frames: v7Frame } : null,
     onIntroStart,
-    progress, bytes: V7_BYTES, onIntroReady, holdStart,
+    progress, bytes: light ? PHONE_BYTES : V7_BYTES, onIntroReady, holdStart,
     wallScale: () => wallScale(burn.p),
     // the intro's tablet and icons are carved shapes too: the hover's trail grows on them (composite9's tmMetal)
     touchesMore: (x, y) => !!(compMat && compMat.uniforms.tmOn.value > 0 && intro.hitMetal(hero.fit.x + x / 2 * hero.fit.w, hero.fit.y + y / FH * hero.fit.h)),
     page: {
       update(dt, introRunning) {
-        if (!introRunning && !live) { live = true; openHeroGate(); }   // the live stone: the room's downloads may start
+        if (!introRunning && !live) { live = true; openHeroGate(); if (hold) { burn.p = scrollTarget(); fadeIn(); } }   // (after a hold: the burn where the scroll is, not played from 0 over the room)   // the live stone: the room's downloads may start
         burn.target = burnTarget();
         if (introRunning) burn.p = 0;                                             // the burn waits for the reveal
         else if (REDUCED_MOTION) burn.p = burn.target > 0.5 ? 1 : 0;
@@ -278,7 +290,12 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
     });
     { const f = hero.fit; compMat.uniforms.view.value.set(f.vw, f.vh); compMat.uniforms.fit.value.set(f.x, f.y, f.w, f.h); }
     placeSpots(hero.fit);
-    if (!hero.introRunning()) { dropPosterCopy(); document.body.style.backgroundImage = 'none'; }
+    if (hold) {
+      // held: the bare wall (the poster) stands where the hero will be; what waits for the hero's text goes on now (the room
+      // under the project: its stone, columns and cards), as it did once the hidden reveal had played
+      const go = () => { if (text.signalled) return; text.signalled = true; window.__heroTextRevealed = true; window.dispatchEvent(new Event('hero:text-revealed')); section.setColour(); };
+      if (document.readyState === 'complete') go(); else window.addEventListener('load', go, { once: true });
+    } else if (!hero.introRunning()) { dropPosterCopy(); document.body.style.backgroundImage = 'none'; }
     if (intro) {
       text.reveal = hero.introRunning() && !textEarly;  // revealed after the intro; otherwise it is there
       // a redraw (the font in, Copy Email's label) uploads the canvases once (new textures if the block's height
@@ -296,6 +313,10 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
     };
     window.addEventListener('scroll', early, { passive: true });
     if (TEST) { hero.burn = burn; hero.introText = intro; hero.textCurrent = current; window.__hero = hero; }
+  }
+  function fadeIn() {                    // (after a hold) the visitor is already back at the hero: the stone fades in over the bare wall
+    if (scrollTarget() >= 0.999 || REDUCED_MOTION) return;
+    hero.canvas.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 500, easing: 'ease-out' });
   }
   function burn7Helpers() {                              // burn7.glsl without its own one-hole burn7() (its last function)
     const i = BURN7.indexOf('vec4 burn7(');

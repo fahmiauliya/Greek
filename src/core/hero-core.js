@@ -77,6 +77,16 @@ export const V7_MAPS = {
 // download says its real size (src/core/load-progress.js); only the count's pace depends on it
 export const V7_BYTES = { info: 200, plaster: 531e3, normal: 7.49e6, shape: 10e6, height: 925e3, fold: 1.45e6, mask: 26e3, frame0: 180e3, frame: 412e3 };
 export const v7Frame = (i) => V7 + 'frames/f' + String(i).padStart(2, '0') + '.jpg';
+// (Dec 3, fahmi: "phone version so heavy") a narrow upright window (a phone held upright) shows only about the middle
+// quarter of the 2:1 frame: /hero-phone/ has the same pictures at the same size, the middle 42% as it is and the sides
+// from a 1/16 copy. shape, fold and height lossless, the reveal's frames WebP q90 (f01 to f46); the plaster is the full one
+// (so a turned phone's wall is whole at once) and also the last frame (the same pixels as f47.jpg). Frame 0 is the poster.
+// shape and fold (the metal's) come after the reveal. A window that gets wider gets the full maps (hero-core goWide).
+const VP = '/hero-phone/';
+export const phoneFits = () => window.innerWidth < 760 && window.innerWidth / window.innerHeight < 0.75;
+export const PHONE_MAPS = { info: V7_MAPS.info, files: { ...V7_MAPS.files, shape: VP + 'shape.webp', height: VP + 'height8.webp', fold: VP + 'fold.webp' } };
+export const PHONE_BYTES = { ...V7_BYTES, shape: 3.83e6, height: 314e3, fold: 540e3, frame: 125e3 };
+export const phoneFrame = (i) => (i === 0 ? v7Frame(0) : i === 47 ? V7_MAPS.files.plaster : VP + 'frames/f' + String(i).padStart(2, '0') + '.webp');
 export const STILL = V7 + 'plaster.jpg';     // the finished stone (q82 JPEG, the live layer): the still image
 export const POSTER = V7 + 'frames/f00.jpg'; // the first reveal frame, shown until the canvas draws
 
@@ -111,6 +121,11 @@ export function computeFit() {
 //   onIntroReady()     all the reveal needs is in (the moment it would start)
 //   holdStart()        true holds the reveal's start on its first frame a little longer (the count reaching 100%);
 //                      once all is in, the 6 s deadline no longer skips the reveal
+//   (Dec 3, phones; all optional)
+//   later              a promise: the metal's maps (shape, fold) are asked for once the reveal is over and go up once it
+//                      resolves (the text in); until then a touch leaves the stone as it is
+//   wide               { when(), maps, frames }: once when() is true after a resize, the full maps and frames
+//   hold               a promise: nothing is downloaded before it resolves, and no reveal (a project link opened the page)
 // Returns null when WebGL is missing (page.fail('webgl') was called).
 export function createHero(opts) {
   const page = opts.page || {};
@@ -188,6 +203,7 @@ export function createHero(opts) {
   const stats = { hero: 0, comp: 0, trail: 0, raf: 0 };
   let heroDirty = true, firstStone = false, dead = false, ready = false, mapsState = 'loading';
   let introZoom = 1;
+  let metalIn = !opts.later, metalGen = 0, wideOn = false;   // (phones: the metal's maps are in; the full maps are on)
 
   // ---------------------------------------------------------------- size
   let fit = computeFit();
@@ -199,6 +215,7 @@ export function createHero(opts) {
     const sz = renderer.getDrawingBufferSize(new THREE.Vector2()); heroRT.setSize(sz.x, sz.y);
     heroDirty = true; kick();
     if (page.resize) page.resize(fit, introZoom);
+    if (opts.wide && !wideOn && opts.wide.when()) goWide();
   }
 
   // ---------------------------------------------------------------- pointer
@@ -243,7 +260,7 @@ export function createHero(opts) {
     return { x: ((cx - fit.x) / fit.w) * 2, y: ((cy - fit.y) / fit.h) * FH };
   }
   function addPoint(e) {
-    if (intro && !intro.done) return;
+    if ((intro && !intro.done) || !metalIn) return;
     lastInputT = clock(); kick();
     const p = toImage(e), now = clock();
     leaving = false;
@@ -375,13 +392,14 @@ export function createHero(opts) {
   // 2-3 frames around the playhead live on the GPU, and all of them go after the reveal.
   // A frame that fails counts as done (its neighbour is shown); if the reveal has not started after
   // INTRO_DEADLINE seconds it is skipped and the live stone takes over.
-  const REDUCED = params.has('nointro') || REDUCED_MOTION;
+  const REDUCED = params.has('nointro') || REDUCED_MOTION || !!opts.hold;
   const intro = REDUCED || MANUAL || !opts.frames ? null : {
     blob: new Array(REV_N).fill(null), bmp: new Array(REV_N).fill(null), tex: new Array(REV_N).fill(null),
     st: new Array(REV_N).fill(0),     // 0 waiting, 1 fetched, 2 decoding, 3 decoded, 4 on the GPU, 5 gone, -1 failed
     src: new Array(REV_N).fill(null), leave: false,   // (src: the frames' files, kept while the reveal plays: a click in it sinks the carvings back from where they are)
     settled: 0, t0: null, ready: false, done: false, first: false, warm: false, fetching: false, shown: -1, boot: performance.now() / 1000,
   };
+  const frameUrl = intro ? Array.from({ length: REV_N }, (_, i) => opts.frames(i)) : [];   // (the reveal's own, whatever the window does meanwhile)
   const LOOKAHEAD = 4;                 // frames decoded ahead of the playhead (CPU)
   function frameTexture(bmp) {
     const t = new THREE.Texture(bmp);
@@ -391,14 +409,14 @@ export function createHero(opts) {
     t.needsUpdate = true;              // mipmapped as in scroll7 (without mipmaps the minified frames differ by up to 23 levels)
     return t;
   }
-  function frameFailed(i) { if (intro.st[i] !== -1) { intro.st[i] = -1; intro.blob[i] = null; intro.settled++; if (P) P.done(opts.frames(i)); } }
+  function frameFailed(i) { if (intro.st[i] !== -1) { intro.st[i] = -1; intro.blob[i] = null; intro.settled++; if (P) P.done(frameUrl[i]); } }
   // (phones, 26 Nov) the hero's own downloads (the reveal's frames, the wall's maps) on one signal: the hand-off to a linked
   // page stops what is still coming (stopDownloads) so the page's files go first; back from it, resumeDownloads
   let net = new AbortController(), netPending = 0;
   const P = opts.progress || null;                    // (Dec 3) the Home preloader's count: each download streams through it
   const netFetch = (url, o) => { netPending++; return fetch(url, { ...o, signal: net.signal }).then((r) => (P ? P.wrap(url, r) : r)).finally(() => { netPending--; }); };
   function fetchFrame(i) {
-    return netFetch(opts.frames(i), { priority: 'low' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); })
+    return netFetch(frameUrl[i], { priority: 'low' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); })
       .then((b) => { if (intro.done) return; intro.blob[i] = b; intro.st[i] = 1; intro.settled++; pump(); })
       .catch(() => { if (!intro.done) frameFailed(i); });
   }
@@ -432,13 +450,14 @@ export function createHero(opts) {
   function finishIntro() {                              // hand over to the live stone (or the still image)
     if (!intro || intro.done) return;
     intro.done = true; intro.src.fill(null);
-    if (P) for (let i = 0; i < REV_N; i++) if (intro.st[i] === 0) P.drop(opts.frames(i));   // (the count waits no more for frames not played)
+    if (P) for (let i = 0; i < REV_N; i++) if (intro.st[i] === 0) P.drop(frameUrl[i]);   // (the count waits no more for frames not played)
     loadMaps();                                            // (already asked for, unless frame 0 never came)
     const s = showMat.uniforms;
     s.introOn.value = 0; s.zoom.value = 1; introZoom = 1; resize();
     s.introA.value = null; s.introB.value = null;
     TUNE.torchFade = 0.4;                                  // the torch comes in softly once the cursor moves
     setTimeout(() => { for (let i = 0; i < REV_N; i++) dropFrame(i); }, 1000);   // after the swap, not in it
+    if (opts.later && ready) metalMaps();
     if (mapsState === 'failed') fail('maps');
     else kick();
   }
@@ -523,7 +542,7 @@ export function createHero(opts) {
     }
   }
   function exitFetch(e, k) {
-    fetch(opts.frames(e.list[k]), e.cached ? { cache: 'force-cache' } : undefined).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); })
+    fetch((wideOn ? opts.wide.frames : opts.frames)(e.list[k]), e.cached ? { cache: 'force-cache' } : undefined).then((r) => { if (!r.ok) throw new Error(r.status); return r.blob(); })
       .then((b) => { if (e.gone || e !== exit) return; e.blob[k] = b; e.st[k] = 1;
         if (e.dir > 0 ? k <= EXIT.ahead : k >= e.list.length - 1 - EXIT.ahead) exitPump(e.dir > 0 ? 0 : e.list.length - 1, e.dir); else kick(); })
       .catch(() => { if (!e.gone) e.st[k] = -1; });
@@ -655,7 +674,7 @@ export function createHero(opts) {
   }
   const fetchMaps = () => Promise.all([
     netFetch(M.info, { priority: 'low' }).then((r) => { if (!r.ok) throw new Error('could not load ' + M.info); return r.json(); }),
-    ...['plaster', 'normal', 'shape', 'height', 'fold'].map((k) => (k === 'normal' && !needNormal() ? flatNormal() : loadBitmap(M.files[k]))),
+    ...['plaster', 'normal', 'shape', 'height', 'fold'].map((k) => (k === 'normal' && !needNormal() ? flatNormal() : opts.later && LATE.includes(k) ? flatNormal() : loadBitmap(M.files[k]))),
     P ? P.track(M.files.mask, load(M.files.mask)) : load(M.files.mask),
   ]).then((all) => all.slice(1).reduce((q, t) => q.then(frame1).then(() => { if (!dead) renderer.initTexture(t); }), Promise.resolve()).then(() => all))
     .then(([info, plasterT, normalT, shapeT, heightT, foldT, maskT]) => {
@@ -668,6 +687,7 @@ export function createHero(opts) {
     { const sc = new THREE.Scene(); sc.add(new THREE.Mesh(quad.geometry, plainMat));   // compiled now, not at the burn's first frame
       if (renderer.compileAsync) renderer.compileAsync(sc, camera).catch(() => {}); else renderer.compile(sc, camera); }
     if (MANUAL) step(); else if (!intro || intro.done) kick();
+    if (opts.later && (!intro || intro.done)) metalMaps();
     return hero;
   }, (err) => {
     if (err && err.name === 'AbortError') { mapsState = 'stopped'; mapsLoaded = null; return hero; }   // (stopped for a hand-off: resumeDownloads)
@@ -676,7 +696,38 @@ export function createHero(opts) {
     fail('maps');
     return hero;
   });
-  if (!intro) loadMaps();
+  // (Dec 3, phones) the metal's maps after the reveal, uploaded one per frame once the text is in (opts.later); and the full
+  // ones when the window got wider than the phone copies' sharp middle. The wall itself (the plaster) is the full one always.
+  const LATE = ['shape', 'fold'];
+  let metalAsked = -1;
+  function metalMaps() {
+    if (metalAsked === metalGen || dead) return;
+    const gen = metalAsked = metalGen, files = wideOn ? opts.wide.maps.files : M.files, keys = wideOn ? [...LATE, 'height'] : LATE;
+    const stale = () => gen !== metalGen || dead;
+    Promise.all(keys.map((k) => loadBitmap(files[k]))).then(async (ts) => {
+      await opts.later;
+      for (const t of ts) { await frame1(); if (stale()) break; renderer.initTexture(t); }
+      if (stale()) { ts.forEach((t) => t.dispose()); return; }
+      const s = showMat.uniforms;
+      keys.forEach((k, i) => { const u = s[{ shape: 'shapeNormal', fold: 'foldMap', height: 'heightMap' }[k]]; if (u.value) u.value.dispose(); u.value = ts[i]; });
+      metalIn = true;
+      if (wideOn || opts.hold) exitAhead();
+    }).catch((err) => {                                    // (stopped for a hand-off: resumeDownloads asks again; failed: the stone stays stone)
+      if (gen === metalGen) metalAsked = -1;
+      if (!(err && err.name === 'AbortError')) console.warn('Greek hero: ' + (err && err.message) + ', no metal.');
+    });
+  }
+  function goWide() {
+    wideOn = true; metalGen++;
+    if (metalIn) { metalIn = false; clearPath(); }
+    if (ready && (!intro || intro.done)) metalMaps();      // (else once the reveal is over)
+  }
+  // the exit's frames into the browser's cache (the reveal's own are there already; these were not played)
+  async function exitAhead() {
+    const f = wideOn ? opts.wide.frames : opts.frames;
+    for (let i = REV_N - 1; i > 0; i -= EXIT.stride) { if (dead || net.signal.aborted) return; await fetch(f(i), { priority: 'low', signal: net.signal }).then((r) => r.blob()).catch(() => {}); }
+  }
+  if (!intro) { if (opts.hold) opts.hold.then(loadMaps); else loadMaps(); }
 
   const hero = {
     renderer, canvas, uniforms: showMat.uniforms, heroTex: heroRT.texture, stats, ready: false, get loaded() { return loadMaps(); },
@@ -695,6 +746,7 @@ export function createHero(opts) {
       if (!net.signal.aborted) return;
       net = new AbortController();
       if (mapsState === 'stopped') { mapsState = 'loading'; loadMaps(); }
+      else if (opts.later && ready && !metalIn) metalMaps();
     },
     // the click: fetch the frames again (from the cache), every EXIT.stride-th, last first. { cached: true } (phones): from
     // the browser's cache as they are, not asked of the server again (no revalidation round trips on a slow link)
@@ -764,7 +816,7 @@ export function createHero(opts) {
     const B = opts.bytes || {};
     if (intro) for (let i = 0; i < REV_N; i++) P.expect(opts.frames(i), (i ? B.frame : B.frame0) || 4e5);
     P.expect(M.info, B.info || 200);
-    for (const k of ['plaster', 'normal', 'shape', 'height', 'fold', 'mask']) if (k !== 'normal' || needNormal()) P.expect(M.files[k], B[k] || 1e6);
+    for (const k of ['plaster', 'normal', 'shape', 'height', 'fold', 'mask']) if ((k !== 'normal' || needNormal()) && !(opts.later && LATE.includes(k))) P.expect(M.files[k], B[k] || 1e6);
   }
   if (intro) {
     introZoom = ZOOM0; resize();

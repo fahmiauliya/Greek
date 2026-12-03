@@ -683,7 +683,7 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
   }
   let covered = false;                                  // a page is open over the room: nothing of the list is drawn
   let loopUntil = 0, raf = 0;
-  function loop() { raf = 0; draw(); if (performance.now() < loopUntil) raf = requestAnimationFrame(loop); }
+  function loop() { raf = 0; draw(); if (!raf && performance.now() < loopUntil) raf = requestAnimationFrame(loop); }
   function animate(ms) { loopUntil = Math.max(loopUntil, performance.now() + ms); if (!raf) raf = requestAnimationFrame(loop); }
 
   // ---------------------------------------------------------------- the open: the page blooms out around the image
