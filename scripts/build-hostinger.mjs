@@ -39,7 +39,7 @@ const cache = (dir, value, files) => {
   writeFileSync(join(OUT, dir, '.htaccess'), `# cache rule for ${dir}/ (as vercel.json had it)\n<IfModule mod_headers.c>\n` +
     (files ? `  <FilesMatch "${files}">\n    ${rule}\n  </FilesMatch>\n` : `  ${rule}\n`) + '</IfModule>\n');
 };
-for (const d of ['assets', 'hero-v8', 'hero-v7-reveal2', 'hero-phone']) cache(d, LONG);
+for (const d of ['assets', 'hero-v8', 'hero-v7-reveal2', 'hero-crop']) cache(d, LONG);
 for (const d of ['intro', 'about']) cache(d, SHORT, '\\.(webp|avif|jpe?g|png|svg|json|woff2)$');
 
 // 5. into site/ (exactly the build: files gone from it go from site/ too), and the root .htaccess that serves it

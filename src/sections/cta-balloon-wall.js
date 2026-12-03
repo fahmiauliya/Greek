@@ -161,16 +161,22 @@ export function createBalloonWall({ section, bg, black = false }) {
     const buf = await new Response(r.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
     const src = new Uint16Array(buf), t = new THREE.DataTexture(src, w, h, THREE.RGFormat, THREE.HalfFloatType);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.mipmaps = cellMips(src, w, h);                // (read at the level as fine as the screen's pixels: no sparkle on fine edges)
+    t.mipmaps = await cellMips(src, w, h);                // (read at the level as fine as the screen's pixels: no sparkle on fine edges)
     t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter;
     t.generateMipmaps = false; t.flipY = false; t.colorSpace = THREE.NoColorSpace;
     t.needsUpdate = true;
     return t;
   }
   // a cell's smaller levels (each texel the mean of the ones it covers; round the band it wraps, across it clamps)
-  function cellMips(src, w, h) {
+  // (Dec 3, phones: one 0.4 s freeze as the section loaded) on phones made in slices of SLICE ms, the page moving between them
+  const SLICE = 5;
+  async function cellMips(src, w, h) {
+    let t0 = performance.now();
+    const rest = FINE ? null : () => (performance.now() - t0 < SLICE ? null : new Promise((r) => setTimeout(r, 4)).then(() => { t0 = performance.now(); }));
     const H2F = THREE.DataUtils.fromHalfFloat, F2H = THREE.DataUtils.toHalfFloat, levels = [{ data: src, width: w, height: h }];
-    let cur = Float32Array.from(src, H2F), cw = w, ch = h;
+    let cur, cw = w, ch = h;
+    if (!rest) cur = Float32Array.from(src, H2F);
+    else { cur = new Float32Array(src.length); for (let i = 0; i < src.length; i++) { cur[i] = H2F(src[i]); if ((i & 8191) === 8191) { const p = rest(); if (p) await p; } } }
     while (cw > 1 || ch > 1) {
       const nw = Math.max(1, cw >> 1), nh = Math.max(1, ch >> 1), sx = cw / nw, sy = ch / nh;
       const nf = new Float32Array(nw * nh * 2), nd = new Uint16Array(nw * nh * 2);
@@ -182,6 +188,7 @@ export function createBalloonWall({ section, bg, black = false }) {
           for (let yy = y0; yy < y1; yy++) for (let xx = x0; xx < x1; xx++) { const i = (yy * cw + (xx % cw)) * 2; r += cur[i]; g += cur[i + 1]; n++; }
           const o = (y * nw + x) * 2; nf[o] = r / n; nf[o + 1] = g / n; nd[o] = F2H(r / n); nd[o + 1] = F2H(g / n);
         }
+        if (rest) { const p = rest(); if (p) await p; }
       }
       levels.push({ data: nd, width: nw, height: nh });
       cur = nf; cw = nw; ch = nh;
@@ -214,7 +221,7 @@ export function createBalloonWall({ section, bg, black = false }) {
       renderer.setClearColor(0x000000, 0);
       const dev = bg.clientWidth * Math.min(window.devicePixelRatio || 1, COL.dprMax);
       small = dev < COL.smallBelow || !FINE;
-      const [eggMap, meaMap, wallMap, sceneMap, carveMap] = await Promise.all([cellTex(DIR + 'egg.f16z', ...m.egg), cellTex(DIR + 'mea.f16z', ...m.mea), bitmapTex(WALL, true), cellTex(DIR + 'scenes.f16z', m.sc[0], m.sc[1]), bitmapTex(DIR + 'carve.webp', true)]);
+      const [eggMap, meaMap, wallMap, sceneMap, carveMap] = await Promise.all([cellTex(DIR + 'egg.f16z', ...m.egg), cellTex(DIR + 'mea.f16z', ...m.mea), bitmapTex(WALL, true), cellTex(DIR + 'scenes.f16z', m.sc[0], m.sc[1]), bitmapTex(DIR + (FINE ? 'carve.webp' : 'carve-m.webp'), true)]);   // (carve-m: phones, 6144 wide, about a texel a screen pixel)
       sceneMap.wrapS = sceneMap.wrapT = THREE.ClampToEdgeWrapping;
       eggMap.wrapT = meaMap.wrapT = THREE.ClampToEdgeWrapping;
       wallMap.wrapT = THREE.MirroredRepeatWrapping;   // (the room's stone tiles across; up and down it mirrors, no seam)

@@ -11,7 +11,7 @@
 // without the intro (?nointro, reduced motion, ?manual) it is simply there. With the still image the HTML is
 // shown instead.
 import * as THREE from 'three';
-import { createHero, computeFit, placePoster, CORE, VERT, U, TEST, REDUCED_MOTION, V7_MAPS, V7_BYTES, v7Frame, PHONE_MAPS, PHONE_BYTES, phoneFrame, phoneFits, STILL, POSTER, FH } from '../core/hero-core.js';
+import { createHero, computeFit, placePoster, CORE, VERT, U, TEST, REDUCED_MOTION, V7_MAPS, V7_BYTES, v7Frame, PHONE_BYTES, phoneFrame, phoneFits, isPhone, CROP, STILL, POSTER, FH } from '../core/hero-core.js';
 import { METAL } from './intro-text.js';
 import { openHeroGate } from '../core/hero-gate.js';
 import COMP_FRAG from '../core/glsl/composite9.frag.glsl?raw';
@@ -33,7 +33,7 @@ export const POSTER_CSS = `html, body { margin: 0; background: #ecebe9 url(${POS
 #hero-poster img { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: calc(${PW}); height: calc(${PH}); max-width: none; }`;
 
 const HOLD_AFTER = 1500;                         // ms after a linked project closes (its move back to the card): the hero's files
-const TEST_FULL = TEST && new URLSearchParams(window.location.search).has('fullhero');   // (dev: the full pictures on a phone too, to compare)
+const TEST_FULL = TEST && new URLSearchParams(window.location.search).has('fullhero');   // (dev: a phone as a desktop, to compare)
 // Sound hooks (src/core/sound.js, optional; neither changes a pixel): `onIntroStart(t0)` gets the reveal's start,
 // `onTextReveal()` fires as the text starts to bloom in.
 // The burn: the wall catches fire at BURN_SPOTS at once (src/core/glsl/burn-multi.glsl in burn7's place, with burn7.glsl's
@@ -157,19 +157,18 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
 
   // ---------------------------------------------------------------- the hero
   let live = false;                      // the render loop runs the burn (the intro over, the maps in): it owns the room and the canvas
-  // (Dec 3) phones held upright: the lighter pictures (hero-core.js PHONE_MAPS), the metal's after the text is in; opened by
-  // a project's link, the hero is not fetched before the project closes (the close lands in the room, the hero out of sight)
-  const light = phoneFits() && !TEST_FULL;
-  const textIn = light ? new Promise((r) => { if (window.__heroTextRevealed) r(); else window.addEventListener('hero:text-revealed', () => r(), { once: true }); }) : null;
+  // (Dec 3) phones: no metal under the finger; held upright, only the middle of the pictures (hero-core.js CROP); opened by a
+  // project's link, the hero is not fetched before the project closes (the close lands in the room, the hero out of sight)
+  const phone = isPhone() && !TEST_FULL, light = phone && phoneFits();
   const root = document.documentElement;
   const hold = light && /^#project\//.test(location.hash) && root.classList.contains('pd-open') ? new Promise((r) => {
     const mo = new MutationObserver(() => { if (root.classList.contains('pd-open')) return; mo.disconnect(); setTimeout(r, HOLD_AFTER); });
     mo.observe(root, { attributes: true, attributeFilter: ['class'] });
   }) : null;
   hero = createHero({
-    maps: light ? PHONE_MAPS : V7_MAPS, holeLight,
+    maps: V7_MAPS, holeLight,
     frames: light ? phoneFrame : v7Frame,
-    later: textIn, hold, wide: light ? { when: () => !phoneFits(), maps: V7_MAPS, frames: v7Frame } : null,
+    metal: !phone, crop: light ? CROP : null, hold, wide: light ? { when: () => !phoneFits(), frames: v7Frame } : null,
     onIntroStart,
     progress, bytes: light ? PHONE_BYTES : V7_BYTES, onIntroReady, holdStart,
     wallScale: () => wallScale(burn.p),
