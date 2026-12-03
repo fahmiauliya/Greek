@@ -48,7 +48,9 @@ export function mountRecent(slug, into) {
       const stage = host.querySelector('.scene-fit-stage');
       const done = !!(stage && stage.children.length && !host.querySelector('[data-cover-ready="pending"]'));
       if (done || performance.now() - t0 > 2500) {
-        Promise.all([...host.querySelectorAll('img')].map((im) => im.decode().catch(() => {})))
+        host.offsetWidth;                                // (laid out: a font its text needs starts loading now; waited for, 1.5 s at most, so the card never takes off in a stand-in font)
+        const fonts = Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1500))]);
+        Promise.all([fonts, ...[...host.querySelectorAll('img')].map((im) => im.decode().catch(() => {}))])
           .then(() => requestAnimationFrame(() => requestAnimationFrame(() => resolve(done && !gone))));
       } else requestAnimationFrame(check);
     };

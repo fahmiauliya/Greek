@@ -45,7 +45,10 @@
 //   live card (src/projects/recent/mount.jsx: his old site's coded card, ported), moving and sharp. It is put together
 //   out of sight at the size it lands at (its own 536 x 410 shape, uncropped), takes off cut to the card's window on
 //   the still's own frame (clip-path, its artwork at the grid's 0.89), so the swap from the room's still never shows,
-//   and opens up to its whole shape as it flies; the close is the same backwards. Not in after a moment: the ink comes
+//   and opens up to its whole shape as it flies; the close is the same backwards.
+//   (Dec 3, his 17:40 recording: the picture and text jumped at both ends) its still lies over it near the room: whole at
+//   the room's end, blending away as it grows, so it takes off and lands as the very picture the room shows (stillAt).
+//   Not in after a moment: the ink comes
 //   out round the card meanwhile (as a story visual's early click). Not in at all (2.5 s): the still opens, as before.
 
 import { animate } from 'motion';
@@ -97,6 +100,7 @@ const CSS = `
   #vz:not(.kb) .vz-x:focus-visible { outline: none; }   /* (fahmi, Dec 2 23:53: its ring only for the keyboard; a tap or a click gave it one too) */
   #vz .vz-x { visibility: hidden; transform: scale(0); }   /* (in once landed, away at the close: xTurn) */
   #vz.live .vz-fit { box-shadow: none !important; }   /* (a live Recent card: its cut would clip a shadow anyway) */
+  #vz .vz-still { position: absolute; z-index: 1; left: 0; top: 0; transform-origin: 0 0; will-change: transform, opacity; object-fit: cover; pointer-events: none; user-select: none; }   /* (laid out at the room's size: sharp there) */
   .vz-stage { position: fixed; left: -100000px; top: 0; pointer-events: none; }   /* (a live Recent card being put together) */
   .vz-stage > figure { position: relative; margin: 0; overflow: hidden; }
   #vz .vz-pic > img { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: cover; user-select: none; -webkit-user-drag: none; }
@@ -255,6 +259,8 @@ function mirror(src, copies) {
   return { stop() { mo.disconnect(); cancelAnimationFrame(raf); for (const mine of scripted.values()) for (const m of mine) if (m) m.cancel(); scripted.clear(); } };
 }
 
+// the Recent stills that were made again (a new file name, so no cache keeps the old one): as covers.json lists them
+const NEW_STILL = { 'recent-02': 'cover-1715.webp', 'recent-05': 'cover-1715.webp', 'recent-06': 'cover-1715.webp' };
 let openPic = null;
 // a picture of the page, opened full screen: el = where it is, src = its file, hide(on) = it is out of its place / back
 export const openPicture = (o) => { if (openPic) openPic(o); };
@@ -493,9 +499,10 @@ export function initVisualZoom() {
   openPic = async ({ el, src, alt = '', hide }) => {
     if (open || !el) return;
     let L = null, ink = 0;
-    const pic = document.createElement('figure'), im = new Image(); pic.className = 'vz-pic'; im.alt = alt; im.draggable = false; im.decoding = 'sync'; im.src = src;
+    const pic = document.createElement('figure'), im = new Image(); pic.className = 'vz-pic'; im.alt = alt; im.draggable = false; im.decoding = 'sync';
     const o = (open = { fig: el, pending: true, pic: true, stop() { clearTimeout(ink); if (L) { L.unmount(); L = null; } pic.remove(); } });   // (held meanwhile: a second click does nothing)
     const slug = (/\/projects\/(recent-\d+)\//.exec(src) || [])[1];
+    im.src = NEW_STILL[slug] ? `/projects/${slug}/${NEW_STILL[slug]}` : src;
     ink = setTimeout(() => {                           // (not in yet: the ink comes out and stops round the card, as openZoom's wait)
       if (open !== o) return;
       const r = el.getBoundingClientRect(); if (!r.width) return;
@@ -517,12 +524,13 @@ export function initVisualZoom() {
       }
     } catch { live = false; }
     if (open !== o) return;                            // (closed meanwhile: o.stop() took it down)
-    if (!live) { if (L) { L.unmount(); L = null; } pic.replaceChildren(im); await im.decode().catch(() => {}); if (open !== o) return; }
+    if (!live) { if (L) { L.unmount(); L = null; } pic.replaceChildren(im); }
+    await im.decode().catch(() => {}); if (open !== o) return;
     clearTimeout(ink);
     if (!live && !im.naturalWidth) { if (o.inked) closeZoom(); else { o.stop(); open = null; } return; }
     const cont = !!o.inked;
     open = null; root.classList.remove('wait');
-    flyOut(el, el, cont, { pic, hide, live: live ? L : null });
+    flyOut(el, el, cont, { pic, hide, live: live ? L : null, still: live && im.naturalWidth ? im : null });
   };
   function flyOut(fig, src, cont, P = null) {                     // cont: the ink is already out (a click that waited)
     const r = src.getBoundingClientRect(), sw = src.offsetWidth, sh = src.offsetHeight;
@@ -542,6 +550,7 @@ export function initVisualZoom() {
     root.classList.remove('landed', 'lens-on'); lens.style.visibility = 'hidden';
     fig.dataset.vzPlay = '';                             // (it alone plays while open: useNearView)
     root.classList.add('on'); document.documentElement.classList.add('vz-open');
+    if (P && P.still && !reduced()) { P.still.className = 'vz-still'; fit.after(P.still); open.still = P.still; open.room = open.from; open.rw = r.width; open.rh = r.height; }
     if (P) { P.hide(true); if (L) L.start(); }       // (the live card takes off on the still's frame)
     else {
       refit(src, a); refit(src, b);
@@ -565,6 +574,14 @@ export function initVisualZoom() {
   // everything here) is cut along a line that goes from the bar's edge (on the page) to the screen's top (landed), so it
   // never shows over the bar in one go as it leaves its place, and slips back under it as it lands there
   const lerp = (a, b, p) => a + (b - a) * p;
+  // a live card's still over it: its place and how much of it shows (1 at the room's end, gone once half open)
+  const stillAt = (o) => {
+    const { room, still } = o, q = clamp01((fitAt.s - room.s) / ((o.f - room.s) || 1)), a = 1 - ss(0.02, 0.5, q), k = fitAt.s / room.s;
+    still.style.width = o.rw + 'px'; still.style.height = o.rh + 'px';
+    still.style.transform = `translate(${(fitAt.x + room.ix * fitAt.s).toFixed(2)}px, ${(fitAt.y + room.iy * fitAt.s).toFixed(2)}px) scale(${k.toFixed(5)})`;
+    still.style.opacity = a.toFixed(3); still.style.visibility = a > 0 ? '' : 'hidden';
+    return a;
+  };
   let fitAt = null;                                    // where the content is now ({ x, y, s })
   function fly(a, b, tr, sh, done) {
     stop('fly');
@@ -576,6 +593,7 @@ export function initVisualZoom() {
       fit.style.transform = fitTf(fitAt.x, fitAt.y, fitAt.s);
       if (live) {                                      // (a live Recent card: cut to the card's window at the room's end, whole landed)
         fitAt.ix = lerp(a.ix || 0, B.ix || 0, p); fitAt.iy = lerp(a.iy || 0, B.iy || 0, p); fitAt.k = lerp(a.k || 1, B.k || 1, p);
+        if (open.still) { const v = stillAt(open); fitAt.ix = Math.max(fitAt.ix, v * open.room.ix); fitAt.iy = Math.max(fitAt.iy, v * open.room.iy); const k0 = open.room.k, q = clamp01((fitAt.s - open.room.s) / ((open.f - open.room.s) || 1)); fitAt.k = k0 + (1 - k0) * clamp01((q - 0.5) * 2); }   // (no edge of the live card shows round its still; its artwork grows only once the still is gone: nothing doubled)
         fit.style.clipPath = fitAt.ix > 0.25 || fitAt.iy > 0.25 ? `inset(${fitAt.iy.toFixed(2)}px ${fitAt.ix.toFixed(2)}px)` : '';
         fit.style.setProperty('--recent-work-artwork-scale', fitAt.k.toFixed(4));
       }
@@ -612,6 +630,7 @@ export function initVisualZoom() {
       const r = o.src.getBoundingClientRect();
       const to = r.width ? (o.live ? cropAt(r, o.cw, o.ch, o.live.art0) : { x: r.left, y: r.top, s: r.width / o.cw }) : o.from;
       if (rm) { finish(); return; }
+      if (o.still && r.width) { o.room = to; o.rw = r.width; o.rh = r.height; }
       let left = 2; const one = () => { if (--left === 0 && open === o) finish(); };   // (both the flight and the ink)
       fly(fitAt || { x: o.x0, y: o.y0, s: o.f }, to, T.close, (p) => 1 - p, one);
       // (the ink draws back into where it lands. Its new field wipes the canvas: painted again at once, full, the
@@ -635,6 +654,7 @@ export function initVisualZoom() {
     if (open && open.hide) open.hide(false); else if (open && open.src) open.src.style.visibility = '';
     if (open && open.stop) open.stop();
     if (open && open.live) open.live.unmount();
+    if (open && open.still) open.still.remove();
     open = null; hole = null;
     root.classList.remove('on', 'landed', 'lens-on', 'wait'); document.documentElement.classList.remove('vz-open');
     stop('fly'); stop('lens'); stop('wall'); fitAt = null;

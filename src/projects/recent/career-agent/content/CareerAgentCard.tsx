@@ -137,7 +137,7 @@ export default function CareerAgentCard({ position = 0 }: { position?: number })
         </div>
         <div className={styles.navActions} data-node-id="285:19235">
           <span className={styles.signIn} data-node-id="285:19236"><T k="signIn">Sign in</T></span>
-          <span className={styles.talk} data-node-id="285:19238"><T k="talk">Talk to pluto</T></span>
+          <span className={styles.talk} data-node-id="285:19238"><T k="talk">Talk to sales</T></span>
         </div>
       </nav>
 

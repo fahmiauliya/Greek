@@ -339,9 +339,10 @@
     width: 136.21px;
     height: 136.21px
 }
+/* (Greek site, Dec 3) the size the other two steps come to: Chrome draws the 0.363px border 1px wide, so 14.529 made an oval */
 .f101 {
-    width: 14.529px;
-    height: 14.529px
+    width: 16.531px;
+    height: 16.531px
 }
 .f155 {
     width: 29.058px;
