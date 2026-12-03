@@ -85,6 +85,8 @@ export const v7Frame = (i) => V7 + 'frames/f' + String(i).padStart(2, '0') + '.j
 export const CROP = { x: 1184, w: 1728, full: (i) => i === 47 };
 const touchOnly = () => !!(window.matchMedia && window.matchMedia('(hover: none)').matches);
 export const isPhone = () => touchOnly() && Math.min(window.innerWidth, window.innerHeight) < 600;
+// (trial, phones with ?dpr15 only, for fahmi to compare) the hero and the room drawn at 1.5 px per CSS px, not 2
+export const DPR_MAX = isPhone() && new URLSearchParams(window.location.search).has('dpr15') ? 1.5 : 2;
 export const phoneFits = () => window.innerWidth < 760 && window.innerWidth / window.innerHeight < 0.75;
 export const PHONE_BYTES = { ...V7_BYTES, frame0: 24e3, frame: 52e3 };
 export const phoneFrame = (i) => (i === 47 ? V7_MAPS.files.plaster : '/hero-crop/f' + String(i).padStart(2, '0') + '.webp');
@@ -143,7 +145,7 @@ export function createHero(opts) {
     return null;
   }
   renderer.setClearColor(0x000000, 0);
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, DPR_MAX));
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; // the shader writes display values itself
   const canvas = renderer.domElement;
   canvas.setAttribute('aria-hidden', 'true');

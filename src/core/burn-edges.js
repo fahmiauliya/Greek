@@ -8,7 +8,14 @@ import * as THREE from 'three';
 export const EDGE_N = 256;                 // directions per hole (linear between them: the crinkle adds the fine detail)
 const REBUILD = 0.002;                     // the burn's p between rebuilds of the shapes (about 6 px of scroll)
 const fract = (x) => x - Math.floor(x);
-const bh2 = (x, y) => [-1 + 2 * fract(Math.sin(x * 127.1 + y * 311.7) * 43758.5453123), -1 + 2 * fract(Math.sin(x * 269.5 + y * 183.3) * 43758.5453123)];
+const hash2 = (x, y) => [-1 + 2 * fract(Math.sin(x * 127.1 + y * 311.7) * 43758.5453123), -1 + 2 * fract(Math.sin(x * 269.5 + y * 183.3) * 43758.5453123)];
+// (Dec 3, phones) the noise's lattice is small and asked for thousands of times a rebuild: each corner worked out once
+const HN = 512, HC = new Array(HN * HN);
+function bh2(x, y) {
+  const i = x + HN / 2, j = y + HN / 2;
+  if (i < 0 || j < 0 || i >= HN || j >= HN) return hash2(x, y);
+  return HC[j * HN + i] || (HC[j * HN + i] = hash2(x, y));
+}
 function bgn(x, y) {
   const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
   const a = bh2(ix, iy), b = bh2(ix + 1, iy), c = bh2(ix, iy + 1), d = bh2(ix + 1, iy + 1);

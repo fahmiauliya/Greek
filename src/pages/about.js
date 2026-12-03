@@ -78,9 +78,11 @@ style.textContent = `
   .a-text .a-p1 { letter-spacing: 1.3px; text-shadow: 0 -0.5px 0.3px rgba(0,0,0,0.55), 0 1px 0.3px rgba(255,255,255,0.1); }
 
   /* 2 Experience */
-  .a-exp { position: relative; display: flex; flex-direction: column; align-items: center; gap: 29px; padding: 96px 16px 179px; }
-  #a-page .a-exp h2 { ${CAPS} color: ${INK}; text-align: center; }
-  #a-page .a-exp-cap { display: none; }   /* (phones only: the section's head, below) */
+  .a-exp { position: relative; display: flex; flex-direction: column; align-items: center; padding: 96px 16px 179px; }
+  /* (Dec 3 23:34, fahmi: the phone's line "as a header ... update it the desktop version") the small EXPERIENCE is for screen
+     readers only, as on phones; its line is the head (23:56, fahmi: "make it in two ... 20px size"; phones 24/30) */
+  #a-page .a-exp h2 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #a-page .a-exp-cap { max-width: 260px; font: 400 20px/26px 'GFS Neohellenic', serif; letter-spacing: 0.2px; color: ${INK}; text-align: center; text-wrap: balance; margin-bottom: 40px; }
   .a-line-box { position: relative; width: 456px; }
   .a-line { position: absolute; left: 210.6px; top: 7.4px; overflow: visible; }
   .a-time { list-style: none; display: flex; flex-direction: column; gap: 31px; }
@@ -131,8 +133,7 @@ style.textContent = `
     /* (Dec 3 09:42, fahmi: "make twelve text as a header ... right now too small", "the experience text too") each
        section's head: its small name, then one line in big type (Experience: .a-exp-cap; Skills: the caption, which
        goes with the name onto the sticky stage above the coin, so it stays in view through all twelve) */
-    .a-exp { gap: 0; }
-    #a-page .a-exp h2, #a-page .a-sk-title { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* (Dec 3 09:56 / 10:56, fahmi: "remove that skill eyebrow", "remove eyebrow experience": for screen readers only) */
+    #a-page .a-sk-title { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* (Dec 3 09:56 / 10:56, fahmi: "remove that skill eyebrow", "remove eyebrow experience": for screen readers only) */
     #a-page .a-exp-cap, #a-page .a-cap { display: block; max-width: 320px; font: 400 24px/30px 'GFS Neohellenic', serif; letter-spacing: 0.2px; text-align: center; text-wrap: balance; }
     #a-page .a-exp-cap { color: ${INK}; margin-bottom: 40px; }
     #a-page .a-cap { color: rgba(236, 234, 231, 0.9); }
@@ -309,7 +310,7 @@ const rows = [...page.querySelectorAll('.a-time li:not(.a-zig)')];
 // (the plaque itself is simply there; its inscription comes in, in its shader; on phones its HTML text instead)
 const plaqueText = PHONE() ? page.querySelector('.a-text') : stoneEl;   // (the plaque's text: in its shader; on phones the HTML on it)
 const blocks = [page.querySelector('.a-about .a-bar'), plaqueText,
-  page.querySelector('.a-exp h2'), PHONE() ? page.querySelector('.a-exp-cap') : null, ...rows,
+  page.querySelector('.a-exp h2'), page.querySelector('.a-exp-cap'), ...rows,
   page.querySelector('.a-sk-title'), ...page.querySelectorAll('.a-sk'), page.querySelector('.a-pick'), page.querySelector('.a-pick-n'), page.querySelector('.a-cap')].filter(Boolean);   // (the coin too is simply there; the picker and its count: phones)
 const inView = (el) => { const r = el.getBoundingClientRect(); return r.bottom > 0 && r.top < window.innerHeight; };
 

@@ -14,7 +14,7 @@
 // ---- v3 tab plaque (Figma "Tab button · plaque v3", set 149:6) ----
 // SVG units: 740 x 110 viewBox drawn at 407 x 60.5 CSS px (1 unit = 0.55 px).
 // Tab keys: index 0 = left tab, index 1 = right tab.
-import { blotchAt, blotchInk } from '../core/blotch-reveal.js';
+import { blotchAt, blotchInk, MASK2D } from '../core/blotch-reveal.js';
 const PW = 740, PH = 110, POY = 24, PTC = [196, 544];
 const SW = 1.3636;            // 0.75 px hairline at 407 px wide
 const LEAD = '#0b0b0c';
@@ -320,7 +320,7 @@ export function createGameNav({ tabs, panelId, onSelect }) {
   centreLabels(nav);                     // laid out now (masked out of sight, not hidden); waits for the font itself
 
   // ---------------------------------------------------------------- the reveal: per-pixel start times, then a mask
-  const mask = document.createElement('canvas'), mg = mask.getContext('2d');
+  const mask = document.createElement('canvas'), mg = mask.getContext('2d', MASK2D);
   let starts = null, img = null, tEnd = 0;
   function prepare() {                  // the start time of every pixel of the box (CSS px; the mask is upscaled on HiDPI)
     box.classList.add('gn-rising');

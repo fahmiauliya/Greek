@@ -9,6 +9,9 @@
 // - hide(el) / show(el): at once. watch(els, opts): each in as it scrolls into view, out again when scrolled back up
 //   past it (opts.reverse), hidden until then.
 export const D = 1.4, STEP = 3;
+// (Dec 3, phones: late frames on the way to the contact section) a mask's canvas is read back every frame (toDataURL): kept
+// in the CPU's memory on touch screens, the same pixels without the wait for the GPU
+export const MASK2D = { willReadFrequently: !!(window.matchMedia && window.matchMedia('(hover: none)').matches) };
 const hash = (x, y) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return v - Math.floor(v); };
 const vn = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
   const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1); return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 2 - 1; };
@@ -50,7 +53,7 @@ export function reveal(el, dir = 1, done = () => {}, dur = D) {   // dir 1: in; 
   const bw = el.offsetWidth, bh = el.offsetHeight, w = Math.max(1, Math.ceil(bw / STEP)), h = Math.max(1, Math.ceil(bh / STEP));
   const F = fields(el, w, h, dir > 0 ? 1 : 2);
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  const g = cv.getContext('2d'), img = g.createImageData(w, h);
+  const g = cv.getContext('2d', MASK2D), img = g.createImageData(w, h);
   const paint = (u) => {
     const u2 = 1.6 * u + 0.15;
     for (let k = 0, n = w * h; k < n; k++) img.data[k * 4 + 3] = Math.round(ss(F.big[k], F.big[k] + F.rise[k], u) * ss(F.fine[k] - 0.3, F.fine[k] + 0.3, u2) * 255);
@@ -77,7 +80,7 @@ export function rowTo(row, dir) {                                 // dir 1: in, 
   const w = Math.max(1, Math.ceil(row.offsetWidth / STEP)), h = Math.max(1, Math.ceil(row.offsetHeight / STEP));
   const F = fields(row, w, h, 1);                          // (the same blotches both ways: out is in, backwards)
   const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  const g = cv.getContext('2d'), img = g.createImageData(w, h);
+  const g = cv.getContext('2d', MASK2D), img = g.createImageData(w, h);
   const paint = (u) => {
     const u2 = 1.6 * u + 0.15;
     for (let k = 0, n = w * h; k < n; k++) img.data[k * 4 + 3] = Math.round(ss(F.big[k], F.big[k] + F.rise[k], u) * ss(F.fine[k] - 0.3, F.fine[k] + 0.3, u2) * 255);

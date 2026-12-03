@@ -25,7 +25,7 @@
 import { sound } from '../core/sound.js';
 import { projectInfo } from '../projects/shell.js';
 import * as THREE from 'three';
-import { TEST } from '../core/hero-core.js';
+import { TEST, DPR_MAX } from '../core/hero-core.js';
 import QUAD_VERT from '../core/glsl/hero.vert.glsl?raw';
 import { createTextCurrent, CURRENT, CURRENT_TAPS } from '../core/text-current.js';
 import { WEAR_DECL, WEAR_DEFINES, wearUniforms, setWear, warmWear, wearReady, createWearDust } from './tab-crumble.js';
@@ -482,7 +482,7 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
     return m;
   }
   function size() {
-    const vw = window.innerWidth, vh = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const vw = window.innerWidth, vh = window.innerHeight, dpr = Math.min(window.devicePixelRatio || 1, DPR_MAX);
     renderer.setPixelRatio(dpr); renderer.setSize(vw, vh, false);
     const D = (vh / 2) / Math.tan(15 * Math.PI / 180);
     cam.aspect = vw / vh; cam.position.set(0, 0, D); cam.near = D * 0.05; cam.far = D * 4; cam.updateProjectionMatrix();

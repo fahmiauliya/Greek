@@ -356,7 +356,7 @@ export function createBalloonWall({ section, bg, black = false }) {
       uniforms.nOff.value = 0.6 * UNC.shadowR * texW;
       uniforms.shBias.value = (1.5 / rT) / (shadowCam.far - shadowCam.near);
     }
-    const tu = trailMat.uniforms, bw = FINE ? w : 1.3 * w;           // (phones: a little bigger for the finger)
+    const tu = trailMat.uniforms, bw = FINE ? w : 2.3 * w;           // (phones: bigger, so the carving reads on a small screen; Dec 3, fahmi: "for mobile make the hovering part more bigger", was 1.3)
     tu.rFull.value = UNC.rFull * bw / pxT; tu.rZero.value = UNC.rZero * bw / pxT;
     const cell = UNC.shape.cell * tu.rZero.value;                   // (the noise's cells: a whole number round the ring)
     tu.nCell.value.set(Math.max(1, Math.round(W / cell)), Math.max(1, Math.round(2 * H / cell)));
@@ -465,6 +465,7 @@ export function createBalloonWall({ section, bg, black = false }) {
   function tick(now) {
     raf = 0;
     if (!(inView || bgDir < 0) || document.hidden || !loaded) { last = 0; return; }   // (a fade out finishes off screen too)
+    if (!FINE && MOVE && bgU <= 0 && bgDir <= 0) { vig(); last = 0; return; }   // (phones: nothing drawn while the wall is put away; 'cta:wall' wakes it)
     const dt = Math.min(0.05, Math.max(0.001, (now - (last || now)) / 1000)); last = now;
     if (MOVE && !paused) {                              // (round 3: it keeps turning under the cursor too)
       const r = texRate();
