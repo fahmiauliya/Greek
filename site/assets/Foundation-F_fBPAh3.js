@@ -1,4 +1,0 @@
-import{i as e,t}from"./kit-DY6FPTLI.js";import{o as n}from"./AveaSite-DIvAject.js";import{t as r}from"./jsx-runtime-Dw_NFuYc.js";var i=r();function a(){let r=e(120);return(0,i.jsxs)(`div`,{className:`av avs-found`,style:{position:`relative`,width:814,height:540,overflow:`hidden`,background:`#dcdadb`},children:[(0,i.jsx)(`style`,{children:`
-        .avs-found .avs-hero-bg { transform: ${r?`none`:`scale(1.045)`}; transform-origin: 50% 45%; transition: ${t([`transform`],2600,0)}; }
-        .avs-found .avs-hero-copy { opacity: ${+!!r}; translate: 0 ${r?0:8}px; transition: ${t([`opacity`,`translate`],1e3,700)}; }
-      `}),(0,i.jsx)(`div`,{style:{position:`absolute`,left:57,top:57,width:700},children:(0,i.jsx)(n,{})})]})}export{a as default};

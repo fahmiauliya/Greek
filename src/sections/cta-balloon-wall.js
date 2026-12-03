@@ -221,8 +221,7 @@ export function createBalloonWall({ section, bg, black = false }) {
       renderer.setClearColor(0x000000, 0);
       const dev = bg.clientWidth * Math.min(window.devicePixelRatio || 1, COL.dprMax);
       small = dev < COL.smallBelow || !FINE;
-      const [eggMap, meaMap, wallMap, sceneMap, carveMap] = await Promise.all([cellTex(DIR + 'egg.f16z', ...m.egg), cellTex(DIR + 'mea.f16z', ...m.mea), bitmapTex(WALL, true), cellTex(DIR + 'scenes.f16z', m.sc[0], m.sc[1]), bitmapTex(DIR + (FINE ? 'carve.webp' : 'carve-m.webp'), true)]);   // (carve-m: phones, 6144 wide, about a texel a screen pixel)
-      sceneMap.wrapS = sceneMap.wrapT = THREE.ClampToEdgeWrapping;
+      const [eggMap, meaMap, wallMap, sceneMap, carveMap] = await Promise.all([cellTex(DIR + 'egg.f16z', ...m.egg), cellTex(DIR + 'mea.f16z', ...m.mea), bitmapTex(WALL, true), FINE ? scenesTex(m) : flatTex([0, 0], THREE.RGFormat, THREE.HalfFloatType, Uint16Array), FINE ? carveTex() : flatTex([128, 128, 128, 255], THREE.RGBAFormat, THREE.UnsignedByteType, Uint8Array)]);   // (carve-m: phones, 6144 wide, about a texel a screen pixel)
       eggMap.wrapT = meaMap.wrapT = THREE.ClampToEdgeWrapping;
       wallMap.wrapT = THREE.MirroredRepeatWrapping;   // (the room's stone tiles across; up and down it mirrors, no seam)
       grid.s = small ? UNC.gridSSmall : UNC.gridS;
@@ -281,6 +280,27 @@ export function createBalloonWall({ section, bg, black = false }) {
       draw(); wake();
     } catch (err) { console.warn('cta balloon:', err); }
     loading = false;
+    if (loaded && !FINE) loadRest();
+  }
+  // (Dec 3, fahmi on his iPhone: "the CTA bg not show there") phones: the wall waited for all its maps, ~6 MB: 11-14 s on a
+  // 5 Mbps line, black meanwhile. Now it shows with the small ones (~0.25 MB); the scenes' reliefs and the carving's fine
+  // detail (the two big files) come in after, one by one (until then flat: no scene, no detail, no broken corners).
+  const scenesTex = async (m) => { const t = await cellTex(DIR + 'scenes.f16z', m.sc[0], m.sc[1]); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t; };
+  const carveTex = () => bitmapTex(DIR + (FINE ? 'carve.webp' : 'carve-m.webp'), true);
+  function flatTex(v, format, type, A) { const t = new THREE.DataTexture(new A(v), 1, 1, format, type); t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true; return t; }
+  let restOn = false, restLeft = ['sceneMap', 'carveMap'];
+  async function loadRest() {                           // (a file that fails is tried again at the next arrival)
+    if (restOn || !restLeft.length) return;
+    restOn = true;
+    try {
+      while (restLeft.length) {
+        const k = restLeft[0], t = await (k === 'sceneMap' ? scenesTex({ sc: [uniforms.sceneN.value.y, uniforms.sceneN.value.z] }) : carveTex());
+        await idleP(); renderer.initTexture(t);
+        const old = uniforms[k].value; uniforms[k].value = t; old.dispose(); restLeft.shift();
+        if (inView) draw();
+      }
+    } catch (err) { console.warn('cta balloon:', err); }
+    restOn = false;
   }
 
   // the window's framing (as the live column), the mesh's extent, the shadow camera round it, the brush
@@ -476,7 +496,7 @@ export function createBalloonWall({ section, bg, black = false }) {
     if (!inView && MOVE) {                              // (gone: the next arrival plays fresh; a lit wall fades out first)
       if (bgU > 0 && loaded) { if (bgDir >= 0) bgDir = -1; wake(); } else { bgU = 0; bgK = 1; bgDir = 0; vig(); }
     }
-    if (inView) { layout(); draw(); wake(); }
+    if (inView) { layout(); draw(); wake(); if (!FINE) { if (!loaded) load(); else loadRest(); } }
   }).observe(section);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) wake(); });
   window.addEventListener('resize', () => { if (loaded) { layout(); draw(); } }, { passive: true });

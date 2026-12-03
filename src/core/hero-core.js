@@ -86,9 +86,9 @@ export const CROP = { x: 1184, w: 1728, full: (i) => i === 47 };
 const touchOnly = () => !!(window.matchMedia && window.matchMedia('(hover: none)').matches);
 export const isPhone = () => touchOnly() && Math.min(window.innerWidth, window.innerHeight) < 600;
 export const phoneFits = () => window.innerWidth < 760 && window.innerWidth / window.innerHeight < 0.75;
-export const PHONE_BYTES = { ...V7_BYTES, frame0: 24e3, frame: 115e3 };
+export const PHONE_BYTES = { ...V7_BYTES, frame0: 24e3, frame: 52e3 };
 export const phoneFrame = (i) => (i === 47 ? V7_MAPS.files.plaster : '/hero-crop/f' + String(i).padStart(2, '0') + '.webp');
-// (trial, ?introlite) frame 0 and every odd frame, at 3/4 size (1296 x 1632, WebP q90): the same frames the exit plays
+// (Dec 3, fahmi on his iPhone: "make it default") phones held upright play frame 0 and every odd frame, at 3/4 size (1296 x 1632, WebP q90): the same frames the exit plays
 export const phoneLite = (i) => (i === 0 ? phoneFrame(0) : '/hero-crop2/f' + String(i).padStart(2, '0') + '.webp');
 export const STILL = V7 + 'plaster.jpg';     // the finished stone (q82 JPEG, the live layer): the still image
 export const POSTER = V7 + 'frames/f00.jpg'; // the first reveal frame, shown until the canvas draws
@@ -416,7 +416,7 @@ export function createHero(opts) {
     src: new Array(REV_N).fill(null), leave: false,   // (src: the frames' files, kept while the reveal plays: a click in it sinks the carvings back from where they are)
     settled: 0, t0: null, ready: false, done: false, first: false, warm: false, fetching: false, shown: -1, boot: performance.now() / 1000,
   };
-  const lite = !!(intro && opts.lite), skip = (i) => lite && i > 0 && i % 2 === 0;   // (trial) the frames not played
+  const lite = !!(intro && opts.lite), skip = (i) => lite && i > 0 && i % 2 === 0;   // (phones) the frames not played
   if (lite) for (let i = 0; i < REV_N; i++) if (skip(i)) { intro.st[i] = -1; intro.settled++; }
   const frameUrl = intro ? Array.from({ length: REV_N }, (_, i) => opts.frames(i)) : [];   // (the reveal's own, whatever the window does meanwhile)
   // a frame or the wall as a bitmap: (phones) a full picture cut to CROP as it is decoded
