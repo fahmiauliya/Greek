@@ -42,7 +42,10 @@ const hero = mountGreekHero({
   onIntroStart: () => { sound.wake(); if (pre) pre.open(); },   // (the reveal's start: the room loop where the browser allows it; the gate opens)
   ...(pre ? pre.hooks : {}),
 });
-if (pre) pre.zoom(hero && hero.canvas, document.getElementById('hero-poster'));   // (the page behind the gate at 120%)
+// (Dec 4) the poster's inner picture, clipped by #hero-poster: the poster box itself at 120% overflowed the window, and
+// phones widened the page to 431 px for the gate's 3 s (the room's cards were sized then, 6 px too wide)
+const posterEl = document.getElementById('hero-poster');
+if (pre) pre.zoom(hero && hero.canvas, posterEl && (posterEl.querySelector('picture') || posterEl));   // (the page behind the gate at 120%)
 if (pre) pre.onEarly(() => hero && hero.earlyText && hero.earlyText());           // (its 6 s cap, before the stone: the text meanwhile)
 // the sound icon (the room loop on and off) and the buttons' tap: loaded in idle time once the page has shown (it
 // never holds the page up), in once the hero's text is; dark in the room

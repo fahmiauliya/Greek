@@ -72,7 +72,7 @@ export function reveal(el, dir = 1, done = () => {}, dur = D) {   // dir 1: in; 
 
 
 const ROW_OUT = 0.8;                                       // s: a row going out (as "← Home" takes the blocks out); in: D
-export function rowTo(row, dir) {                                 // dir 1: in, -1: out
+export function rowTo(row, dir, dur = D) {                                 // dir 1: in, -1: out
   if (row.__rv && row.__rv.dir === dir) return;
   let u = row.__rv && row.__rv.dir ? row.__u : (row.__shown ? 1 : 0);
   if (row.__rv) row.__rv.stop();
@@ -86,7 +86,7 @@ export function rowTo(row, dir) {                                 // dir 1: in, 
     for (let k = 0, n = w * h; k < n; k++) img.data[k * 4 + 3] = Math.round(ss(F.big[k], F.big[k] + F.rise[k], u) * ss(F.fine[k] - 0.3, F.fine[k] + 0.3, u2) * 255);
     g.putImageData(img, 0, 0); setMask(row, `url(${cv.toDataURL()})`, w * STEP, h * STEP);
   };
-  const rate = dir > 0 ? 1 / D : 1 / ROW_OUT;
+  const rate = dir > 0 ? 1 / dur : 1 / ROW_OUT;
   let raf = 0, last = performance.now();
   const stop = () => { cancelAnimationFrame(raf); row.__rv = null; };
   row.__rv = { stop, dir }; row.__u = u; row.__shown = false;

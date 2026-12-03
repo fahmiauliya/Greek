@@ -69,7 +69,8 @@ export const UNC = {
   gridS: 6, gridSSmall: 12, hStep: 0.5, hStepSmall: 1.0, // texels between the mesh's vertices (2/3 carving: as many on screen); between the slope's samples
   rFull: 0.06, rZero: 0.13,                          // a brush: full inside, none outside (x the window's width; ref spot ~0.2 W across, soft edge)
   holdS: 0.8, fadeS: 0.5, wUp: 6.0, wDown: 5.0,     // s: full for holdS - fadeS after a brush leaves, then back (ref: a trail gone in ~1 s); the springs
-  dust: [0.5, 0.5, 0.5], dustBlack: [0.35, 0.35, 0.35],   // (round 9 = round 4/5: the room's stone, half as bright / near black)
+  dust: [0.5, 0.5, 0.5], dustPhone: [0.62, 0.62, 0.62],   // (Dec 4: phones a little lighter, it read as black on a small screen)
+  dustBlack: [0.35, 0.35, 0.35],   // (round 9 = round 4/5: the room's stone, half as bright / near black)
   // round 9: wallC, greyC, wallRake gone (the wall is the room's stone). round 8: greyC = wallC (his pick: the carving is the wall's own dark stone); formK, swellDim: see the frag.
   // round 7: the wall's colour (as round 5's), the risen carving's grey (fahmi: "#555658 but little bit grey", with the
   // hero's white-stone tint: stone.colour(.., WHITE 1)), the bake's tone (1 = as baked, the hero's) and fine slope, how much
@@ -86,7 +87,7 @@ export const UNC = {
   // where the cursor's takes ~0.3 s, as the ref's; peak pace 1.9/s vs the first try's 3.8, its jolts gone)
   shape: { lo: 0.5, hi: 1.55, cell: 1.0, warp: 0.5, w: [0.6, 1.4], wS: [0.7, 1.8], lead: 0.6, wUp: 4.0 },
 };
-export const BG = { inS: 1.6, outS: 0.4 };          // s in (the areas spreading); s out (one plain fade)
+export const BG = { inS: 1.6, outS: 0.4, inPhone: 0.8 };   // (Dec 4) phones: in over 0.8 s, with the text          // s in (the areas spreading); s out (one plain fade)
 const QVERT = `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy * 2.0 - 1.0, 0.0, 1.0); }`;
 const mod = (a, n) => ((a % n) + n) % n;
 
@@ -217,11 +218,15 @@ export function createBalloonWall({ section, bg, black = false }) {
     try {
       const [m, bk] = await Promise.all(['balloon.json', 'bake.json'].map((f) => fetch(DIR + f).then((r) => r.json())));
       [W, H] = m.tile; rT = W / TAU;
+      // (the maps first; phones: the drawing itself once the section is a screen away, or the room has been still 1 s)
+      const maps = Promise.all([cellTex(DIR + 'egg.f16z', ...m.egg), cellTex(DIR + 'mea.f16z', ...m.mea), bitmapTex(WALL, true), FINE ? scenesTex(m) : flatTex([0, 0], THREE.RGFormat, THREE.HalfFloatType, Uint16Array), FINE ? carveTex() : flatTex([128, 128, 128, 255], THREE.RGBAFormat, THREE.UnsignedByteType, Uint8Array)]);
+      const [eggMap, meaMap, wallMap, sceneMap, carveMap] = await maps;
+      if (!FINE) await gpuGate();
       renderer = new THREE.WebGLRenderer({ canvas, antialias: FINE, alpha: true, premultipliedAlpha: true, powerPreference: 'high-performance' });
       renderer.setClearColor(0x000000, 0);
       const dev = bg.clientWidth * Math.min(window.devicePixelRatio || 1, COL.dprMax);
       small = dev < COL.smallBelow || !FINE;
-      const [eggMap, meaMap, wallMap, sceneMap, carveMap] = await Promise.all([cellTex(DIR + 'egg.f16z', ...m.egg), cellTex(DIR + 'mea.f16z', ...m.mea), bitmapTex(WALL, true), FINE ? scenesTex(m) : flatTex([0, 0], THREE.RGFormat, THREE.HalfFloatType, Uint16Array), FINE ? carveTex() : flatTex([128, 128, 128, 255], THREE.RGBAFormat, THREE.UnsignedByteType, Uint8Array)]);   // (carve-m: phones, 6144 wide, about a texel a screen pixel)
+   // (carve-m: phones, 6144 wide, about a texel a screen pixel)
       eggMap.wrapT = meaMap.wrapT = THREE.ClampToEdgeWrapping;
       wallMap.wrapT = THREE.MirroredRepeatWrapping;   // (the room's stone tiles across; up and down it mirrors, no seam)
       grid.s = small ? UNC.gridSSmall : UNC.gridS;
@@ -237,7 +242,7 @@ export function createBalloonWall({ section, bg, black = false }) {
         softC: { value: UNC.softC }, shAmt: { value: UNC.shAmt }, cavK: { value: UNC.cavK },
         shadowR: { value: UNC.shadowR }, formLift: { value: UNC.formLift }, shadowTexel: { value: 1 / SM }, shBias: { value: 0.0005 }, nOff: { value: 0.003 }, hStep: { value: small ? UNC.hStepSmall : UNC.hStep },
         lightDir: { value: new THREE.Vector3(...COL.light).normalize() }, lightVP: { value: new THREE.Matrix4() },
-        dustTone: { value: new THREE.Vector3(...(black ? UNC.dustBlack : UNC.dust)) },
+        dustTone: { value: new THREE.Vector3(...(black ? UNC.dustBlack : FINE ? UNC.dust : UNC.dustPhone)) },
         counts: { value: new THREE.Vector4(...m.n) }, hover: { value: REDUCED_MOTION ? 0 : 1 },
         lead: { value: new THREE.Vector2(UNC.shape.lead, UNC.hTop) },
         ...Object.fromEntries(Object.entries(black ? UNC.lookBlack : UNC.look).map(([k, v]) => [k, { value: Array.isArray(v) ? new THREE.Vector3(...v) : v }])),
@@ -282,11 +287,30 @@ export function createBalloonWall({ section, bg, black = false }) {
     loading = false;
     if (loaded && !FINE) loadRest();
   }
+  // (Dec 4, fahmi's iPhone: stalls right after the burn) the wall's setup (its context, textures, shaders) waited there for
+  // nothing: on phones it waits until the section is within a screen, or the page has been still for a second
+  function gpuGate() {
+    return new Promise((res) => {
+      let t = 0, io = null;
+      const done = () => { clearTimeout(t); removeEventListener('scroll', still); if (io) io.disconnect(); res(); };
+      const still = () => { clearTimeout(t); t = setTimeout(done, 1000); };
+      io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) done(); }, { rootMargin: '100% 0px' });
+      io.observe(section); addEventListener('scroll', still, { passive: true }); still();
+    });
+  }
   // (Dec 3, fahmi on his iPhone: "the CTA bg not show there") phones: the wall waited for all its maps, ~6 MB: 11-14 s on a
   // 5 Mbps line, black meanwhile. Now it shows with the small ones (~0.25 MB); the scenes' reliefs and the carving's fine
   // detail (the two big files) come in after, one by one (until then flat: no scene, no detail, no broken corners).
-  const scenesTex = async (m) => { const t = await cellTex(DIR + 'scenes.f16z', m.sc[0], m.sc[1]); t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t; };
-  const carveTex = () => bitmapTex(DIR + (FINE ? 'carve.webp' : 'carve-m.webp'), true);
+  // (Dec 4, fahmi "push" after the side-by-side) phones: the two big files lighter: the scenes at half size (a phone reads
+  // them a level down anyway: sceneLod ~1.1 at 393 wide, so the same texels), the carving lossy (3.8 MB -> 0.5 MB, q92:
+  // the smallest change of the ones tried). Tablets and desktop keep the full files.
+  const LW = !FINE && Math.min(screen.width, screen.height) < 600 ? '' : null;
+  let sceneDrop = 0;
+  const scenesTex = async (m) => {
+    const h = LW !== null, t = await cellTex(DIR + (h ? 'scenes-h.f16z' : 'scenes.f16z'), h ? m.sc[0] / 2 : m.sc[0], h ? m.sc[1] / 2 : m.sc[1]);
+    t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; sceneDrop = h ? 1 : 0; return t;
+  };
+  const carveTex = () => bitmapTex(DIR + (FINE ? 'carve.webp' : LW !== null ? "carve-p92.webp" : 'carve-m.webp'), true);
   function flatTex(v, format, type, A) { const t = new THREE.DataTexture(new A(v), 1, 1, format, type); t.colorSpace = THREE.NoColorSpace; t.needsUpdate = true; return t; }
   let restOn = false, restLeft = ['sceneMap', 'carveMap'];
   async function loadRest() {                           // (a file that fails is tried again at the next arrival)
@@ -297,6 +321,7 @@ export function createBalloonWall({ section, bg, black = false }) {
         const k = restLeft[0], t = await (k === 'sceneMap' ? scenesTex({ sc: [uniforms.sceneN.value.y, uniforms.sceneN.value.z] }) : carveTex());
         await idleP(); renderer.initTexture(t);
         const old = uniforms[k].value; uniforms[k].value = t; old.dispose(); restLeft.shift();
+        if (k === 'sceneMap' && sceneDrop) uniforms.sceneLod.value = Math.max(0, uniforms.sceneLod.value - sceneDrop);   // (layout's own sum takes it from here)
         if (inView) draw();
       }
     } catch (err) { console.warn('cta balloon:', err); }
@@ -315,7 +340,7 @@ export function createBalloonWall({ section, bg, black = false }) {
     cam.fov = 2 * Math.atan(h / 2 / scaleS / camF) * 180 / Math.PI; cam.aspect = w / h; cam.updateProjectionMatrix();
     pxT = scaleS * camF / (COL.camD - 1) / rT;                    // CSS px per texel, the column's middle
     uniforms.cellLod.value = Math.max(0, Math.log2(5 / (pxT * dpr)));   // (the cells: 5 samples a texel; read a pixel's worth)
-    uniforms.sceneLod.value = Math.max(0, Math.log2(1 / (pxT * dpr)));  // (the scenes: 1 a texel)
+    uniforms.sceneLod.value = Math.max(0, Math.log2(1 / (pxT * dpr)) - sceneDrop);  // (the scenes: 1 a texel)
     {                                                              // the room's stone at the room's size on screen, a whole number of times round
       const img = uniforms.wallMap.value.image, asp = img.width / img.height;
       const n = Math.max(1, Math.round(W * pxT / (window.innerHeight * asp)));
@@ -473,7 +498,7 @@ export function createBalloonWall({ section, bg, black = false }) {
       vAbs += r * COL.vslope * dt;
     }
     if (bgDir > 0) {                                     // the wall's appear, in time (not with the scroll)
-      bgU = Math.min(bgU + dt / BG.inS, 1); bgK = Math.min(bgK + dt / BG.outS, 1);   // (back in from a half-done out: it fades back up)
+      bgU = Math.min(bgU + dt / (FINE ? BG.inS : BG.inPhone), 1); bgK = Math.min(bgK + dt / BG.outS, 1);   // (back in from a half-done out: it fades back up)
       if (bgU >= 1 && bgK >= 1) bgDir = 0;
     } else if (bgDir < 0) {                              // out: one plain fade, then put away
       bgK = Math.max(bgK - dt / BG.outS, 0);
@@ -516,7 +541,7 @@ export function createBalloonWall({ section, bg, black = false }) {
     bgAt(u) { bgU = Math.min(Math.max(u, 0), 1); bgK = 1; bgDir = 0; draw(); },   // (checks: the wall's appear held at u)
     spot(x, y, secs, step = 0.05, show = true) {       // (checks: the cursor held at x, y (wall px) for secs, then drawn)
       const r = bg.getBoundingClientRect();
-      ptr.cx = r.left + x; ptr.cy = r.top + y; ptr.on = true; ptr.touch = false;
+      ptr.cx = r.left + x; ptr.cy = r.top + y; ptr.on = true; ptr.touch = !FINE;
       for (let i = 0, n = Math.max(1, Math.round(secs / step)); i < n; i++) trailStep(step);
       if (show) draw();
     },

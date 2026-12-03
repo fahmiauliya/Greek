@@ -338,8 +338,10 @@ export function createProjectCta({ parent }) {
     if (RM) return;
     timers.forEach(clearTimeout); timers = [];
     if (v) {
-      for (const [x, ms] of steps) timers.push(setTimeout(() => rowTo(x, 1), CONTENT_DELAY + ms));
-      timers.push(setTimeout(() => wall(1), CONTENT_DELAY + WALL_AFTER));
+      // (Dec 4, fahmi's iPhone: "cta long wait to appear") phones: the text with the black, whole in about 0.9 s, the wall with it
+      const P = !!(window.matchMedia && window.matchMedia('(hover: none)').matches) && window.innerWidth < 700;
+      for (const [x, ms] of steps) timers.push(setTimeout(() => rowTo(x, 1, P ? 0.8 : undefined), P ? ms / 2 : CONTENT_DELAY + ms));
+      timers.push(setTimeout(() => wall(1), P ? 0 : CONTENT_DELAY + WALL_AFTER));
     } else { for (const [x] of steps) rowTo(x, -1); wall(-1); }
   };
   const check = () => {

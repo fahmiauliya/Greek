@@ -14,6 +14,8 @@
 // lights from the top right, so every x offset is mirrored), the #1b1b1b ink is the wall's darkest crevice
 // tone brought to the same darkness, Copy Email is a raised plaster tablet and the icons are pressed in.
 
+import { viewH } from '../core/hero-core.js';   // (Dec 4: phones' steady height, as greek-hero.js's burn)
+
 // ---------------------------------------------------------------- contact: fill these in
 // An empty value does nothing (no link, nothing copied, no placeholder text). Links open in a new tab.
 export const INTRO_CONTACT = {
@@ -228,7 +230,7 @@ export function createIntroText() {
   // past the hero (the scroll where greek-hero.js's burn is complete, p >= 0.999 of 3 window heights), from the
   // scroll alone: a slow first visit whose hero maps are still loading never draws the burn that would hide this layer
   const pastHero = () => {
-    const on = window.scrollY >= 0.999 * 3 * window.innerHeight;
+    const on = window.scrollY >= 0.999 * 3 * viewH();   // (Dec 4: viewH, not innerHeight: Safari's toolbar moving no longer flips it)
     if (on === layer.classList.contains('past')) return;
     layer.classList.toggle('past', on);
     if (on) layer.setAttribute('inert', ''); else layer.removeAttribute('inert');
@@ -391,8 +393,17 @@ export function createIntroText() {
     underVer++;
     flat = true; paint(inkCanvas); flat = false; paint(canvas);
     if (metalDirty) paintMetal();
-    reach();
+    reachSoon();
     redrawn();
+  }
+  // (Dec 4, phones: a 0.14 s task at load) the reach read back in the next quiet moment, not with the paint: only the
+  // burn's reveal reads it, seconds later
+  let reachOn = false;
+  function reachSoon() {
+    if (reachOn) return;
+    reachOn = true;
+    const run = () => { reachOn = false; reach(); };
+    if (window.requestIdleCallback) requestIdleCallback(run, { timeout: 400 }); else setTimeout(run, 50);
   }
 
   // ---------------------------------------------------------------- the carved shapes (metalCanvas)
@@ -687,7 +698,8 @@ export function createIntroText() {
   const NEVER = 1e9;
   function loadMoss() {
     const get = (f) => { const i = new Image(); i.src = MOSS.dir + f; return i.decode().then(() => i); };
-    return Promise.all(['tablet-rest.webp', 'tablet-young.webp', 'tablet-bare.webp', 'tablet-full.webp', 'tablet-grow.png'].map(get)).then(([r, y, b, f, t]) => {
+    const gap = () => new Promise((res) => setTimeout(res, 0));   // (Dec 4, phones: the five read back one task each, not one long task)
+    return Promise.all(['tablet-rest.webp', 'tablet-young.webp', 'tablet-bare.webp', 'tablet-full.webp', 'tablet-grow.png'].map(get)).then(async ([r, y, b, f, t]) => {
       const w = r.naturalWidth, h = r.naturalHeight, c = document.createElement('canvas'); c.width = w; c.height = h;
       const g = c.getContext('2d', { willReadFrequently: true });
       const px = (im) => { g.clearRect(0, 0, w, h); g.drawImage(im, 0, 0, w, h); return g.getImageData(0, 0, w, h).data; };
@@ -695,7 +707,8 @@ export function createIntroText() {
       const T = px(t), n = w * h, Tm = new Float32Array(n), Tf = new Float32Array(n);
       for (let j = 0; j < n; j++) { const a = T[4 * j], b2 = T[4 * j + 1]; Tm[j] = a === 255 ? NEVER : a / 250; Tf[j] = b2 === 255 ? NEVER : b2 / 250; }
       const act = []; for (let j = 0; j < n; j++) if (Tm[j] < NEVER || Tf[j] < NEVER) act.push(j);   // the pixels the moss or ferns reach
-      Object.assign(moss, { iw: w, ih: h, rest: pm(px(r)), young: pm(px(y)), bare: pm(px(b)), full: pm(px(f)), Tm, Tf, Te: new Float32Array(n), Tef: new Float32Array(n), idx: Int32Array.from(act) });
+      await gap(); const rest = pm(px(r)); await gap(); const young = pm(px(y)); await gap(); const bare = pm(px(b)); await gap(); const full = pm(px(f));
+      Object.assign(moss, { iw: w, ih: h, rest, young, bare, full, Tm, Tf, Te: new Float32Array(n), Tef: new Float32Array(n), idx: Int32Array.from(act) });
       moss.cv.width = w; moss.cv.height = h; moss.out = moss.cv.getContext('2d').createImageData(w, h);
       mossFrom(0.5, 0.5); moss.ready = true; mossCompose();
     }, () => {});                                // (missing pictures: the plain tablet is drawn instead)

@@ -101,7 +101,9 @@ style.textContent = `
 
   /* 3 Skills */
   .a-skills { position: relative; overflow: clip; display: flex; flex-direction: column; align-items: center; gap: 52px; padding: 96px 0 217px; }
-  #a-page .a-sk-title { ${CAPS} color: rgba(236, 234, 231, 0.9); text-align: center; margin-bottom: -23px; }   /* (centred like Experience's, fahmi: 96 px below the section's top, 29 px above the row, as there) */
+  /* (Dec 4 01:50, fahmi: Skills "like experience section have header like this") the small SKILLS for screen readers only; its
+     line (.a-cap) is the head, above the coin, as Experience's */
+  #a-page .a-sk-title { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }   /* (centred like Experience's, fahmi: 96 px below the section's top, 29 px above the row, as there) */
   .a-coin-row { display: flex; align-items: center; gap: 2px; }
   .a-sk { list-style: none; width: 229px; display: flex; flex-direction: column; gap: 34px; }
   .a-sk-l { align-items: flex-end; } .a-sk-r { align-items: flex-start; }
@@ -111,7 +113,7 @@ style.textContent = `
   .a-sk-l .i1 { padding-right: 28px; } .a-sk-l .i2 { padding-right: 40px; }
   .a-sk-r .i1 { padding-left: 28px; } .a-sk-r .i2 { padding-left: 40px; }
   .a-coin { position: relative; width: 384px; height: 384px; flex: none; }
-  #a-page .a-cap { font: 400 18px/normal 'GFS Neohellenic', serif; letter-spacing: 0.3px; color: rgba(237, 235, 229, 0.62); text-align: center; }
+  #a-page .a-cap { order: -1; max-width: 260px; font: 400 20px/26px 'GFS Neohellenic', serif; letter-spacing: 0.2px; color: rgba(236, 234, 231, 0.9); text-align: center; text-wrap: balance; margin-bottom: -12px; }
   #a-page :focus-visible { outline: 1.5px solid rgba(29, 27, 24, 0.55); outline-offset: 2px; border-radius: 3px; }
 
   @media (max-width: 759px) {

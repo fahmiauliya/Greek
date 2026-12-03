@@ -591,7 +591,8 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
   // the room's arrival (fahmi): the cards and their titles rise into place from 80 px below as the burn clears, eased out (backwards if it goes back)
   const riseY = () => (reducedMotion ? 0 : 80 * (1 - burnFade()));   // (on the fade's own curve: at half strength still 40 px low)
   if (TEST) window.__arrive = () => ({ fade: burnFade(), rise: riseY() });
-  const burnFade = () => (reducedMotion ? 1 : burnK * burnK * (3 - 2 * burnK));   // (the first card: in with the burn)
+  // (Dec 4, fahmi's iPhone: the first card brightened on through the scroll's glide) phones: whole by 80% of the burn
+  const burnFade = () => { if (reducedMotion) return 1; const b = phone() ? Math.min(burnK / 0.8, 1) : burnK; return b * b * (3 - 2 * b); };   // (the first card: in with the burn)
   function setCover(u) { u.uFade.value = burnFade(); u.uBandTop.value = 0; u.uBand.value = reducedMotion ? 0 : 1; u.uBandH.value = ENTER.band * V.vh; }
   // (phones) a card's way in, once: 0 until it first comes up past PHONE_IN.at of the window, then 0 .. 1 over
   // PHONE_IN.ms (eased out), then 1 for good, wherever it is. Cards there as the room arrives come in with the burn.
@@ -643,7 +644,7 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
     if (!covered) {
       const R = bendR();
       let after = false, pending = false;
-      const htop = cssPx('--htop');                    // (where a card rests: its smoke is clear there)
+      const htop = parseFloat(document.documentElement.style.getPropertyValue('--htop')) || cssPx('--htop');   // (where a card rests: its smoke is clear there; Dec 4: read from the root's own style (project-swap.js sets it there), no style pass each frame)
       const PH = phone();
       const now = performance.now(), dt = smokeT && now - smokeT < 100 ? (now - smokeT) / 1000 : 1 / 60;   // (after a rest: one frame's step)
       const k = 1 - Math.exp(-dt / 0.12); smokeT = now;
@@ -655,6 +656,7 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
         else { sv += (target - sv) * k; if (Math.abs(target - sv) < 0.002) sv = target; else pending = true; }
         smokeV.set(el, sv);
         const ek = el === shift.el ? 1 : PH ? phoneK(el, r) : enterK(r);
+        if (PH && (r.bottom < -0.25 * V.vh - 400 || r.top > 1.25 * V.vh + 400)) continue;   // (Dec 4, phones: a card far off screen, no reads of its titles)
         for (const te of el.querySelectorAll('.ct')) drawTxt(te, el === shift.el ? 0 : sv, off, ek, setIn[key], wearOfTxt(wears[key], n - 1));
         if (el === lifted) continue;                     // (its cover is open full screen: visual-zoom.js)
         if (el === shift.el) { after = true; continue; }   // (the card in the move is the page itself now)
@@ -991,7 +993,22 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
   }, { passive: true });
 
   // (enter) the burn's progress: the first card grows with it
-  function setBurn(p) { const k = Math.min(Math.max(p, 0), 1); if (k !== burnK) { burnK = k; if (ready && !run && !covered) soon(); } }
+  function setBurn(p) { const k = Math.min(Math.max(p, 0), 1); if (k !== burnK) { burnK = k; if (ready && !run && !covered) soon(); } if (k >= 1) warmTxts(); }
+  // (Dec 4, fahmi's iPhone: the cards jerked as they came in) phones: every card title's picture made and uploaded once the
+  // room is there, one at a time in idle moments, not as each card scrolls in
+  let warmed = false;
+  function warmTxts() {
+    if (warmed || !phone() || !ready) return; warmed = true;
+    const list = []; for (const { el } of cards()) list.push(...el.querySelectorAll('.ct'));
+    const next = () => {
+      if (!list.length) return;
+      if (run || covered || !fontsOk) { setTimeout(next, 500); return; }
+      const te = list.shift(), r = te.getBoundingClientRect(), tex = txtTexFor(te, Math.round(r.width), Math.round(r.height));
+      if (tex) renderer.initTexture(tex);
+      setTimeout(next, 60);
+    };
+    setTimeout(next, 800);
+  }
   // (warm) a card of the set not shown: its cover resampled and uploaded now (an idle moment), not in the tab swap's
   // first frame, at that card's own size (the wall's cards differ)
   function warm(key, n, w0, h0) {

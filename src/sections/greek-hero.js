@@ -11,7 +11,7 @@
 // without the intro (?nointro, reduced motion, ?manual) it is simply there. With the still image the HTML is
 // shown instead.
 import * as THREE from 'three';
-import { createHero, computeFit, placePoster, CORE, VERT, U, TEST, REDUCED_MOTION, V7_MAPS, V7_BYTES, v7Frame, PHONE_BYTES, phoneLite, phoneFits, isPhone, CROP, STILL, POSTER, POSTER_CUT, FH } from '../core/hero-core.js';
+import { createHero, computeFit, placePoster, CORE, VERT, U, TEST, REDUCED_MOTION, V7_MAPS, V7_BYTES, v7Frame, PHONE_BYTES, phoneLite, phoneFits, isPhone, CROP, STILL, POSTER, POSTER_CUT, FH, viewH } from '../core/hero-core.js';
 import { METAL } from './intro-text.js';
 import { openHeroGate } from '../core/hero-gate.js';
 import COMP_FRAG from '../core/glsl/composite9.frag.glsl?raw';
@@ -30,6 +30,7 @@ import { createTextCurrent, CURRENT_TAPS } from '../core/text-current.js';
 const PW = 'max(200vh, 100vw) * 0.94 * 4096 / 3840', PH = 'max(100vh, 50vw) * 0.94 * 2176 / 1920';
 export const POSTER_CSS = `html, body { margin: 0; background: #ecebe9 url(${POSTER}) no-repeat fixed 50% 50% / calc(${PW}) calc(${PH}); }
 #hero-poster { position: absolute; inset: 1px; overflow: hidden; z-index: 0; pointer-events: none; }
+#hero-poster picture { display: block; position: absolute; inset: 0; }
 #hero-poster img { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: calc(${PW}); height: calc(${PH}); max-width: none; }
 @media ${POSTER_CUT.media} { html, body { background-image: url(${POSTER_CUT.src}); background-size: calc(${PW} * ${CROP.w / 4096}) calc(${PH}); }
   #hero-poster img { width: calc(${PW} * ${CROP.w / 4096}); } }`;
@@ -85,7 +86,7 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
   const median3 = (px) => [0, 1, 2].map((k) => px.map((q) => q[k]).sort((a, b) => a - b)[1]);
 
   // ---------------------------------------------------------------- the burn (composite pass)
-  const scrollTarget = () => Math.min(Math.max(window.scrollY / (3 * window.innerHeight), 0), 1);
+  const scrollTarget = () => Math.min(Math.max(window.scrollY / (3 * viewH()), 0), 1);
   let leaving = false;                   // the hand-off to the About page is pending (its page loading) or running: no burn
   function burnTarget() {
     if (leaving) return 0;
@@ -513,7 +514,7 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
   }
   // (window px, y down) a piece is gone once its farthest corner is inside a spot's mean radius (as holeR for burn7's)
   function spotsCover(p) {
-    const vw = window.innerWidth, vh = window.innerHeight;
+    const vw = window.innerWidth, vh = viewH();
     return (top, bottom, left, right) => BURN_SPOTS.some(([fx, fy, s, k]) => {
       const pi = Math.min(Math.max((p - s) / (1 - s), 0), 1); if (pi <= 0) return false;
       const ox = fx * vw, oy = (1 - fy) * vh, dx = Math.max(Math.abs(left - ox), Math.abs(right - ox)), dy = Math.max(Math.abs(top - oy), Math.abs(bottom - oy));

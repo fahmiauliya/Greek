@@ -87,6 +87,21 @@ const touchOnly = () => !!(window.matchMedia && window.matchMedia('(hover: none)
 export const isPhone = () => touchOnly() && Math.min(window.innerWidth, window.innerHeight) < 600;
 // (trial, phones with ?dpr15 only, for fahmi to compare) the hero and the room drawn at 1.5 px per CSS px, not 2
 export const DPR_MAX = isPhone() && new URLSearchParams(window.location.search).has('dpr15') ? 1.5 : 2;
+// (Dec 4, fahmi's iPhone: "that page need stay fix not scroll like that") phones: Safari's toolbar going away as the scroll
+// starts changes the window's height, and the hero re-fitted to it (it slid ~37 px). The hero takes the window's largest
+// height instead (100lvh), so the toolbar coming and going moves nothing; a bigger change (a keyboard) still counts
+let lvH = 0, lvW = 0;
+export function viewH() {
+  const ih = window.innerHeight;
+  if (!isPhone()) return ih;
+  if (window.innerWidth !== lvW) {
+    lvW = window.innerWidth; lvH = 0;
+    const d = document.createElement('div'); d.style.cssText = 'position:fixed;left:0;top:0;width:0;height:100lvh;visibility:hidden;pointer-events:none';
+    document.documentElement.appendChild(d); lvH = d.getBoundingClientRect().height || 0; d.remove();
+  }
+  lvH = Math.max(lvH, ih);
+  return ih < lvH - 150 ? ih : lvH;
+}
 export const phoneFits = () => window.innerWidth < 760 && window.innerWidth / window.innerHeight < 0.75;
 export const PHONE_BYTES = { ...V7_BYTES, frame0: 24e3, frame: 52e3 };
 export const phoneFrame = (i) => (i === 47 ? V7_MAPS.files.plaster : '/hero-crop/f' + String(i).padStart(2, '0') + '.webp');
@@ -106,7 +121,7 @@ export function placePoster(fit, zoom, cut = 1) {   // (cut: the share of its wi
 
 // the fit of the 2:1 frame in the window (cover), in CSS pixels
 export function computeFit() {
-  const vw = window.innerWidth, vh = window.innerHeight;
+  const vw = window.innerWidth, vh = viewH();
   const h = Math.max(vh, vw / IMG_ASPECT), w = h * IMG_ASPECT;
   return { vw, vh, x: (vw - w) / 2, y: (vh - h) / 2, w, h };
 }
@@ -224,9 +239,13 @@ export function createHero(opts) {
 
   // ---------------------------------------------------------------- size
   let fit = computeFit();
+  let sized = false;
   function resize() {
-    fit = computeFit();
+    const f = computeFit();
+    if (sized && f.vw === fit.vw && f.vh === fit.vh) return;   // (phones: the toolbar alone changes nothing)
+    fit = f; sized = true;
     renderer.setSize(fit.vw, fit.vh, false);
+    if (isPhone()) { canvas.style.bottom = 'auto'; canvas.style.height = fit.vh + 'px'; }
     showMat.uniforms.view.value.set(fit.vw, fit.vh);
     showMat.uniforms.fit.value.set(fit.x, fit.y, fit.w, fit.h);
     const sz = renderer.getDrawingBufferSize(new THREE.Vector2()); heroRT.setSize(sz.x, sz.y);
@@ -509,7 +528,7 @@ export function createHero(opts) {
         if (opts.onIntroStart) opts.onIntroStart(now);
       }
       finishIntro();
-      setTimeout(() => { if (window.innerWidth !== fit.vw || window.innerHeight !== fit.vh) resize(); }, 1000);
+      setTimeout(() => { if (window.innerWidth !== fit.vw || viewH() !== fit.vh) resize(); }, 1000);
       return;
     }
     s.introOn.value = 1;
