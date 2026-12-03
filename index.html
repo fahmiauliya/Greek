@@ -22,6 +22,8 @@
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preload" href="/intro/fonts/Geist-Regular.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/intro/fonts/GFSNeohellenic-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <!-- ?perf: the phone's speed meter (public/perf-meter.js), before anything draws; never loaded without it -->
+    <script>if (/[?&]perf\b/.test(location.search)) document.write('<script src="/perf-meter.js?v=1"><\/script>');</script>
     <!-- (Dec 3) the preloader (src/sections/preloader.js): the About stone over the window, a groove filling from the
          centre and a rolling count, then the stone splits on the groove. On for a first visit in this tab session; off
          for a return, a project link, ?cta, ?nopre, ?nointro, ?manual and reduced motion -->

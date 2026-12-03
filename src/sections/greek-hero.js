@@ -11,7 +11,7 @@
 // without the intro (?nointro, reduced motion, ?manual) it is simply there. With the still image the HTML is
 // shown instead.
 import * as THREE from 'three';
-import { createHero, computeFit, placePoster, CORE, VERT, U, TEST, REDUCED_MOTION, V7_MAPS, V7_BYTES, v7Frame, PHONE_BYTES, phoneFrame, phoneFits, isPhone, CROP, STILL, POSTER, POSTER_CUT, FH } from '../core/hero-core.js';
+import { createHero, computeFit, placePoster, CORE, VERT, U, TEST, REDUCED_MOTION, V7_MAPS, V7_BYTES, v7Frame, PHONE_BYTES, phoneFrame, phoneLite, phoneFits, isPhone, CROP, STILL, POSTER, POSTER_CUT, FH } from '../core/hero-core.js';
 import { METAL } from './intro-text.js';
 import { openHeroGate } from '../core/hero-gate.js';
 import COMP_FRAG from '../core/glsl/composite9.frag.glsl?raw';
@@ -35,6 +35,7 @@ export const POSTER_CSS = `html, body { margin: 0; background: #ecebe9 url(${POS
   #hero-poster img { width: calc(${PW} * ${CROP.w / 4096}); } }`;
 
 const HOLD_AFTER = 1500;                         // ms after a linked project closes (its move back to the card): the hero's files
+const LITE = new URLSearchParams(window.location.search).has('introlite');   // (trial, only with ?introlite, for fahmi to judge on his phone: the phones' reveal from half the frames, smaller)
 const TEST_FULL = TEST && new URLSearchParams(window.location.search).has('fullhero');   // (dev: a phone as a desktop, to compare)
 // Sound hooks (src/core/sound.js, optional; neither changes a pixel): `onIntroStart(t0)` gets the reveal's start,
 // `onTextReveal()` fires as the text starts to bloom in.
@@ -171,7 +172,7 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
   }) : null;
   hero = createHero({
     maps: V7_MAPS, holeLight,
-    frames: light ? phoneFrame : v7Frame,
+    frames: light ? (LITE ? phoneLite : phoneFrame) : v7Frame, lite: light && LITE,
     metal: !phone, crop: light ? CROP : null, hold, wide: light ? { when: () => !phoneFits(), frames: v7Frame } : null,
     onIntroStart,
     progress, bytes: light ? PHONE_BYTES : V7_BYTES, onIntroReady, holdStart,
@@ -277,7 +278,7 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
       uniforms: {
         heroTex: U(hero.heroTex), normalMap: U(null),
         view: U(new THREE.Vector2(1, 1)), fit: U(new THREE.Vector4(0, 0, 1, 1)), core: U(new THREE.Vector4(...CORE)), zoom: U(1),
-        bOrig: U(BURN_SPOTS.map(() => new THREE.Vector4())), bEdge: U(burnEdges.tex),   // (burn-multi.glsl only: its spots in wall px, set in placeText)
+        bOrig: U(BURN_SPOTS.map(() => new THREE.Vector4())), bEdge: U(hero.renderer.extensions.has('OES_texture_float_linear') ? burnEdges.tex : burnEdges.half()),   // (burn-multi.glsl only: its spots in wall px, set in placeText)
         burnP: U(0), burnTime: U(0), reliefK: U(0.6), wallScale: U(1), edgeScale: U(1), feather: U(WALL_FEATHER),
         textTex: U(null), textBox: U(new THREE.Vector4(0, 0, 1, 1)), textOn: U(0),
         textInk: U(null), textReveal: U(-1), textLeave: U(0), textFront: U(new THREE.Vector4(0, 0, 1, 1)),

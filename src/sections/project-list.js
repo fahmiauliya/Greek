@@ -683,7 +683,14 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
   }
   let covered = false;                                  // a page is open over the room: nothing of the list is drawn
   let loopUntil = 0, raf = 0;
-  function loop() { raf = 0; draw(); if (!raf && performance.now() < loopUntil) raf = requestAnimationFrame(loop); }
+  // (Dec 3, fahmi's iPhone 13: the cards moved in jumps) phones: one drawing per frame, whatever asks for it (the scroll,
+  // the burn, a card's way in). A scroll's frame callbacks run in its own frame, so the cards stay in step with it
+  let soonRaf = 0;
+  function soon() {
+    if (!phone()) { draw(); return; }
+    if (!soonRaf && !raf) soonRaf = requestAnimationFrame(() => { soonRaf = 0; if (ready && !run && !covered) draw(); });
+  }
+  function loop() { raf = 0; if (soonRaf) { cancelAnimationFrame(soonRaf); soonRaf = 0; } draw(); if (!raf && performance.now() < loopUntil) raf = requestAnimationFrame(loop); }
   function animate(ms) { loopUntil = Math.max(loopUntil, performance.now() + ms); if (!raf) raf = requestAnimationFrame(loop); }
 
   // ---------------------------------------------------------------- the open: the page blooms out around the image
@@ -947,14 +954,14 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
     if (ready && !run && !covered) atRest();
     if (!ready || run || covered) return;
     const now = performance.now(), y = window.scrollY;
-    if (!reducedMotion && active()) {                    // (still while the burn is on: only once the room has arrived)
+    if (!reducedMotion && active() && !phone()) {                    // (still while the burn is on: only once the room has arrived)
       const py = goo.t && now - goo.t < 120 ? goo.y : y;   // (where the page was before this move: the zoom's first frame counts it)
       if (goo.t && now - goo.t < 100) goo.vs = goo.vs * 0.6 + 0.4 * (y - goo.y) / Math.max(1, now - goo.t);
       goo.y = y; goo.t = now;
       if (!goo.raf) goo.raf = requestAnimationFrame(gooTick);
       // (fahmi, Nov 25: no zoom-out while the reel scrolls: "it makes the scroll experience bad"; the reel stays its size: zs.z = 1)
-    } else { goo.t = 0; goo.vs = 0; }
-    draw();
+    } else { goo.t = 0; goo.vs = 0; }                    // (phones: no stretch, flat cards)
+    soon();
   }, { passive: true });
   window.addEventListener('resize', () => { if (ready) { size(); draw(); } }, { passive: true });
 
@@ -984,7 +991,7 @@ export function createProjectList({ room, cards, reducedMotion = false, active =
   }, { passive: true });
 
   // (enter) the burn's progress: the first card grows with it
-  function setBurn(p) { const k = Math.min(Math.max(p, 0), 1); if (k !== burnK) { burnK = k; if (ready && !run && !covered) draw(); } }
+  function setBurn(p) { const k = Math.min(Math.max(p, 0), 1); if (k !== burnK) { burnK = k; if (ready && !run && !covered) soon(); } }
   // (warm) a card of the set not shown: its cover resampled and uploaded now (an idle moment), not in the tab swap's
   // first frame, at that card's own size (the wall's cards differ)
   function warm(key, n, w0, h0) {

@@ -21,11 +21,23 @@ export const bholeR7 = (p) => 0.27 * bss(0, 0.2, p) + 0.06 * bss(0.2, 0.4, p) + 
   + 1.25 * Math.pow(bss(0.7, 0.9, p), 1.4) + 0.3 * bss(0.9, 0.97, p);
 
 // spots: [[fx, fy, start, scale], ...]; the texture's red: each hole's edge radius (window heights) per direction
+// (Dec 3, fahmi's iPhone 13: the burn's holes were plain circles) phones' GPUs do not filter 32-bit float textures
+// (no OES_texture_float_linear: the lookup reads 0): half() is the same table as 16-bit floats, which every WebGL2 GPU
+// filters. The float table stays: it is the one the crumbles read (tex.image.data)
 export function createBurnEdges(spots) {
   const BN = spots.length, data = new Float32Array(EDGE_N * BN);
   const tex = new THREE.DataTexture(data, EDGE_N, BN, THREE.RedFormat, THREE.FloatType);
   tex.minFilter = tex.magFilter = THREE.LinearFilter; tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.generateMipmaps = false; tex.needsUpdate = true;
+  let h16 = null;
+  function half() {
+    if (h16) return h16;
+    h16 = new THREE.DataTexture(new Uint16Array(EDGE_N * BN), EDGE_N, BN, THREE.RedFormat, THREE.HalfFloatType);
+    h16.minFilter = h16.magFilter = THREE.LinearFilter; h16.wrapS = THREE.RepeatWrapping; h16.wrapT = THREE.ClampToEdgeWrapping;
+    h16.generateMipmaps = false; fill16();
+    return h16;
+  }
+  function fill16() { const d = h16.image.data; for (let i = 0; i < d.length; i++) d[i] = THREE.DataUtils.toHalfFloat(data[i]); h16.needsUpdate = true; }
   let lastP = -1;
   // (the table holds each hole's edge over its mean radius: the shader multiplies by the radius at the burn's p now, so
   // the holes grow smoothly between rebuilds; the shape itself is rebuilt only once p has moved REBUILD since the last)
@@ -56,8 +68,8 @@ export function createBurnEdges(spots) {
         data[i * EDGE_N + j] = (R * (1 + 0.6 * lob * big) + Math.min(R, 0.12) * 0.22 * (bumpS - 0.45) + Math.min(R, 0.3) * 0.12 * (tongue - 0.3) * big) / R;
       }
     }
-    tex.needsUpdate = true;
+    tex.needsUpdate = true; if (h16) fill16();
     return true;
   }
-  return { tex, update };
+  return { tex, half, update };
 }

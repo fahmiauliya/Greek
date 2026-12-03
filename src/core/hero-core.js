@@ -88,6 +88,8 @@ export const isPhone = () => touchOnly() && Math.min(window.innerWidth, window.i
 export const phoneFits = () => window.innerWidth < 760 && window.innerWidth / window.innerHeight < 0.75;
 export const PHONE_BYTES = { ...V7_BYTES, frame0: 24e3, frame: 115e3 };
 export const phoneFrame = (i) => (i === 47 ? V7_MAPS.files.plaster : '/hero-crop/f' + String(i).padStart(2, '0') + '.webp');
+// (trial, ?introlite) frame 0 and every odd frame, at 3/4 size (1296 x 1632, WebP q90): the same frames the exit plays
+export const phoneLite = (i) => (i === 0 ? phoneFrame(0) : '/hero-crop2/f' + String(i).padStart(2, '0') + '.webp');
 export const STILL = V7 + 'plaster.jpg';     // the finished stone (q82 JPEG, the live layer): the still image
 export const POSTER = V7 + 'frames/f00.jpg'; // the first reveal frame, shown until the canvas draws
 // (phones held upright) its middle alone, the reveal's own frame 0: where index.html's media query (the same one) picks it
@@ -414,12 +416,15 @@ export function createHero(opts) {
     src: new Array(REV_N).fill(null), leave: false,   // (src: the frames' files, kept while the reveal plays: a click in it sinks the carvings back from where they are)
     settled: 0, t0: null, ready: false, done: false, first: false, warm: false, fetching: false, shown: -1, boot: performance.now() / 1000,
   };
+  const lite = !!(intro && opts.lite), skip = (i) => lite && i > 0 && i % 2 === 0;   // (trial) the frames not played
+  if (lite) for (let i = 0; i < REV_N; i++) if (skip(i)) { intro.st[i] = -1; intro.settled++; }
   const frameUrl = intro ? Array.from({ length: REV_N }, (_, i) => opts.frames(i)) : [];   // (the reveal's own, whatever the window does meanwhile)
   // a frame or the wall as a bitmap: (phones) a full picture cut to CROP as it is decoded
   const bitmap = (blob, full, o) => (opts.crop && full ? createImageBitmap(blob, CROP.x, 0, CROP.w, 2176, o) : createImageBitmap(blob, o));
   const LOOKAHEAD = 4;                 // frames decoded ahead of the playhead (CPU)
-  function frameTexture(bmp) {
+  function frameTexture(bmp, flat = false) {           // (flat: about the screen's own size, no mipmaps)
     const t = new THREE.Texture(bmp);
+    if (flat) { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }
     t.flipY = false;                   // the bitmap is decoded flipped already
     t.colorSpace = THREE.NoColorSpace;
     t.anisotropy = renderer.capabilities.getMaxAnisotropy();
@@ -439,7 +444,7 @@ export function createHero(opts) {
   }
   function decodeFrame(i) {
     intro.st[i] = 2; intro.src[i] = intro.blob[i];
-    bitmap(intro.blob[i], CROP.full(i), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
+    bitmap(intro.blob[i], !lite && CROP.full(i), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none' })
       .then((bmp) => {
         if (intro.done) { bmp.close(); return; }
         intro.bmp[i] = bmp; intro.blob[i] = null; intro.st[i] = 3; kick();
@@ -448,11 +453,11 @@ export function createHero(opts) {
   }
   function pump(from = Math.max(0, intro.shown)) {      // keep the next frames decoding
     if (!intro || intro.done) return;
-    for (let i = from; i < Math.min(REV_N, from + LOOKAHEAD + 1); i++) if (intro.st[i] === 1) decodeFrame(i);
+    for (let i = from; i < Math.min(REV_N, from + LOOKAHEAD * (lite ? 2 : 1) + 1); i++) if (intro.st[i] === 1) decodeFrame(i);
   }
   function upload(i) {                                  // decoded -> GPU now (the bitmap is freed)
     if (intro.st[i] !== 3) return intro.st[i] === 4;
-    const t = frameTexture(intro.bmp[i]);
+    const t = frameTexture(intro.bmp[i], lite && i > 0);
     renderer.initTexture(t);
     intro.bmp[i].close(); intro.bmp[i] = null;
     intro.tex[i] = t; intro.st[i] = 4;
@@ -521,17 +526,18 @@ export function createHero(opts) {
       if (t >= T_END) { finishIntro(); return; }       // the last frame is v7's own plaster: hand over
     }
     const x = (t / T_END) * (REV_N - 1);
-    const a = Math.floor(x), b = Math.min(a + 1, REV_N - 1);
+    const a = !lite ? Math.floor(x) : x < 1 ? 0 : Math.floor((x - 1) / 2) * 2 + 1, b = Math.min(a + (lite && a > 0 ? 2 : 1), REV_N - 1);
+    const c = lite ? b + 2 : a + 2;                      // (the one after them)
     // the frames on screen: a and b if they are ready, else the newest frame before them
     let A = -1;
     for (let i = a; i >= 0 && A < 0; i--) if (upload(i)) A = i;
     let B = b > A && upload(b) ? b : A;
     if (A < 0) A = B = 0;
-    if (a + 2 < REV_N) upload(a + 2);                    // the next one goes up a frame early
-    for (let i = 0; i < REV_N; i++) if (intro.st[i] === 4 && (i < A || i > a + 2)) dropFrame(i);   // 2-3 frames on the GPU
+    if (c < REV_N) upload(c);                    // the next one goes up a frame early
+    for (let i = 0; i < REV_N; i++) if (intro.st[i] === 4 && (i < A || i > c)) dropFrame(i);   // 2-3 frames on the GPU
     intro.shown = A;
     pump(a);
-    s.introA.value = intro.tex[A]; s.introB.value = intro.tex[B]; s.introMix.value = B === b ? x - a : 0;
+    s.introA.value = intro.tex[A]; s.introB.value = intro.tex[B]; s.introMix.value = B === b && b > a ? (x - a) / (b - a) : 0;
     s.zoom.value = ZOOM0 + (1 - ZOOM0) * easeOutCubic(Math.min(t / T_END, 1));   // lands as the last carving settles
     intro.p = t / T_END;
     // the page's layer over the reveal (opts.page.overlay(p): e.g. its text coming in while the wall still appears):
@@ -545,7 +551,7 @@ export function createHero(opts) {
     // the wall's maps first, then the frames in playing order: fetched alongside, the frames would take the line
     // from the maps and a slow link would see the live stone later than before.
     // A frame that is not needed any more (the reveal was skipped) is not fetched.
-    const frames = () => { for (let i = 1; i < REV_N; i++) if (!intro.done) fetchFrame(i); };
+    const frames = () => { for (let i = 1; i < REV_N; i++) if (!intro.done && !skip(i)) fetchFrame(i); };
     mapsAfterPoster().then(frames, frames);
   }
 
@@ -565,7 +571,7 @@ export function createHero(opts) {
       if (exit.st[k] !== 1) continue;
       exit.st[k] = 2;
       const own = exit.own;                              // (phones: its frames are the cut ones)
-      bitmap(exit.blob[k], own && CROP.full(exit.list[k]), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none',
+      bitmap(exit.blob[k], own && !lite && CROP.full(exit.list[k]), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none',
         resizeWidth: own ? EXIT.w * CROP.w / 4096 : EXIT.w, resizeHeight: EXIT.h, resizeQuality: 'medium' })
         .then((bm) => { if (!exit || exit.gone) { bm.close(); return; } exit.bmp[k] = bm; exit.blob[k] = null; exit.st[k] = 3; kick(); })
         .catch(() => { if (exit) exit.st[k] = -1; });
@@ -804,7 +810,7 @@ export function createHero(opts) {
           if (intro.st[i] !== -1 && intro.st[i] !== 1) { intro.blob[i] = intro.src[i]; intro.st[i] = intro.src[i] ? 1 : -1; } }
         intro.first = false; intro.shown = -1; intro.p = 0; intro.t0 = performance.now() / 1000 + HOLD;
       }
-      for (let i = 1; i < REV_N; i++) if (intro.st[i] === -1 && !intro.src[i]) { intro.st[i] = 0; intro.settled--; fetchFrame(i); }   // (what the click stopped)
+      for (let i = 1; i < REV_N; i++) if (intro.st[i] === -1 && !intro.src[i] && !skip(i)) { intro.st[i] = 0; intro.settled--; fetchFrame(i); }   // (what the click stopped)
       pump(0); kick();
       return true;
     },
@@ -836,7 +842,7 @@ export function createHero(opts) {
 
   if (P) {                             // (Dec 3) every file the preloader's count waits for, weighed until its download says
     const B = opts.bytes || {};
-    if (intro) for (let i = 0; i < REV_N; i++) P.expect(opts.frames(i), (i ? B.frame : B.frame0) || 4e5);
+    if (intro) for (let i = 0; i < REV_N; i++) if (!skip(i)) P.expect(opts.frames(i), (i ? B.frame : B.frame0) || 4e5);
     P.expect(M.info, B.info || 200);
     for (const k of ['plaster', 'normal', 'shape', 'height', 'fold', 'mask']) if (opts.metal === false ? k === 'plaster' : k !== 'normal' || needNormal()) P.expect(M.files[k], B[k] || 1e6);
   }
