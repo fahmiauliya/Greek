@@ -39,6 +39,27 @@ if (toCta) {
   addEventListener('load', () => { setTimeout(go, 600); setTimeout(go, 2500); });
 }
 const intro = createIntroText();
+// (Dec 4 13:31 WIB, fahmi: "add text at the Hero like scroll down for more ... at the middle, subtle color, just simple
+// for guidance") a small line centred at the hero's foot, softer than the email line: in with the hero's text, gone at
+// the first scroll, back at the top
+{
+  const hint = document.createElement('p'); hint.id = 'scroll-hint'; hint.setAttribute('aria-hidden', 'true'); hint.innerHTML = '<span>Scroll down for more</span><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="0.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2v8M2.5 6.5 6 10l3.5-3.5"/></svg>';
+  const st = document.createElement('style');
+  st.textContent = `#scroll-hint { position: fixed; left: 0; right: 0; bottom: calc(32px + env(safe-area-inset-bottom, 0px)); z-index: 3; margin: 0;
+    text-align: center; pointer-events: none; font: 400 12px/16px 'GFS Neohellenic', 'Iowan Old Style', Georgia, serif; letter-spacing: 0.04em; text-transform: uppercase;
+    color: #6F6A62; opacity: 0; transition: opacity .6s ease; }
+  #scroll-hint { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  #scroll-hint svg { display: block; flex: none; }
+  #scroll-hint.on { opacity: 0.6; }
+  #scroll-hint.off { transition-duration: .3s; }
+  @media (prefers-reduced-motion: reduce) { #scroll-hint { transition: none; } }`;
+  document.head.appendChild(st); document.body.appendChild(hint);
+  let ready = false;
+  const set = () => { const on = ready && window.scrollY <= 4; hint.classList.toggle('on', on); hint.classList.toggle('off', !on); };
+  const go = () => { ready = true; set(); };
+  if (window.__heroTextRevealed) go(); else window.addEventListener('hero:text-revealed', go, { once: true });
+  window.addEventListener('scroll', set, { passive: true });
+}
 const hero = mountGreekHero({
   section: room, intro,                             // (the wall zooms back as it burns, to 94%, the bake's margin; the window
                                                     //  stays full of stone, only the holes open; a dark hole lights nothing)
