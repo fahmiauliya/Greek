@@ -3,7 +3,6 @@
 // project cards (src/sections/project-swap.js) with the game-style nav, whose two tabs swap the cards in place, then
 // the contact section's column under the last card (cta-balloon-wall.js; ?cta=1 jumps there).
 import { createProjectSwap } from '../sections/project-swap.js';
-import { createSimpleRoom, simpleWanted } from '../sections/simple-room.js';
 import { createIntroText } from '../sections/intro-text.js';
 import { mountGreekHero } from '../sections/greek-hero.js';
 import { sound } from '../core/sound.js';
@@ -14,8 +13,10 @@ import { createPreloader } from '../sections/preloader.js';
 // reveal starts (index.html: its markup, on from the first paint; null when it is off)
 const pre = createPreloader();
 
-// (Dec 4, fahmi: a simple version to try on his phone) ?simple on a phone: the projects and the contact as plain HTML
-const room = simpleWanted() ? createSimpleRoom() : createProjectSwap();
+// (Dec 4 12:54 WIB, fahmi: "go with simple and remove all version that we dont use") phones (touch, under 700 px): the
+// same room, its cards as plain pictures (lite-list.js), one WebGL scene at a time; tablets and desktop as before
+const phone = !!(window.matchMedia && window.matchMedia('(hover: none)').matches) && window.innerWidth < 700;
+const room = createProjectSwap({ lite: phone });
 // the contact section's column (src/sections/cta-balloon-wall.js: the carving swells out of the wall where the cursor or
 // its hidden wanderer passes), its maps loaded once the section is within a screen of the window. The section's code and
 // its column's come once the visitor scrolls or its place is near (Lighthouse, Dec 2: not needed for the first paint); at

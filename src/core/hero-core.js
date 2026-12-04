@@ -87,8 +87,7 @@ const touchOnly = () => !!(window.matchMedia && window.matchMedia('(hover: none)
 export const isPhone = () => touchOnly() && Math.min(window.innerWidth, window.innerHeight) < 600;
 // (Dec 4, fahmi "hero to showcase feel hard scroll like stuck"): the burn's scroll, in screens: phones 2, else 3
 export const heroScreens = () => (isPhone() ? 2 : 3);
-// (trial, phones with ?dpr15 only, for fahmi to compare) the hero and the room drawn at 1.5 px per CSS px, not 2
-export const DPR_MAX = isPhone() && new URLSearchParams(window.location.search).has('dpr15') ? 1.5 : 2;
+export const DPR_MAX = 2;   // (the hero and the room at most 2 px per CSS px)
 // (Dec 4, fahmi's iPhone: "that page need stay fix not scroll like that") phones: Safari's toolbar going away as the scroll
 // starts changes the window's height, and the hero re-fitted to it (it slid ~37 px). The hero takes the window's largest
 // height instead (100lvh), so the toolbar coming and going moves nothing; a bigger change (a keyboard) still counts
@@ -242,7 +241,27 @@ export function createHero(opts) {
   // ---------------------------------------------------------------- size
   let fit = computeFit();
   let sized = false;
+  // (Dec 4, phones: one WebGL scene at a time) sleep: past the burn, in the room, the hero gives back its
+  // trail buffers, its stone cache and its drawing buffer (its maps stay); waking sizes them again and redraws the stone,
+  // under the room, before the burn can show it
+  // (its maps too: three.js uploads them again from the decoded pictures it keeps, one a frame on waking; extra: the
+  // page's own, greek-hero.js's composite)
+  let asleep = false, napped = [];
+  function sleep(on, extra = []) {
+    if (on === asleep || dead || !ready) return;
+    asleep = on;
+    if (on) {
+      napped = [...new Set([...Object.values(showMat.uniforms), ...extra].map((u) => u && u.value).filter((t) => t && t.isTexture && !t.isRenderTargetTexture && t.image))];
+      for (const t of napped) t.dispose();
+      rtA.dispose(); rtB.dispose(); heroRT.setSize(1, 1); renderer.setSize(1, 1, false);
+    } else {
+      sized = false; resize();
+      const up = napped; napped = [];
+      up.reduce((q, t) => q.then(frame1).then(() => { if (!asleep && !dead) renderer.initTexture(t); }), Promise.resolve());
+    }
+  }
   function resize() {
+    if (asleep) return;
     const f = computeFit();
     if (sized && f.vw === fit.vw && f.vh === fit.vh) return;   // (phones: the toolbar alone changes nothing)
     fit = f; sized = true;
@@ -666,7 +685,7 @@ export function createHero(opts) {
       introTick();
       lastT = clock();
       if (intro.first && !intro.fetching) requestAnimationFrame(() => setTimeout(startFrames, 0));
-    } else if (ready) {
+    } else if (ready && !asleep) {                     // (asleep: nothing drawn, nothing uploaded again)
       const busy = step();
       more = busy || (page.busy && page.busy()) || heroDirty;
     } else more = false;                                // waiting for the maps: they kick the loop
@@ -790,7 +809,7 @@ export function createHero(opts) {
       renderer.readRenderTargetPixels(heroRT, Math.round(fx * sz.x), Math.round((1 - fy) * sz.y), 1, 1, buf);
       return [buf[0], buf[1], buf[2]];
     },
-    clock, kick,
+    clock, kick, sleep, get asleep() { return asleep; },
     // the hand-off (phones): the hero's own downloads still coming are stopped; true if any were. resumeDownloads() asks
     // again for what was stopped (the maps; the reveal's frames are only for the intro, over by then)
     stopDownloads() { const any = netPending > 0 || mapsState === 'loading'; net.abort(); return any; },

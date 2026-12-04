@@ -91,7 +91,7 @@ export const BG = { inS: 1.6, outS: 0.4, inPhone: 0.8 };   // (Dec 4) phones: in
 const QVERT = `varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy * 2.0 - 1.0, 0.0, 1.0); }`;
 const mod = (a, n) => ((a % n) + n) % n;
 
-export function createBalloonWall({ section, bg, black = false }) {
+export function createBalloonWall({ section, bg, black = false, sleep = false }) {
   const FINE = !!(window.matchMedia && window.matchMedia('(hover: hover) and (pointer: fine)').matches);
   const MOVE = !REDUCED_MOTION;
   let renderer = null, scene = null, cam = null, uniforms = null, mesh = null, depthMesh = null;
@@ -286,6 +286,7 @@ export function createBalloonWall({ section, bg, black = false }) {
     } catch (err) { console.warn('cta balloon:', err); }
     loading = false;
     if (loaded && !FINE) loadRest();
+    if (loaded && sleep) naps();
   }
   // (Dec 4, fahmi's iPhone: stalls right after the burn) the wall's setup (its context, textures, shaders) waited there for
   // nothing: on phones it waits until the section is within a screen, or the page has been still for a second
@@ -330,7 +331,7 @@ export function createBalloonWall({ section, bg, black = false }) {
 
   // the window's framing (as the live column), the mesh's extent, the shadow camera round it, the brush
   function layout() {
-    if (!loaded) return;
+    if (!loaded || asleep) return;
     const w = bg.clientWidth, h = bg.clientHeight, dpr = Math.min(window.devicePixelRatio || 1, COL.dprMax);
     renderer.setPixelRatio(dpr); renderer.setSize(w, h, false);
     uniforms.view.value.set(w, h); uniforms.dpr.value = dpr;
@@ -470,7 +471,7 @@ export function createBalloonWall({ section, bg, black = false }) {
 
   function draw() {
     vig();
-    if (!loaded) return;
+    if (!loaded || asleep) return;
     const t0 = performance.now(), s = grid.s;
     uniforms.phi.value = turn; uniforms.vAbs.value = vAbs;
     const g0x = s * Math.floor((turn * rT - grid.offU) / s);        // (rows sheared along the band: V = g0y + j s + U H / W)
@@ -489,7 +490,7 @@ export function createBalloonWall({ section, bg, black = false }) {
 
   function tick(now) {
     raf = 0;
-    if (!(inView || bgDir < 0) || document.hidden || !loaded) { last = 0; return; }   // (a fade out finishes off screen too)
+    if (!(inView || bgDir < 0) || document.hidden || !loaded || asleep) { last = 0; return; }   // (a fade out finishes off screen too)
     if (!FINE && MOVE && bgU <= 0 && bgDir <= 0) { vig(); last = 0; return; }   // (phones: nothing drawn while the wall is put away; 'cta:wall' wakes it)
     const dt = Math.min(0.05, Math.max(0.001, (now - (last || now)) / 1000)); last = now;
     if (MOVE && !paused) {                              // (round 3: it keeps turning under the cursor too)
@@ -534,13 +535,43 @@ export function createBalloonWall({ section, bg, black = false }) {
     if (e.detail === -2) { bgU = 0; bgK = 1; bgDir = 0; vig(); return; }
     bgDir = e.detail > 0 ? 1 : -1; wake();
   });
+  // (Dec 4, phones: one WebGL scene at a time) sleep: while the section is over 2.2 screens below the window's
+  // top, the wall gives its GPU memory back (its maps, its trail and shadow buffers, its drawing buffer; the maps stay
+  // in memory as files decoded); within 2 screens (where its first setup starts, gpuGate) the maps go back up one per
+  // idle moment, then it is laid out and drawn. The hero sleeps in the room the same way (hero-core.js sleep).
+  let asleep = false, waking = false;
+  const MAPS = ['eggMap', 'meaMap', 'wallMap', 'sceneMap', 'carveMap'];
+  function nap() {
+    if (!loaded || asleep || waking || restOn) return;
+    asleep = true; if (raf) { cancelAnimationFrame(raf); raf = 0; } last = 0;
+    for (const k of MAPS) uniforms[k].value.dispose();
+    for (const rt of [rtA, rtB, shadowRT]) rt.dispose();
+    renderer.setSize(1, 1, false);
+    bgU = 0; bgK = 1; bgDir = 0; vig();
+  }
+  async function rouse() {
+    if (!asleep || waking) return;
+    waking = true;
+    for (const k of MAPS) { await idleP(); renderer.initTexture(uniforms[k].value); }
+    await idleP();
+    asleep = false; waking = false;
+    for (const rt of [rtA, rtB]) { renderer.setRenderTarget(rt); renderer.clear(); }
+    renderer.setRenderTarget(null);
+    layout(); if (inView) draw(); wake(); naps();
+  }
+  const naps = () => {
+    if (!sleep || !loaded) return;
+    const t = section.getBoundingClientRect().top / window.innerHeight;
+    if (t > 2.2) nap(); else if (t < 2) rouse();
+  };
+  if (sleep) addEventListener('scroll', naps, { passive: true });
   const api = {
     setOffset(x, y) { turn = mod(x / W * TAU, TAU); vAbs = y; draw(); },
     set(k, v) { if (uniforms[k].value && uniforms[k].value.set) uniforms[k].value.set(...v); else uniforms[k].value = v; draw(); },
     draw,
     pause(on) { paused = !!on; },
     get uniforms() { return uniforms; },              // (checks)
-    get state() { return { bgU, bgK, bgDir, loaded, inView, raf: !!raf, frames: stats.frames, ms: stats.ms, turn, vAbs, small, grid: gridKey, ghost: [ghost.x, ghost.y], ghostW: ghost.w, fine: FINE, ptr: [ptr.cx, ptr.cy, ptr.on] }; },
+    get state() { return { asleep, waking, bgU, bgK, bgDir, loaded, inView, raf: !!raf, frames: stats.frames, ms: stats.ms, turn, vAbs, small, grid: gridKey, ghost: [ghost.x, ghost.y], ghostW: ghost.w, fine: FINE, ptr: [ptr.cx, ptr.cy, ptr.on] }; },
     ghost(on) { ghost.off = !on; },                    // (checks: the wanderer off/on)
     bgAt(u) { bgU = Math.min(Math.max(u, 0), 1); bgK = 1; bgDir = 0; draw(); },   // (checks: the wall's appear held at u)
     spot(x, y, secs, step = 0.05, show = true) {       // (checks: the cursor held at x, y (wall px) for secs, then drawn)

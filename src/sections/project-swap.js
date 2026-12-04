@@ -14,6 +14,7 @@
 import { createGameNav } from './game-nav.js';
 import { createProjectDetail } from './project-detail.js';
 import { createProjectList } from './project-list.js';
+import { createLiteList } from './lite-list.js';
 import { createRoomColumns } from './room-columns.js';
 import { TEST, REDUCED_MOTION, heroScreens } from '../core/hero-core.js';
 import { projectInfo, hasPage, RECENT_COUNT } from '../projects/shell.js';
@@ -103,7 +104,9 @@ export const touchP = (aspect) => byAspect(TOUCH, aspect);
 // open; the others don't (no open, default cursor, out of the Tab order, "coming soon" to screen readers). (fahmi,
 // Dec 2) Recent Work looks like Selected: full-colour covers, Selected's layout and its line + tags. A little of the room's dark wall after the last card, then the
 // contact section's column rises out of it (cta-wall.js).
-export function createProjectSwap() {
+// lite (Dec 4, phones: home.js): the cards as plain pictures (lite-list.js), not in WebGL; the hero's
+// WebGL sleeps while the room is on screen and the contact wall's while it is far (one WebGL scene at a time)
+export function createProjectSwap({ lite = false } = {}) {
   const openable = (key, n) => hasPage(`${key}-${String(n).padStart(2, '0')}`);
   const style = document.createElement('style');
   style.textContent = `
@@ -210,7 +213,7 @@ export function createProjectSwap() {
     for (const [key] of SETS) {
       let below = 0;
       if (key === 'recent') {                         // (REC: two columns, phones one; y the previous card's foot)
-        const s = vw / 1440, w = phone ? vw - 32 : Math.round(REC.w * s), h = Math.round(w * REC.h / REC.w), gap = Math.round(REC.gap * s), row = phone ? REC.phoneRow : Math.round(REC.row * s);
+        const s = vw / 1440, w = phone ? vw - 32 : Math.round(REC.w * s), h = Math.round(w * REC.h / REC.w), gap = Math.round(REC.gap * s), row = phone ? REC.phoneRow * (lite ? 2 : 1) : Math.round(REC.row * s);
         const x0 = phone ? 16 : Math.round((vw - 2 * w - gap) / 2), head = REC.label + REC.gapT, pad = parseFloat(document.documentElement.style.getPropertyValue('--ptop')) || 0;
         const first = Math.max(REC.minTop, Math.round(REC.top * s)) + head - pad;
         setEl[key].style.marginTop = first + 'px';        // (on the set, not its first card: a grid row can't be less than nothing)
@@ -255,7 +258,7 @@ export function createProjectSwap() {
       });
       const belows = kids.map((c, i) => { const cx = c.querySelector('.cx'); return ts[i] === 'below' && cx ? TEXT_BELOW + cx.offsetHeight : 0; });
       kids.forEach((c, i) => {
-        c.style.setProperty('--mt', (i ? belows[i - 1] + Math.round((phone ? 0.08 : WALL_GAP[(i - 1) % WALL.length]) * vh) : 0) + 'px');
+        c.style.setProperty('--mt', (i ? belows[i - 1] + Math.round((phone ? (lite ? 0.16 : 0.08) : WALL_GAP[(i - 1) % WALL.length]) * vh) : 0) + 'px');   // (Dec 4 12:55 WIB, fahmi on phones: "more spacing like 2x, now too close")
       });
       if (kids.length) below = belows[kids.length - 1] + (phone ? Math.round(0.08 * vh) : 0);   // (phones: the cards' gap after it, then the contact section)
       const last = setEl[key].lastElementChild; if (last) last.style.setProperty('--mb', below + 'px');   // (the last card's text)
@@ -295,7 +298,7 @@ export function createProjectSwap() {
       if (!ctaAsked) ctaAsked = import('./project-cta.js').then(({ createProjectCta, loadCtaWall }) => {
         const c = createProjectCta({ parent: ctaHost }); ctaHost.classList.add('in');
         cta.el = c.el; cta.bg = c.bg;
-        return loadCtaWall(c);
+        return loadCtaWall(c, lite ? { sleep: true } : undefined);
       }).catch((e) => console.warn('contact section:', e));
       return ctaAsked;
     },
@@ -326,7 +329,7 @@ export function createProjectSwap() {
   });
   const cardOf = (p) => setEl[p.key] && setEl[p.key].children[p.n - 1];
   // the cards drawn in WebGL, bending as they scroll, and the stretchy open and close (src/sections/project-list.js)
-  const list = createProjectList({
+  const list = (lite ? createLiteList : createProjectList)({
     room: roomEl, reducedMotion: REDUCED_MOTION,
     active: () => window.scrollY >= burnEnd() - 1,          // the cards' scroll effect only once the room has arrived
     cards: () => SETS.flatMap(([key]) => (setEl[key].hidden ? [] : [...setEl[key].children].map((el, i) => ({ el, key, n: i + 1 })))),
@@ -528,7 +531,7 @@ export function createProjectSwap() {
       img.onload = () => { track.querySelector('#room').style.backgroundImage = `url(${ROOM_STONE})`; };
       img.src = ROOM_STONE;
     },
-    nav, columns, select, clearP, detail, list, cta,
+    nav, columns, select, clearP, detail, list, cta, sleepHero: lite,
   };
   // a slow first visit: the hero's maps still loading must not hold the room back. Once, on the first scroll into
   // the room, start what setColour starts (a no-op once it has run); not before, so they never compete at the hero

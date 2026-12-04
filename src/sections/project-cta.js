@@ -186,7 +186,7 @@ function stoneArt() {
     G(S.crack, lipFill(S.crack.d, 0.1, 0, 0.7, 'fill="#000" fill-opacity=".82"')) + looks + '</svg>';
 }
 
-export function createProjectCta({ parent, still = false }) {
+export function createProjectCta({ parent }) {
   const RM = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const style = document.createElement('style');
   style.textContent = `
@@ -198,17 +198,11 @@ export function createProjectCta({ parent, still = false }) {
   @media (prefers-reduced-motion: reduce) { .cta-dark { transition: none; } }
   #pcta { position: relative; z-index: 1; height: 100vh; height: 100svh; min-height: 520px; box-sizing: border-box; overflow: hidden; color: rgba(232, 228, 222, 0.86); }
   #pcta .cta-bg { position: absolute; inset: 0; z-index: 0; isolation: isolate; pointer-events: none; }     /* the column (cta-balloon-wall.js) */
-  #pcta.join { background: #121110; }                  /* (under the wall until its code is in: the room's darkest stone) */
-  #pcta.join::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; z-index: 2; pointer-events: none;   /* the joint: a cut line, its lit lip under it */
-    background: linear-gradient(rgba(0, 0, 0, 0.62) 0 1px, rgba(236, 232, 226, 0.09) 1px 2px); }
-  /* (Dec 4, ?simple on phones: simple-room.js) the carved wall a still picture (the wall at phone size, its carving whole),
-     a soft warm light drifting slowly over it: no WebGL */
-  #pcta.still .cta-bg { overflow: hidden; background: linear-gradient(rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0.22)), #121110 url(/cta-column/still-p1.webp) center / cover no-repeat; --wall-a: 1; }
-  #pcta.still .cta-bg::before { content: ''; position: absolute; left: -40%; top: -40%; width: 180%; height: 180%; pointer-events: none;
-    background: radial-gradient(closest-side, rgba(255, 236, 208, 0.13), rgba(255, 236, 208, 0.05) 55%, rgba(255, 236, 208, 0) 100%);
-    animation: cta-light 16s ease-in-out infinite alternate; will-change: transform; }
-  @keyframes cta-light { 0% { transform: translate(-22%, -18%); } 50% { transform: translate(18%, -4%); } 100% { transform: translate(-6%, 20%); } }
-  @media (prefers-reduced-motion: reduce) { #pcta.still .cta-bg::before { animation: none; } }
+  /* (Dec 4 12:26 WIB, fahmi's recording: "why this section transition not smooth showcase to CTA section") phones: no joint
+     line and no colour of its own: the room's stone and its shade (project-swap.js #room, .room-shade) carry on behind the
+     section, and the carved wall comes in over the top third of it, stone into the same stone */
+  #pcta.join { background: transparent; }
+  #pcta.join .cta-bg { -webkit-mask-image: linear-gradient(transparent, #000 33%); mask-image: linear-gradient(transparent, #000 33%); }
   #pcta.pin .cta-bg { position: fixed; }                /* (pinned to the screen: it fades in and out in place, never scrolls) */
   #pcta .cta-bg canvas { z-index: 0 !important; }
   #pcta > :not(.cta-bg) { z-index: 1; }
@@ -296,8 +290,7 @@ export function createProjectCta({ parent, still = false }) {
   // (Dec 4, fahmi on his iPhone: "make it cta section line connect with the showcase project, no use that fading black")
   // phones: the section is the showcase's next part: it scrolls in with its wall already on it (not pinned, no black),
   // a carved line where the two meet, the text comes in once as it arrives and stays until the section is off below
-  const JOIN = still || (!RM && !!(window.matchMedia && window.matchMedia('(hover: none)').matches) && window.innerWidth < 700);
-  if (still) el.classList.add('still');
+  const JOIN = (!RM && !!(window.matchMedia && window.matchMedia('(hover: none)').matches) && window.innerWidth < 700);
   if (JOIN) el.classList.add('join'); else if (!RM) el.classList.add('pin');
   el.innerHTML = `
     <div class="cta-bg" aria-hidden="true"></div>
@@ -383,9 +376,9 @@ export function createProjectCta({ parent, still = false }) {
 
 // the column's wall (cta-balloon-wall.js, the heaviest part of this section) loaded on demand (Lighthouse, Dec 2: its
 // code held the pages' first paint back); an arrival that came before it is passed on
-export function loadCtaWall(cta) {
+export function loadCtaWall(cta, { sleep = false } = {}) {
   return import('./cta-balloon-wall.js').then(({ createBalloonWall }) => {
-    const w = createBalloonWall({ section: cta.el, bg: cta.bg });
+    const w = createBalloonWall({ section: cta.el, bg: cta.bg, sleep });
     if (cta.el.__wall > 0) cta.el.dispatchEvent(new CustomEvent('cta:wall', { detail: cta.el.__wall }));
     return w;
   });

@@ -294,6 +294,15 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
     },
   });
 
+  // (Dec 4, phones: one WebGL scene at a time) the hero's GPU memory given back while the room is on screen,
+  // over 0.9 of a screen past the burn's end; back under 0.6 (hero-core.js sleep), the canvas hidden there either way
+  if (hero && section.sleepHero) {
+    const naps = () => {
+      const past = (window.scrollY - heroScreens() * viewH()) / window.innerHeight;
+      if (past > 0.9 && burn.p >= 0.999) hero.sleep(true, compMat ? Object.values(compMat.uniforms) : []); else if (past < 0.6) hero.sleep(false);
+    };
+    window.addEventListener('scroll', naps, { passive: true });
+  }
   if (hero) {
     // the cursor current (src/core/text-current.js): off under reduced motion and without a hovering mouse
     const hovers = !(window.matchMedia && window.matchMedia('(hover: none)').matches);
