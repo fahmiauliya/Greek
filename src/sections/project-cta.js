@@ -186,7 +186,7 @@ function stoneArt() {
     G(S.crack, lipFill(S.crack.d, 0.1, 0, 0.7, 'fill="#000" fill-opacity=".82"')) + looks + '</svg>';
 }
 
-export function createProjectCta({ parent }) {
+export function createProjectCta({ parent, still = false }) {
   const RM = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const style = document.createElement('style');
   style.textContent = `
@@ -201,6 +201,14 @@ export function createProjectCta({ parent }) {
   #pcta.join { background: #121110; }                  /* (under the wall until its code is in: the room's darkest stone) */
   #pcta.join::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 2px; z-index: 2; pointer-events: none;   /* the joint: a cut line, its lit lip under it */
     background: linear-gradient(rgba(0, 0, 0, 0.62) 0 1px, rgba(236, 232, 226, 0.09) 1px 2px); }
+  /* (Dec 4, ?simple on phones: simple-room.js) the carved wall a still picture (the wall at phone size, its carving whole),
+     a soft warm light drifting slowly over it: no WebGL */
+  #pcta.still .cta-bg { overflow: hidden; background: linear-gradient(rgba(0, 0, 0, 0.22), rgba(0, 0, 0, 0.22)), #121110 url(/cta-column/still-p1.webp) center / cover no-repeat; --wall-a: 1; }
+  #pcta.still .cta-bg::before { content: ''; position: absolute; left: -40%; top: -40%; width: 180%; height: 180%; pointer-events: none;
+    background: radial-gradient(closest-side, rgba(255, 236, 208, 0.13), rgba(255, 236, 208, 0.05) 55%, rgba(255, 236, 208, 0) 100%);
+    animation: cta-light 16s ease-in-out infinite alternate; will-change: transform; }
+  @keyframes cta-light { 0% { transform: translate(-22%, -18%); } 50% { transform: translate(18%, -4%); } 100% { transform: translate(-6%, 20%); } }
+  @media (prefers-reduced-motion: reduce) { #pcta.still .cta-bg::before { animation: none; } }
   #pcta.pin .cta-bg { position: fixed; }                /* (pinned to the screen: it fades in and out in place, never scrolls) */
   #pcta .cta-bg canvas { z-index: 0 !important; }
   #pcta > :not(.cta-bg) { z-index: 1; }
@@ -288,7 +296,8 @@ export function createProjectCta({ parent }) {
   // (Dec 4, fahmi on his iPhone: "make it cta section line connect with the showcase project, no use that fading black")
   // phones: the section is the showcase's next part: it scrolls in with its wall already on it (not pinned, no black),
   // a carved line where the two meet, the text comes in once as it arrives and stays until the section is off below
-  const JOIN = !RM && !!(window.matchMedia && window.matchMedia('(hover: none)').matches) && window.innerWidth < 700;
+  const JOIN = still || (!RM && !!(window.matchMedia && window.matchMedia('(hover: none)').matches) && window.innerWidth < 700);
+  if (still) el.classList.add('still');
   if (JOIN) el.classList.add('join'); else if (!RM) el.classList.add('pin');
   el.innerHTML = `
     <div class="cta-bg" aria-hidden="true"></div>
