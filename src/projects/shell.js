@@ -269,7 +269,7 @@ export function galleryShell(slug) {
 // window's gallery width is used. Loaded only for a project about to open: its first row (what the open's picture
 // shows) when its card is the one at rest in the middle or hovered, the rest when it opens.
 let tileSets = null;
-const tilesReady = fetch('/projects/tiles.json').then((r) => (r.ok ? r.json() : {})).then((j) => { tileSets = j || {}; }, () => { tileSets = {}; });
+const tilesReady = fetch('/projects/tiles.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})).then((j) => { tileSets = j || {}; }, () => { tileSets = {}; });
 const decoded = new Map();                          // src -> its decoded Image
 function stillSrc(slug, key) {
   const t = tileSets && tileSets[slug]; if (!t || !t.keys.includes(String(key))) return null;

@@ -589,7 +589,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   // is drawn with its real pictures from the start. The others still wait for the hero (core/hero-gate.js), as before.
   const firstKey = sets[0][0], firstN = typeof count === 'function' ? count(firstKey) : count;
   const isFirst = (slug) => { const m = /^([a-z]+)-(\d+)$/.exec(slug); return !!m && m[1] === firstKey && +m[2] <= firstN; };
-  const coversJson = fetch('/projects/covers.json').then((r) => (r.ok ? r.json() : {})).then((j) => { realCovers = j || {}; return realCovers; }, () => ({}));
+  const coversJson = fetch('/projects/covers.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})).then((j) => { realCovers = j || {}; return realCovers; }, () => ({}));
   const firstCovers = coversJson.then((c) => Promise.all(Object.keys(c).filter(isFirst).map((slug) => pagePictures.add('cover:' + slug, COVER_BYTES, loadCover(slug)))));
   // (fahmi, Dec 8 "make it lighter, not the quality") the other set's covers (Recent) wait for `later` too: the visitor
   // showing they want them (the Recent tab under the pointer or the finger, the showcase scrolled into) or, on a

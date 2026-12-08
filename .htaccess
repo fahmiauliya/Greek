@@ -38,9 +38,10 @@ ErrorDocument 404 /site/404.html
   AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript application/json image/svg+xml
 </IfModule>
 
-# Pages are checked for a new version on every visit (the pictures and scripts have their own rules per folder)
+# Pages, and the lists the pages read (projects/covers.json, tiles.json), are checked for a new version on every
+# visit (Dec 8: an old covers.json kept in a browser pointed the new cards at the old pictures)
 <IfModule mod_headers.c>
-  <FilesMatch "\.html$">
+  <FilesMatch "\.(html|json)$">
     Header set Cache-Control "no-cache"
   </FilesMatch>
 </IfModule>
