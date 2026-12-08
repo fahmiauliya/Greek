@@ -108,7 +108,7 @@ export function createLiteList({ room, cards, reducedMotion = false, onLanded, l
     if (ready) return true;
     void d; ready = true;
     panel.classList.add('lite');
-    fetch('/projects/covers.json').then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((j) => { covers = j || {}; coversIn = true; pictures(); soon(); });
+    fetch('/projects/covers.json', { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : {})).catch(() => ({})).then((j) => { covers = j || {}; coversIn = true; pictures(); soon(); });
     arrive(); soon();
     return true;
   }
