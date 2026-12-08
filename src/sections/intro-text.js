@@ -196,8 +196,7 @@ export function createIntroText() {
   #intro .i-mail-b::after { content: "${MAIL.done}"; content: "${MAIL.done}" / ""; }
   #intro .i-mail-t { grid-area: 1 / 1; text-decoration: underline; text-underline-offset: 2px; }
   #intro .i-mail.copied .i-mail-t { text-decoration: none; }
-  #intro .i-mail.copied .i-mail-b { justify-items: start; }   /* (fahmi, Dec 8: "the icon check not that far": COPIED where COPY HERE starts, the check right after it) */
-  #intro .i-mail.copied .i-mail-ico { margin-left: calc(-1 * var(--mail-ck, 0px)); }
+  #intro .i-mail.copied .i-mail-b { justify-items: center; }   /* (fahmi, Dec 8 21:47 "make the icon same place, not jumping", 21:53 "text align center": the icon stays put; COPIED centred in COPY HERE's slot) */
   #intro-layer:not(.ghost) .i-mail:hover { color: ${INK}; }
   #intro .i-mail-ico { display: block; width: ${MAIL.ico}px; height: ${MAIL.ico}px; flex: none; }
   #intro .i-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

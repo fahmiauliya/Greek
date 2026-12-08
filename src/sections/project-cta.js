@@ -245,7 +245,8 @@ export function createProjectCta({ parent }) {
   #pcta .ce-s { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 6px; color: rgba(232, 228, 222, 0.82); transition: color .16s ease; }
   #pcta .ce-s svg { display: block; flex: none; }
   #pcta .ce-w { position: relative; }
-  #pcta .ce-done .ce-w { flex: none; }   /* (fahmi, Dec 8: "the icon check not that far": COPIED where COPY HERE starts, the check right after it, the same gap) */
+  #pcta .ce-done { justify-self: stretch; }   /* (fahmi, Dec 8 21:47 "make the icon same place, not jumping", 21:53 "text align center": the check where the copy icon is, COPIED centred in COPY HERE's room) */
+  #pcta .ce-done .ce-w { flex: 1 1 auto; text-align: center; }
   #pcta .ce-u { position: absolute; left: 0; top: 0; color: transparent; text-decoration: underline; text-decoration-color: transparent; transition: text-decoration-color .16s ease; }   /* (the underline on its own, over the word: it draws away in the swap) */
   #pcta .ce-done, #pcta .cta-email.done .ce-rest { visibility: hidden; }
   #pcta .cta-email.done .ce-done { visibility: visible; }
