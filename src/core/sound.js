@@ -1,8 +1,8 @@
 // Greek site sound. Everything is synthesized with Web Audio: no audio files.
-// Picks (Nov 26): hover = pebble tick, press = marble tap, pull = inhale then a bell,
-// crinkle = a sheet of paper scrunched (a project page's left navigator moving a step),
+// Picks (Nov 26): hover = pebble tick, press = marble tap,
 // room = "Lyre in the hall" loop. Silent (fahmi, Nov 26): the page's appearance, the text,
-// the scroll burn and a project opening.
+// the scroll burn and a project opening; (Dec 8) a project page's scrolling: the paper crinkle
+// and the next/previous pull's inhale and bell are gone.
 // Browsers only allow sound after a click, tap or key press (scrolling does not count),
 // so the engine wakes on the first gesture. wake() tries once at the reveal's start to start
 // the room loop, and stays silent where the browser blocks it.
@@ -17,7 +17,7 @@ const MASTER = 0.7;
 
 let ctx = null, master = null, LG = null, R = {}, NB = {}, BUF = {};
 let loopOff = false, loopRig = null;
-let lastHover = 0, lastCrinkle = 0, loopStartedAt = -1e9;
+let lastHover = 0, loopStartedAt = -1e9;
 const listeners = new Set();
 try { loopOff = localStorage.getItem(KEY) === 'off'; } catch (e) {}
 
@@ -202,54 +202,6 @@ function lyreString(t, f, gain, pan, wet, dest) {
   noise(t, { type: 'bandpass', f: Math.min(5000, f * 8), q: 2.5, a: 0.001, d: 0.014, gain: gain * 0.18, out: body });
 }
 
-// Match: tuned to the bencho crinkle. Thirteen crackles in four bunches at the measured moments and levels,
-// each bunch with its own brightness, filtered inside the buffer, played completely dry.
-const CR_HITS = [[[0.5, 0], [2, -1.7], [5, -9.2]], [[35, -2.3], [38, -13.8], [39.5, -19.6]],
-                 [[61.5, -3.3], [63.5, -12.1], [66, -19.7]], [[91, -16.5], [92.5, -1.7], [96, -9.9], [100, -18.5]]];
-const CRM = {"f": 3915.4, "r": 0.6668, "qa": 1.27, "qb": 0.9315, "tone": [1, 0.7623, 1.3695, 0.8331], "norm": [1.0, 1.1292, 0.879, 1.0843], "fh": 450, "flp": 13147, "floor": 0.14741, "tau1": [0.25, 0.4], "tau2": [3.0, 4.0], "tail": 0.1, "lvj": 1.5, "onj": 1.5, "gain": 0.33};
-function crCoef(kind, f, q, sr) {
-  const w = 2 * Math.PI * f / sr, cw = Math.cos(w), al = Math.sin(w) / (2 * q);
-  const b = kind === 'bp' ? [al, 0, -al] : kind === 'hp' ? [(1 + cw) / 2, -(1 + cw), (1 + cw) / 2] : [(1 - cw) / 2, 1 - cw, (1 - cw) / 2];
-  const a0 = 1 + al;
-  return [b[0] / a0, b[1] / a0, b[2] / a0, -2 * cw / a0, (1 - al) / a0];
-}
-function crBiq(x, c) {
-  const [b0, b1, b2, a1, a2] = c, y = new Float32Array(x.length); let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
-  for (let i = 0; i < x.length; i++) { const v = x[i], o = b0 * v + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = v; y2 = y1; y1 = o; y[i] = o; }
-  return y;
-}
-function matchBuffer(c) {
-  const sr = c.sampleRate, L = Math.floor(sr * 0.13), buf = c.createBuffer(1, L, sr), out = buf.getChannelData(0);
-  const segL = Math.floor(sr * 0.020), fade = Math.floor(sr * 0.004);
-  CR_HITS.forEach((hits, k) => {
-    const seg = new Float32Array(segL), t0 = hits[0][0], cl = rnd(-CRM.lvj, CRM.lvj);
-    hits.forEach(([ms, db]) => {
-      const at = Math.max(0, Math.round((ms - t0 + rnd(-0.25, 0.25)) * sr / 1000));
-      const a = Math.pow(10, (db + cl + rnd(-1, 1)) / 20) * (Math.random() < 0.5 ? -1 : 1);
-      const t1 = sr * rnd(CRM.tau1[0], CRM.tau1[1]) / 1000, t2 = sr * rnd(CRM.tau2[0], CRM.tau2[1]) / 1000;
-      const n = Math.min(segL - at, Math.floor(t2 * 9));
-      for (let j = 0; j < n; j++) seg[at + j] += a * (Math.random() * 2 - 1) * (Math.exp(-j / t1) + CRM.tail * Math.exp(-j / t2));
-    });
-    const f = CRM.f * CRM.tone[k] * rnd(0.94, 1.06);
-    const y = crBiq(crBiq(seg, crCoef('bp', f, CRM.qa, sr)), crCoef('bp', f * CRM.r, CRM.qb, sr));
-    const fl = crBiq(crBiq(seg, crCoef('hp', CRM.fh, 0.7071, sr)), crCoef('lp', CRM.flp, 0.7071, sr));
-    const st = Math.max(0, Math.round((t0 - 0.5 + (k ? rnd(-CRM.onj, CRM.onj) : 0)) * sr / 1000));
-    for (let i = 0; i < segL && st + i < L; i++) {
-      let v = y[i] * CRM.norm[k] + fl[i] * CRM.floor;
-      if (i >= segL - fade) v *= 1 - (i - (segL - fade)) / (fade - 1);
-      out[st + i] += v;
-    }
-  });
-  let pk = 1e-9; for (let i = 0; i < L; i++) pk = Math.max(pk, Math.abs(out[i]));
-  for (let i = 0; i < L; i++) out[i] /= pk;
-  return buf;
-}
-function playCrinkle(t) {
-  const s = ctx.createBufferSource(); s.buffer = matchBuffer(ctx);
-  const g = ctx.createGain(); g.gain.value = CRM.gain;
-  s.connect(g); g.connect(bus(0, 0)); s.start(t);
-}
-
 /* ---------- the picked sounds ---------- */
 const SND = {
   hover(t) { // Quarry: pebble tick
@@ -264,31 +216,6 @@ const SND = {
     tone(t, { f: 150, fTo: 110, glide: 0.05, a: 0.002, d: 0.05, gain: 0.18, out });
   }
 };
-
-/* ---------- pull: an inhale that follows the circle, then a bell ---------- */
-function breathPull() {
-  const t = ctx.currentTime, out = bus(0, 0.45, 'hall');
-  const s = src('pink'), f = filt('bandpass', 450, 1.1), g = amp(0.0001);
-  const o = ctx.createOscillator(); o.frequency.value = 220; const og = amp(0.0001);
-  s.connect(f); f.connect(g); g.connect(out); o.connect(og); og.connect(out);
-  s.start(t, Math.random()); o.start(t);
-  let done = false;
-  const stopAt = at => { try { s.stop(at); } catch (e) {} try { o.stop(at); } catch (e) {} };
-  return {
-    set(v) {
-      if (done) return; const n = ctx.currentTime;
-      f.frequency.setTargetAtTime(450 + 1400 * v, n, 0.06); g.gain.setTargetAtTime(0.04 + 0.3 * v, n, 0.06);
-      o.frequency.setTargetAtTime(220 + 110 * v, n, 0.08); og.gain.setTargetAtTime(0.01 + 0.05 * v, n, 0.08);
-    },
-    release() { if (done) return; done = true; const n = ctx.currentTime; g.gain.setTargetAtTime(0.0001, n, 0.12); og.gain.setTargetAtTime(0.0001, n, 0.1); stopAt(n + 0.9); },
-    complete() {
-      if (done) return; done = true; const n = ctx.currentTime;
-      g.gain.setTargetAtTime(0.0001, n, 0.05); og.gain.setTargetAtTime(0.0001, n, 0.05); stopAt(n + 0.5);
-      bowl(n + 0.03, 440, 0.16, bus(0, 0.5, 'hall'));
-    }
-  };
-}
-const NO_PULL = { set() {}, release() {}, complete() {} };
 
 /* ---------- room: "Lyre in the hall", made live so it never repeats ---------- */
 function rig(fadeIn) {
@@ -377,8 +304,6 @@ export const sound = {
   },
   hover() { const n = performance.now(); if (n - lastHover < 90) return; lastHover = n; play('hover'); },
   press() { play('press'); },
-  crinkle() { const n = performance.now(); if (n - lastCrinkle < 90) return; lastCrinkle = n; if (ready()) playCrinkle(ctx.currentTime + 0.005); },
-  pull() { return ready() ? breathPull() : NO_PULL; },
   // the icon: is the room loop playing right now? (false before the first click)
   loopOn: () => !!loopRig,
   onLoopChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },

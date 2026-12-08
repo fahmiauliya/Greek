@@ -1,1 +1,0 @@
-import{t as e}from"./jsx-runtime-Dw_NFuYc.js";var t=`/assets/billboard-Bd0f9CRu.webp`,n=e();function r(){return(0,n.jsx)(`div`,{className:`av`,style:{position:`relative`,width:852,height:524,overflow:`hidden`,background:`#1d2a33`},children:(0,n.jsx)(`img`,{alt:``,src:t,style:{position:`absolute`,inset:0,width:852,height:524}})})}export{r as default};

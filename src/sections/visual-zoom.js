@@ -260,10 +260,19 @@ function mirror(src, copies) {
 }
 
 // the Recent stills that were made again (a new file name, so no cache keeps the old one): as covers.json lists them
-const NEW_STILL = { 'recent-02': 'cover-1715.webp', 'recent-05': 'cover-1715.webp', 'recent-06': 'cover-1715.webp' };
+// (Dec 8: Ovid and Floral took recent-01 and 02 and the seven moved down two, each its still under a new name)
+// (Dec 8: three newer pieces took 03-05, cover-1715 (05, Atelier zoomed out: cover-1716); the seven moved down three again, cover-1714)
+const NEW_STILL = Object.fromEntries([3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((n) => [`recent-${String(n).padStart(2, '0')}`, n === 5 ? 'cover-1716.webp' : n < 6 ? 'cover-1715.webp' : 'cover-1714.webp']));
 let openPic = null;
 // a picture of the page, opened full screen: el = where it is, src = its file, hide(on) = it is out of its place / back
 export const openPicture = (o) => { if (openPic) openPic(o); };
+// (fahmi, Dec 8 "why you not make the transition like other recent work, we need to achieve consistency") Ovid's and
+// Floral's cards open their story pages the way the other Recent cards open their covers: the dark ink out of the card
+// while its picture flies, landing on the page's cover box (the page takes over under the ink there), and close the
+// same way backwards, from the cover box into the card. Both answer false when they cannot run (the caller goes on).
+let storyFlyFn = null;
+export const openStoryCover = (o) => (storyFlyFn ? storyFlyFn(o, 1) : Promise.resolve(false));
+export const closeStoryCover = (o) => (storyFlyFn ? storyFlyFn(o, -1) : Promise.resolve(false));
 
 export function initVisualZoom() {
   if (document.getElementById('vz')) return;
@@ -340,7 +349,7 @@ export function initVisualZoom() {
   let raf = 0, last = 0;
 
   const mark = () => { const slug = nowSlug(); if (slug) document.documentElement.dataset.vz = slug; else delete document.documentElement.dataset.vz; };
-  addEventListener('hashchange', () => { mark(); if (open) closeNow(); });
+  addEventListener('hashchange', () => { mark(); if (open && !open.story) closeNow(); });
   // the visual, once its live tile is in and showing (island.jsx: its host's data-hold goes when the still is hidden)
   const liveOf = (fig) => {
     const host = fig.querySelector(':scope > .pw-host');
@@ -518,7 +527,7 @@ export function initVisualZoom() {
     try {
       const R = slug ? await recent() : null;
       if (open === o && R && R.hasLive(slug)) {
-        const [cw, ch] = liveBox(R.SHAPE);
+        const [cw, ch] = liveBox(R.shapeOf ? R.shapeOf(slug) : R.SHAPE);   // (Dec 8: each its own shape)
         pic.style.width = cw + 'px'; pic.style.height = ch + 'px'; stage.appendChild(pic);
         L = R.mountRecent(slug, pic);
         live = !!L && (await L.ready) && !!L;
@@ -532,6 +541,43 @@ export function initVisualZoom() {
     const cont = !!o.inked;
     open = null; root.classList.remove('wait');
     flyOut(el, el, cont, { pic, hide, live: live ? L : null, still: live && im.naturalWidth ? im : null });
+  };
+  // o: { el: the card, src: its still, box(): the page's cover box { x, y, w, h }, hide(on): the card out of its place /
+  // back, landed(): open: the page shown under the ink (it then clears off it); hidePage(): close: the page gone, the same frame }
+  storyFlyFn = async (O, dir) => {
+    if (open || !O.el) return false;
+    const im = new Image(); im.decoding = 'sync'; im.draggable = false; im.alt = ''; im.src = O.src;
+    await im.decode().catch(() => {});
+    const c = O.el.getBoundingClientRect();
+    if (open || !c.width || !im.naturalWidth) return false;
+    const B = O.box(), cw = B.w, ch = B.h;
+    const pic = document.createElement('figure'); pic.className = 'vz-pic'; pic.style.width = cw + 'px'; pic.style.height = ch + 'px'; pic.appendChild(im);
+    const k = Math.max(c.width / cw, c.height / ch), card = { x: c.left + (c.width - cw * k) / 2, y: c.top + (c.height - ch * k) / 2, s: k }, page = { x: B.x, y: B.y, s: 1 };
+    const o = (open = { story: true, pic: true, cw, ch, x0: B.x, y0: B.y, f: 1, lsIn: 1, lk: 0, lensOn: false, lensVis: false, touch: false, hold: null });
+    root.classList.remove('landed', 'lens-on', 'touch', 'live', 'wait'); lens.style.visibility = 'hidden'; unshow(hint);
+    fit.replaceChildren(pic); mag.replaceChildren(); fit.style.width = cw + 'px'; fit.style.height = ch + 'px';
+    root.classList.add('on'); document.documentElement.classList.add('vz-open');
+    O.hide(true);
+    return new Promise((resolve) => {
+      let left = 2;
+      const end = () => {
+        if (--left || open !== o) return;
+        if (dir > 0) { O.landed(); requestAnimationFrame(() => { if (open === o) closeNow(); resolve(true); }); }   // (the page under it this frame; the ink off it the next)
+        else { closeNow(); O.hide(false); resolve(true); }
+      };
+      if (dir > 0) {
+        wf = wallField(c.left + c.width / 2, c.top + c.height / 2);
+        if (reduced()) { fit.style.transform = fitTf(page.x, page.y, 1); paintWall(1); left = 1; end(); return; }
+        paintWall(0); wallTo(1, T.inkIn, end);
+        fly(card, page, T.open, () => 0, end);   // (no shadow: the page's cover has none)
+      } else {
+        wf = wallField(B.x + cw / 2, B.y + ch / 2); paintWall(1);
+        fly(page, card, T.close, () => 0, end);
+        O.hidePage();                                    // (the ink and the cover over it already, this frame)
+        if (reduced()) { left = 1; end(); return; }
+        setTimeout(() => { if (open === o) wallTo(0, T.inkOut, end); }, T.inkOutDelay * 1000);
+      }
+    });
   };
   function flyOut(fig, src, cont, P = null) {                     // cont: the ink is already out (a click that waited)
     const r = src.getBoundingClientRect(), sw = src.offsetWidth, sh = src.offsetHeight;
@@ -676,7 +722,7 @@ export function initVisualZoom() {
     openZoom(fig);
   }, true);
   root.querySelector('.vz-x').addEventListener('click', () => closeZoom());
-  wall.addEventListener('click', () => { if (open && !open.pending) closeZoom(); });   // (a second click while it waits: not a close)
+  wall.addEventListener('click', () => { if (open && !open.pending && !open.story) closeZoom(); });   // (a second click while it waits: not a close)
   addEventListener('pointermove', (e) => { if (open && open.touch && e.pointerId !== open.hold) return; ptr.x = e.clientX; ptr.y = e.clientY; ptr.seen = true; if (open && open.hold != null && Math.hypot(ptr.x - open.downX, ptr.y - open.downY) > DRAG) open.moved = true; kick(); }, { passive: true });
   // touch: a finger held on the picture is the lens (on the dark, a tap closes it as before)
   root.addEventListener('pointerdown', (e) => {
@@ -695,7 +741,7 @@ export function initVisualZoom() {
   root.addEventListener('contextmenu', (e) => { if (open && open.touch) e.preventDefault(); });
   // while it is open: Esc closes it (not the project page under it), and the page under it holds still
   addEventListener('keydown', (e) => { if (open && e.key === 'Tab') root.classList.add('kb'); }, true);
-  addEventListener('keydown', (e) => { if (open && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); closeZoom(); } }, true);
+  addEventListener('keydown', (e) => { if (open && e.key === 'Escape') { e.preventDefault(); e.stopImmediatePropagation(); if (!open.story) closeZoom(); } }, true);
   // (over Home the page scrolls by the keys too: held like the wheel)
   addEventListener('keydown', (e) => { if (open && open.pic && (/^(Arrow|Page|Home|End)/.test(e.key) || (e.key === ' ' && !e.target.closest?.('button')))) e.preventDefault(); }, true);
   const hold = (e) => { if (open) { e.preventDefault(); e.stopImmediatePropagation(); } };

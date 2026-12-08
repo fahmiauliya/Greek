@@ -1,0 +1,69 @@
+/* The poster view, every length a Figma px of the frame "-" (633:152, 1040 × 780) and of the sheet (633:970,
+   389.652 × 584.677). The sheet is placed from its centre and scaled by the Poster panel, so its insides never move. */
+
+/* The frame: a white wash (the design's 38% white) over a white-to-#d6d6d6 gradient, the hall image over both. */
+.poster-frame{position:absolute;inset:0;overflow:hidden;background:linear-gradient(90deg,rgba(255,255,255,var(--overlay,.38)) 0%,rgba(255,255,255,var(--overlay,.38)) 100%),linear-gradient(180deg,#fff 0%,#d6d6d6 100%)}
+.poster-frame__hall{position:absolute;left:50%;top:-127.35px;width:1039px;height:1040px;transform:translateX(-50%);object-fit:cover;pointer-events:none;user-select:none}
+/* The story frame (1080 × 1920): the square hall covers the full height, centred. */
+.poster-frame--story .poster-frame__hall{top:0;width:1920px;height:1920px}
+
+/* The sheet. */
+.poster{position:absolute;left:50%;top:calc(50% + .2px);width:389.652px;height:584.677px;background:var(--paper,#ebe9ec);overflow:hidden;color:var(--ink,#1c3059);transform-origin:center}
+.poster p{margin:0}
+
+/* The four floral corners: the one raster (a white sheet, multiplied away), 95.522 × 119.403, flipped into place. */
+.poster__corner{position:absolute;width:95.522px;height:119.403px;object-fit:contain;mix-blend-mode:multiply;pointer-events:none;user-select:none}
+.poster__corner--tl{left:11.14px;top:11.14px}
+.poster__corner--tr{left:282.98px;top:11.14px;transform:scaleX(-1)}
+.poster__corner--bl{left:11.14px;top:454.13px;transform:scaleY(-1)}
+.poster__corner--br{left:282.98px;top:454.13px;transform:rotate(180deg)}
+
+/* Header: three dots, the first full and the others at 30%, then the kicker in small caps. */
+.poster__header{position:absolute;left:calc(50% + .5px);top:27.06px;transform:translateX(-50%);display:flex;flex-direction:column;align-items:center;gap:3.184px;text-align:center;white-space:nowrap}
+.poster__dots{font:500 4.378px/normal 'Cormorant Garamond',serif;letter-spacing:1.3134px;color:var(--accent,#2d4d90);white-space:pre}
+.poster__dots-faint{opacity:.3}
+.poster__kicker{font:400 8.35px/normal 'IM Fell English SC',serif;letter-spacing:1.002px;text-transform:uppercase;color:var(--ink,#1c3059)}
+
+/* The visual box: the sequence fills it; the tint sits under it (the Figma placeholder's #e2dcd2 at 20%). */
+.poster__visual{position:absolute;overflow:hidden}
+/* The sequence fills the box; Visual › motion scales it about the centre (the canvas re-measures, so the dots stay crisp). */
+.poster__motion{position:absolute;inset:0;transform-origin:center}
+.poster__visual .dot-bird{position:absolute;inset:0;width:100%;height:100%}
+.poster__visual--bare .dot-bird{background:transparent}
+
+/* The side rules, 3.98 × 286.567, in the accent colour. */
+.poster__rule{position:absolute;display:block;fill:var(--accent,#2d4d90);overflow:visible}
+
+/* Epigraph, title and subtitle, centred in the 298.109 column. */
+.poster__titles{position:absolute;left:45.77px;top:298.51px;width:298.109px;display:flex;flex-direction:column;align-items:stretch;gap:8px;text-align:center;color:var(--ink,#1c3059)}
+.poster__epigraph{font:italic 400 6.766px/8.756px 'Libre Baskerville',serif;letter-spacing:.2706px;opacity:.6}
+.poster__title-group{display:flex;flex-direction:column;align-items:center;gap:5.95px;white-space:nowrap} /* no clip: the tracked subtitle may run a little past the column */
+.poster__title{font:400 38.607px/44.577px 'Libre Baskerville',serif;letter-spacing:.0796px}
+.poster__subtitle{font:400 14.328px/17.512px 'Libre Baskerville',serif;letter-spacing:9.13px;padding-left:9.13px} /* the trailing tracking after the last letter, balanced so the glyphs centre */
+
+/* The body: two 142.289 columns 13.53 apart, justified 5.015/6.527 IM Fell DW Pica; a 32.637 drop cap starts the first. */
+.poster__body{position:absolute;left:45.77px;top:405.57px;width:298.109px;height:104.677px;display:flex;gap:13.531px;font:400 5.015px/6.527px 'IM Fell DW Pica',serif;color:var(--body,#2b3f7a);text-align:justify} /* no clip: the drop cap's top rises above the first line */
+.poster__column{width:142.289px;flex:none}
+.poster__body em{font-style:italic}
+/* The drop cap: a float as wide as the E plus the gap and as tall as its lines; the E inside it is placed from the
+   fonts' metrics (Poster.tsx, dropCap) so it sits on the body's grid. */
+.poster__cap{float:left;position:relative}
+.poster__cap-glyph{position:absolute;display:block;line-height:0;transform-origin:0 0;font-family:'IM Fell English',serif;font-weight:400;color:var(--ink,#1c3059);white-space:nowrap}
+.visually-hidden{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* The words, flattened to outlines (Poster.tsx, type.svg): the sheet's own size, under the paper. */
+.poster__type{position:absolute;inset:0;width:100%;height:100%;display:block;pointer-events:none;user-select:none}
+
+/* The footer line. */
+.poster__footer{position:absolute;left:194.55px;top:557.48px;transform:translateX(-50%);font:400 8.35px/normal 'IM Fell English SC',serif;letter-spacing:1.002px;text-transform:uppercase;white-space:nowrap;text-align:center;color:var(--ink,#1c3059)}
+
+/* The paper, over everything on the sheet: grain (overlay) and mottling (soft light) keep the paper's tone and add
+   fibre; a soft light and the folds' flat facets are shadow gradients (multiply) and light gradients (soft light) with
+   crisp edges; the vignette darkens the edges. All static layers: nothing here animates. */
+.poster__paper{position:absolute;inset:0;pointer-events:none} /* no z-index: a stacking context here would keep the blends from seeing the sheet; it paints last by DOM order */
+.poster__paper>div{position:absolute;inset:0}
+.poster__grain{mix-blend-mode:overlay}
+.poster__mottle{mix-blend-mode:soft-light}
+.poster__shade{mix-blend-mode:multiply} /* a shadow: paper and ink darken together */
+.poster__light{mix-blend-mode:soft-light} /* a lit face: the paper lifts, the ink keeps most of its weight */
+.poster__vignette{background:radial-gradient(ellipse at 50% 50%,rgba(0,0,0,0) 55%,rgba(0,0,0,.35) 100%)}

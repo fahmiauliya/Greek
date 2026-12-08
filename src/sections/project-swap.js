@@ -16,9 +16,10 @@ import { createProjectDetail } from './project-detail.js';
 import { createProjectList } from './project-list.js';
 import { createLiteList } from './lite-list.js';
 import { createRoomColumns } from './room-columns.js';
+import { heroGate } from '../core/hero-gate.js';
 import { TEST, REDUCED_MOTION, heroScreens } from '../core/hero-core.js';
 import { projectInfo, hasPage, RECENT_COUNT } from '../projects/shell.js';
-import { openPicture } from './visual-zoom.js';
+import { openPicture, openStoryCover, closeStoryCover } from './visual-zoom.js';
 
 const SETS = [['selected', 'Selected Project', 'selected-project'], ['recent', 'Recent Work', 'recent-work']];
 // (Selected: Beam and Bifrost only for now (fahmi, Nov 24); the other 6 of the Personal Website's 8 stay in shell.js)
@@ -182,7 +183,7 @@ export function createProjectSwap({ lite = false } = {}) {
       const pv = info && info.preview, txt = key === 'recent' && info ? `<span class="ct ct-name"${info.soon ? ' data-lock' : ''}>${title}</span><span class="cr"><span class="ct ct-dim">${sub}</span><span class="ct ct-dim">${info.soon ? '(soon)' : info.no}</span></span>`
         : pv ? `<span class="ct ct-desc">${pv.text}</span><span class="ct-tags">${pv.tags.map((t) => `<span class="ct ct-tag">${t}</span>`).join('')}</span>`
         : `<span class="ct ct-title">${line}</span>`;   // (Selected: the preview and tags)
-      if (key === 'recent' && info && !info.soon) return `<a class="card pl-locked pl-pic" data-n="${k + 1}" role="button" tabindex="0" aria-haspopup="dialog" aria-label="${title}${sub ? ', ' + sub : ''}, open full screen"><span>${label} · ${n}</span>`
+      if (key === 'recent' && info && !info.soon && !openable(key, k + 1)) return `<a class="card pl-locked pl-pic" data-n="${k + 1}" role="button" tabindex="0" aria-haspopup="dialog" aria-label="${title}${sub ? ', ' + sub : ''}, open full screen"><span>${label} · ${n}</span>`
         + `<span class="cx" aria-hidden="true">${txt}</span></a>`;
       if (!openable(key, k + 1)) return `<a class="card pl-locked" data-n="${k + 1}" role="group" aria-label="${title}${sub ? ', ' + sub : ''}${key === 'recent' && info && !info.soon ? '' : ' (coming soon)'}"><span>${label} · ${n}</span>`
         + `<span class="cx" aria-hidden="true">${txt}</span></a>`;
@@ -319,7 +320,27 @@ export function createProjectSwap({ lite = false } = {}) {
   sizeShade(); window.addEventListener('resize', sizeShade);
   // (the black under the contact section as it arrives is its own: project-cta.js .cta-dark, right before it in the room)
   // a project's detail page (src/sections/project-detail.js); it opens with a stretch out of its card
+  // (fahmi, Dec 8) when the Recent covers may load (project-detail.js `later`): the Recent tab under the pointer, focused or
+  // touched, the showcase scrolled half in, a link straight to it, or (not on phones) Home all loaded and the browser idle
+  const recentWanted = new Promise((go) => {
+    let done = false;
+    const want = (why) => { if (done) return; done = true; off(); go(); };
+    const onTab = (e) => { if (e.target && e.target.closest && e.target.closest("#tab-recent-work")) want("tab " + e.type); };
+    const onScroll = () => { const e = burnEnd(); if (e > 0 && window.scrollY > 0 && window.scrollY >= e * 0.5) want("scroll"); };
+    const EV = ['pointerover', 'pointerdown', 'touchstart', 'focusin'];
+    const off = () => { for (const t of EV) document.removeEventListener(t, onTab, true); window.removeEventListener('scroll', onScroll); };
+    for (const t of EV) document.addEventListener(t, onTab, { capture: true, passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
+    if (location.hash === '#recent-work' || /^#project\/recent-/.test(location.hash)) { want("hash"); return; }
+    onScroll();
+    if (!lite && window.innerWidth >= 700) {
+      const loaded = document.readyState === 'complete' ? Promise.resolve() : new Promise((r) => window.addEventListener('load', r, { once: true }));
+      const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 4000 }) : (f) => setTimeout(f, 300);
+      Promise.all([heroGate, loaded]).then(() => idle(() => want("idle")));
+    }
+  });
   const detail = createProjectDetail({
+    later: recentWanted,
     sets: SETS, count: (key) => COUNT[key], wall: ROOM_STONE, reducedMotion: REDUCED_MOTION,
     onOpen: () => columns.pause && columns.pause(true),
     onClose: (p) => {
@@ -330,8 +351,10 @@ export function createProjectSwap({ lite = false } = {}) {
   const cardOf = (p) => setEl[p.key] && setEl[p.key].children[p.n - 1];
   // the cards drawn in WebGL, bending as they scroll, and the stretchy open and close (src/sections/project-list.js)
   const list = (lite ? createLiteList : createProjectList)({
-    room: roomEl, reducedMotion: REDUCED_MOTION,
-    active: () => window.scrollY >= burnEnd() - 1,          // the cards' scroll effect only once the room has arrived
+    room: roomEl, reducedMotion: REDUCED_MOTION, later: recentWanted,
+    // the cards' scroll effect and hover water once the burn's hole has cleared the window (fahmi, Dec 8: scrolled a
+    // little back up past the room's top, the cards still showed whole but no longer answered the pointer)
+    active: () => window.scrollY >= Math.min(clearP(window.innerWidth / window.innerHeight) * burnEnd(), burnEnd() - 1),
     cards: () => SETS.flatMap(([key]) => (setEl[key].hidden ? [] : [...setEl[key].children].map((el, i) => ({ el, key, n: i + 1 })))),
     onOpenStart: (p) => detail.begin(p),
     onLanded: (p) => detail.show(p),
@@ -345,8 +368,36 @@ export function createProjectSwap({ lite = false } = {}) {
       const r = card.getBoundingClientRect(), y = Math.max(burnEnd(), Math.round(window.scrollY + r.top + r.height / 2 - window.innerHeight / 2));
       if (Math.abs(y - window.scrollY) > 1) window.scrollTo({ top: y, behavior: 'instant' });
     }
+    if (card && storyCard(p)) { closeStory(p, card, hide); return; }
     list.close(p, card, hide);
   });
+  // (fahmi, Dec 8: "like other recent work, we need to achieve consistency") Ovid's and Floral's cards (Recent Work with
+  // a story page) open and close the way the other Recent cards do (visual-zoom.js: the dark ink, the picture flying),
+  // not the Selected pages' smoke; it lands on the story page's cover box, the page taking over under it
+  const storyCard = (p) => p.key === 'recent' && detail.isStory(p) && !REDUCED_MOTION;
+  const liftCard = (card) => (on) => { if (list.ready) list.lift(on ? card : null); else card.style.visibility = on ? 'hidden' : ''; };
+  const STILLS = [717, 1485, 1672, 2005];   // (their cover-<W>.webp, covers.json)
+  const storyStill = (p, w) => { const need = w * Math.min(window.devicePixelRatio || 1, 2); return `/projects/${p.slug}/cover-${STILLS.find((x) => x >= need) || STILLS[STILLS.length - 1]}.webp`; };
+  const storyBox = (p) => () => { const b = detail.coverBox(p); return { x: Math.round((document.documentElement.clientWidth - b.w) / 2), y: b.top, w: b.w, h: b.h }; };
+  let storyBusy = false;
+  function openStory(p, card) {
+    if (storyBusy || list.busy) return;
+    storyBusy = true;
+    detail.begin(p);
+    const b = storyBox(p)();
+    openStoryCover({ el: card, src: storyStill(p, b.w), box: storyBox(p), hide: liftCard(card), landed: () => detail.show(p) })
+      .then((ok) => { storyBusy = false; if (!ok) detail.show(p); }, () => { storyBusy = false; detail.show(p); });
+  }
+  function closeStory(p, card, hidePage) {
+    const pd = detail.el, b = storyBox(p)();
+    const go = () => closeStoryCover({ el: card, src: storyStill(p, b.w), box: storyBox(p), hide: liftCard(card), hidePage })
+      .then((ok) => { if (!ok) hidePage(); }, () => hidePage());
+    if (pd.scrollTop > 1) {                               // (scrolled: back to the cover first, as the Selected pages' close)
+      pd.scrollTo({ top: 0, behavior: 'smooth' });
+      const t0 = performance.now(), wait = () => { if (pd.scrollTop <= 1 || performance.now() - t0 > 900) { pd.scrollTop = 0; go(); } else requestAnimationFrame(wait); };
+      requestAnimationFrame(wait);
+    } else go();
+  }
   // (the text under a card sets the next one's place: placed again once the serif has loaded)
   if (document.fonts) document.fonts.load("19px 'GFS Neohellenic'").then(() => { sizeCards(); if (columns.relayout) columns.relayout(); if (list.ready) list.draw(); }, () => {});
   const prep = (e) => { const card = e.target.closest && e.target.closest('.card'); if (card && !card.classList.contains('pl-locked')) list.prepare(detail.project(card.parentElement.dataset.key, +card.dataset.n)); };
@@ -354,7 +405,9 @@ export function createProjectSwap({ lite = false } = {}) {
   panel.addEventListener('click', (e) => {
     const card = e.target.closest('.card'); if (!card || card.classList.contains('pl-locked') || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
     e.preventDefault();
-    list.open(detail.project(card.parentElement.dataset.key, +card.dataset.n), card);
+    const p = detail.project(card.parentElement.dataset.key, +card.dataset.n);
+    if (storyCard(p)) { openStory(p, card); return; }
+    list.open(p, card);
   });
   let warmSoon = null;
   // (fahmi, Dec 3 "go") a Recent card opens its cover full screen, as a story page's visual (visual-zoom.js): only a real

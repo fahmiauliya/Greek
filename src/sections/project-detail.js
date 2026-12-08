@@ -24,7 +24,6 @@ import { PLASTER, TILE, plasterTile } from '../projects/plaster.js';
 import { projectInfo, hasPage, galleryShell, storyShell, warm, coverPlace, preloadStills, stillImage, realSlugs, addStills } from '../projects/shell.js';
 import { createStoryReveal } from './story-reveal.js';
 import { STONE_CSS, STONE_PROP, stoneOn, stoneOff } from './project-stone.js';   // (fahmi, Dec 2: the story pages' light stone)
-import { sound } from '../core/sound.js';
 import { watch as watchText, hide as hideText, reveal as revealText, show as showText } from '../core/blotch-reveal.js';
 import { createWaterTiles } from '../core/water-tile.js';
 import { OPEN_S_SHARED, OPEN_GLIDE } from './project-list.js';
@@ -38,7 +37,7 @@ const ROWS = ['even', 'wide-left', 'even', 'even', 'wide-right', 'even', 'even']
 const HASH = /^#project\/([a-z]+)-(\d{2})$/;
 
 const COVER_BYTES = 80e3, WALL_BYTES = 478e3;   // (about: the preloader weighs them by these)
-export function createProjectDetail({ sets, count, wall, reducedMotion = false, onOpen, onClose }) {
+export function createProjectDetail({ sets, count, wall, reducedMotion = false, onOpen, onClose, later = Promise.resolve() }) {
   initVisualZoom();
   const style = document.createElement('style');
   style.textContent = `
@@ -258,7 +257,27 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   @media (hover: hover) { #pd-bar.pd-story .pd-x:hover .pd-x-r circle { stroke-dashoffset: 0; stroke-opacity: 1; transition: stroke-dashoffset .2s cubic-bezier(0, 0, .2, 1), stroke-opacity 0s; } }
   #pd-bar.pd-story .pd-x:focus-visible .pd-x-r circle { stroke-dashoffset: 0; stroke-opacity: 1; transition: stroke-dashoffset .2s cubic-bezier(0, 0, .2, 1), stroke-opacity 0s; }
   @media (prefers-reduced-motion: reduce) { #pd-bar.pd-story .pd-x-r circle { transition: none !important; } }
-  #pd-bar.pd-story .pd-x-i .pd-x-s { visibility: hidden; }   /* (the two strokes: only while it turns in or out; at rest the one path, as drawn before) */
+  #pd-bar.pd-story .pd-x-i .pd-x-s { visibility: hidden; }
+  /* (fahmi, Dec 8: "make it with dark bg like other") Recent Work pages: the dark of their full-screen pictures (visual-zoom, #101010), the text light */
+  #pd.pd-dark, #pd.pd-dark.pd-story { background: #101010; color: rgba(236, 235, 233, 0.62); scrollbar-color: #3a3a3a transparent; }
+  #pd.pd-dark.pd-story::before, #pd.pd-dark::before { background: #101010 !important; }   /* (the strip over it dark too while the bar slides up on close: no light band) */
+  html.pd-open:has(#pd.pd-dark), html.pd-open:has(#pd.pd-dark) body { background: #101010; }   /* (and the window behind it: no light frame as the bar goes) */
+  #pd.pd-dark::-webkit-scrollbar-thumb { background: #3a3a3a; }
+  #pd.pd-dark .ps-line { color: #ecebe9; }
+  #pd.pd-dark .ps-cap { color: rgba(236, 235, 233, 0.5); }
+  #pd.pd-dark .pd-end { background: #101010; }
+  #pd.pd-dark.pd-story > .pd-top::after { display: none; }   /* (the light stone's fade into the footer: not on the dark page) */
+  #pd.pd-dark .pd-talk > span { color: rgba(236, 235, 233, 0.8); }
+  #pd.pd-dark.pd-story .pw-gal { --color-project: #1a1a1a; }
+  #pd-bar.pd-story.pd-dark { background: #1c1c1c; }
+  #pd-bar.pd-story.pd-dark h1, #pd-bar.pd-story.pd-dark .pd-bar-r { background: #101010; }
+  #pd-bar.pd-story.pd-dark h1 span { color: #ecebe9; }
+  #pd-bar.pd-story.pd-dark .pd-x { background: #1f1f1f; color: #ecebe9; box-shadow: 0 0 0.5px rgba(255, 255, 255, 0.35); }
+  #pd-bar.pd-story.pd-dark .pd-x:hover { color: #fff; }
+  #pd-bar.pd-story.pd-dark .pd-x:active { background: #2a2a2a; }
+  #pd-bar.pd-story.pd-dark .pd-x-r circle { stroke: rgba(236, 235, 233, 0.5); }
+  #pd-bar.pd-story.pd-dark .pd-x:focus-visible { outline-color: rgba(236, 235, 233, 0.4); }
+   /* (the two strokes: only while it turns in or out; at rest the one path, as drawn before) */
   #pd-bar.pd-story .pd-bar-visit:focus-visible, #pd-bar.pd-story .pd-x:focus-visible { outline: 2px solid rgba(29, 27, 24, 0.35); outline-offset: 2px; }
   #pd-bar.pd-story .pd-bar-visit:focus:not(:focus-visible), #pd-bar.pd-story .pd-x:focus:not(:focus-visible) { outline: none; }
   /* the stone pills (Figma Bar pill 541:173 Visit site, Let's Talk 541:183): a 1.5 px bevel (its gradient) round a face
@@ -439,10 +458,10 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   const setStoryBox = (p) => { const b = coverBox(p); el.style.setProperty('--sw', b.w + 'px'); el.style.setProperty('--sh', b.h + 'px'); el.style.setProperty('--st', (b.top - barH()) + 'px'); };
   function renderBar(p) {
     const name = esc(nameOf(p)), info = projectInfo(p.slug), url = info && info.url;
-    bar.classList.add('pd-story'); bar.classList.remove('ps-on', 'inv');   // (fahmi, Nov 25: every page has the story's bar: the name, Visit site, x)
+    bar.classList.add('pd-story'); bar.classList.remove('ps-on', 'inv'); bar.classList.toggle('pd-dark', p.key === 'recent');   // (fahmi, Nov 25: every page has the story's bar: the name, Visit site, x)
     // (fahmi's Figma 501:16: the number from the showcase's order, 01 Beam .. 04 Avea, and the name; the close's x is
     // the design's icon/close as it is)
-    bar.innerHTML = `<h1 id="pd-title" class="pd-bar-l"><span class="pd-bar-n">${nn(p.n)}</span><span class="pd-bar-name">${name}</span></h1>
+    bar.innerHTML = `<h1 id="pd-title" class="pd-bar-l">${p.key === 'recent' ? '' : `<span class="pd-bar-n">${nn(p.n)}</span>`}<span class="pd-bar-name">${name}</span></h1>
         <div class="pd-bar-r">${url ? `<span class="pd-bar-vw"><span class="pd-bar-vi"><a class="pd-bar-visit stone" href="${esc(url)}" target="_blank" rel="noopener noreferrer" aria-label="Visit the ${name} site (opens in a new tab)"><span>Visit site</span></a></span></span>` : ''}<button type="button" class="pd-x" aria-label="Close project (Esc)"><svg class="pd-x-r" width="29" height="29" viewBox="0 0 29 29" aria-hidden="true"><circle cx="14.5" cy="14.5" r="13.75" pathLength="100" transform="rotate(-90 14.5 14.5)"/></svg><svg class="pd-x-i" width="10" height="10" viewBox="0 0 10 10" fill="none" aria-hidden="true"><g><path class="pd-x-all" d="M1.66667 1.66667L8.33333 8.33333M8.33333 1.66667L1.66667 8.33333" stroke-width="1.1667" stroke-linecap="round" stroke="currentColor"/><path class="pd-x-s" d="M1.66667 1.66667L8.33333 8.33333" pathLength="2" stroke-width="1.1667" stroke-linecap="round" stroke="currentColor"/><path class="pd-x-s" d="M8.33333 1.66667L1.66667 8.33333" pathLength="2" stroke-width="1.1667" stroke-linecap="round" stroke="currentColor"/></g></svg></button></div>`;
     bar.querySelector('.pd-x').onclick = () => close();
   }
@@ -453,7 +472,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     const N = typeof count === 'function' ? count(p.key) : count, slug = (n) => `${p.key}-${nn(n)}`;
     let ns = []; for (let n = 1; n <= N; n++) ns.push(n);
     if (hasPage(slug(p.n))) ns = ns.filter((n) => hasPage(slug(n)));
-    if (ns.length < 2) return null;
+    if (ns.length < 2 || p.key === 'recent') return null;   // (fahmi, Dec 8: Recent Work pages have no next or previous)
     const i = ns.indexOf(p.n); return parse('#project/' + slug(ns[((i + dir) % ns.length + ns.length) % ns.length]));
   };
   const RING_SVG = (d) => '<span class="ps-pull-b"><svg class="ps-pull-r" viewBox="0 0 29 29" width="29" height="29" aria-hidden="true"><circle class="ps-pull-t" cx="14.5" cy="14.5" r="13.75"/><circle class="ps-pull-f" cx="14.5" cy="14.5" r="13.75"/></svg>'
@@ -470,6 +489,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     const tile = () => `<div class="pd-tile"><span>Image ${nn(++img)}</span></div>`;
     const info = projectInfo(p.slug), name = esc(nameOf(p));
     el.classList.toggle('pd-story', !!(info && info.story));
+    el.classList.toggle('pd-dark', p.key === 'recent');   // (fahmi, Dec 8: Recent Work pages dark, like their full-screen pictures)
     if (info && info.story) { renderStory(p, info, name); return; }
     const shell = info && galleryShell(p.slug);
     const gallery = info
@@ -571,13 +591,18 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   const isFirst = (slug) => { const m = /^([a-z]+)-(\d+)$/.exec(slug); return !!m && m[1] === firstKey && +m[2] <= firstN; };
   const coversJson = fetch('/projects/covers.json').then((r) => (r.ok ? r.json() : {})).then((j) => { realCovers = j || {}; return realCovers; }, () => ({}));
   const firstCovers = coversJson.then((c) => Promise.all(Object.keys(c).filter(isFirst).map((slug) => pagePictures.add('cover:' + slug, COVER_BYTES, loadCover(slug)))));
-  const coversReady = Promise.all([firstCovers, heroGate.then(() => coversJson)])
-    .then(([, c]) => Promise.all(Object.keys(c).filter((slug) => !isFirst(slug)).map(loadCover)), () => {});
+  // (fahmi, Dec 8 "make it lighter, not the quality") the other set's covers (Recent) wait for `later` too: the visitor
+  // showing they want them (the Recent tab under the pointer or the finger, the showcase scrolled into) or, on a
+  // desktop, Home's own loading all done and the browser idle (project-swap.js recentWanted); its pages' stills with them
+  const restCovers = (c) => Promise.all(Object.keys(c).filter((slug) => !isFirst(slug)).map(loadCover));
+  const firstIn = Promise.all([firstCovers, heroGate.then(() => coversJson)]);
+  const coversReady = Promise.all([firstIn, later]).then(([[, c]]) => restCovers(c), () => {});
   // the real projects' first-row tile stills (a few small images, the ones an open's picture shows), in idle time
   // once the covers are in: so an open's picture has them however it is opened (no hover, a tap)
-  coversReady.then(() => (window.requestIdleCallback || setTimeout)(() => { for (const slug of realSlugs) preloadStills(slug, { first: true }); }, { timeout: 3000 }));
+  const stillsOf = (first) => () => (window.requestIdleCallback || setTimeout)(() => { for (const slug of realSlugs) if (isFirst(slug) === first) preloadStills(slug, { first: true }); }, { timeout: 3000 });
+  firstIn.then(stillsOf(true), () => {}); coversReady.then(stillsOf(false));
   let coverResize = 0;
-  window.addEventListener('resize', () => { clearTimeout(coverResize); coverResize = setTimeout(() => { for (const slug of Object.keys(realCovers)) if (Array.isArray(realCovers[slug])) loadCover(slug); }, 400); }, { passive: true });
+  window.addEventListener('resize', () => { clearTimeout(coverResize); coverResize = setTimeout(() => { for (const slug of Object.keys(realCovers)) if (Array.isArray(realCovers[slug]) && realImgs.has(slug)) loadCover(slug); }, 400); }, { passive: true });   // (only the ones already in: the others wait for `later`)
   // a real cover laid out as the hero shows it (object-fit: cover over the window), resampled once, smoothly: the
   // hero and the cards' shader both use these very pixels, so the two match exactly
   const realCache = new Map();
@@ -681,7 +706,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     if (cv.width !== Math.round(vw * dpr) || cv.height !== Math.round(vh * dpr)) { cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr); }   // (kept when the size is the same: no new 24 MB buffer per paint)
     const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.fillStyle = `rgb(${PLASTER.join(',')})`; g.fillRect(0, 0, vw, vh);   // the page's plaster, tiled from the window's top left as the CSS has it
-    const flat = !!storyOf(p); if (flat) { g.fillStyle = '#ecebe9'; g.fillRect(0, 0, vw, vh); }   // (a story page: the About page's flat wall)
+    const flat = !!storyOf(p); if (flat) { g.fillStyle = p.key === 'recent' ? '#101010' : '#ecebe9'; g.fillRect(0, 0, vw, vh); }   // (a story page: the About page's flat wall)
     if (plaster && !flat) for (let y = 0; y < vh; y += TILE) for (let x = 0; x < vw; x += TILE) g.drawImage(plaster, x, y, TILE, TILE);
     const box = (r, cs, bw) => {
       const rad = cs.borderTopLeftRadius.endsWith('%') ? r.width * parseFloat(cs.borderTopLeftRadius) / 100 : parseFloat(cs.borderTopLeftRadius) || 0;
@@ -779,9 +804,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   const atTop = () => el.scrollTop <= 0;
   function pullSet(q, v) {
     const was = q.v; q.v = Math.max(0, Math.min(1, v));
-    // its sound (fahmi, Nov 26): an inhale following the ring from rest; let go, it fades; full, a bell (goTo)
-    if (q.v > 0 && !q.snd && was === 0) q.snd = sound.pull();
-    if (q.snd) { if (q.v > 0) q.snd.set(q.v); else { q.snd.release(); q.snd = null; } }
+    // (fahmi, Dec 8: no sound on project pages: the pull is silent)
     const px = (o) => (reducedMotion ? 0 : (o.inBar ? PULL_BAR : PULL_TOP) * (1 - (1 - o.v) * (1 - o.v)));
     el.style.setProperty('--pull', (px(pulls.prev) - px(pulls.next)).toFixed(1) + 'px');   // (the page with the pull: down at the top, up at the end)
     if (q.peek && q.v === 0 && was > 0 && tip.q !== q) { peek(q, false); return; }   // (a pull that began under a tip, back at rest: its ring eases away)
@@ -803,7 +826,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
       const off = offOf(q.v), to = offOf(q.goal), nx = off + (to - off) * (1 - Math.exp(-dt / UNWIND_TAU));
       if (Math.abs(to - nx) < 0.3) { pullSet(q, q.goal); q.goal = null; } else pullSet(q, vOf(nx));
     } else if (!pull.touch && now - q.input > q.hold) {   // (let go: held a moment, to be dragged on; then the page eases back from where it is)
-      if (!q.settle) { if (q.snd) { q.snd.release(); q.snd = null; } const off = offOf(q.v); q.settle = { off, t0: now, dur: SETTLE_MS + SETTLE_PER_MS * off / PULL_TOP }; }
+      if (!q.settle) { const off = offOf(q.v); q.settle = { off, t0: now, dur: SETTLE_MS + SETTLE_PER_MS * off / PULL_TOP }; }
       const k = Math.min(1, (now - q.settle.t0) / q.settle.dur), e = 1 - Math.pow(1 - k, 3);
       pullSet(q, k >= 1 ? 0 : vOf(q.settle.off * (1 - e)));
     }
@@ -820,7 +843,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     q.input = performance.now(); q.hold = hold; q.settle = null; q.goal = null;
     pullSet(q, q.v + dv);
     if (q.v <= 0) { q.armed = false; return; }        // (unwound to rest: as a reset did)
-    if (q.v >= 1) { if (q.snd) { q.snd.complete(); q.snd = null; } pull.going = true; setTimeout(() => goTo(q.dir), 180); return; }   // (a beat on the full ring)
+    if (q.v >= 1) { pull.going = true; setTimeout(() => goTo(q.dir), 180); return; }   // (a beat on the full ring)
     if (q.v > 0 && !q.raf) { q.t = 0; q.raf = requestAnimationFrame((t) => pullTick(q, t)); }
   }
   // (fahmi, Nov 25) the next project slides in from below as this one goes up and out the top, one strip, both moving
@@ -858,7 +881,6 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
       if (oldLive && oldLive.ctl) oldLive.ctl.destroy();
       el.style.transform = '';
       pull.lock = performance.now() + LOCK_MS; pull.rested = false;
-      crinkleHold = performance.now() + 1500;          // (the pull's own wheel momentum scrolling the new page on: no crinkle)
       // (the push's own momentum would scroll the new page on: it starts at its top, held there a moment)
       goTo.hold = setTimeout(() => { el.style.overflowY = ''; }, 300);
       setTimeout(() => { if (cur === next) tipCheck(); }, 350);   // (fahmi, Dec 2: arrived by a pull, at the top: the way back)
@@ -1065,7 +1087,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     secsOff();
     if (beatIo) { beatIo.disconnect(); beatIo = null; }
     if (reveal) { reveal.destroy(); reveal = null; }
-    for (const q of [pulls.next, pulls.prev]) { if (q.raf) cancelAnimationFrame(q.raf); if (q.snd) q.snd.release(); Object.assign(q, mkPull(q.dir), { snd: null }); }
+    for (const q of [pulls.next, pulls.prev]) { if (q.raf) cancelAnimationFrame(q.raf); Object.assign(q, mkPull(q.dir)); }
     Object.assign(pull, { touch: false, going: false });
   }
   function storyOn(p) {
@@ -1078,7 +1100,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     const info = storyOf(p); bar.classList.toggle('ps-on', !!info);
     if (!info) return;
     const box = el.querySelector('.ps-cover');
-    if (box) reveal = createStoryReveal({ box, cover: box.querySelector('.pd-img'), paras: info.description || [], visit: box.querySelector('.ps-visit'), reducedMotion, page: el, burn: p.slug });   // (the covers story-reveal.js has holes for)
+    if (box) reveal = createStoryReveal({ box, cover: box.querySelector('.pd-img'), paras: info.description || [], visit: box.querySelector('.ps-visit'), reducedMotion, page: el, burn: p.slug, dark: p.key === 'recent' });   // (the covers story-reveal.js has holes for)
     revealAt();
     barVisit();
     const beats = el.querySelectorAll('.ps-beat'); if (!beats.length) return;
@@ -1102,7 +1124,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   // (fahmi, Dec 2 22:40 "some content look running in the place") on a phone 100 px is an eighth of the screen: the
   // sections moved against the finger. Phones scroll them as they are (the texts still carve in)
   const SEC_PHONE = matchMedia('(max-width: 759px)');
-  let secs = [], secTop = [], secH = [], secNav = null, secRaf = 0, secCur = -1, crinkleHold = 0;
+  let secs = [], secTop = [], secH = [], secNav = null, secRaf = 0, secCur = -1;
   function secsMeasure() {
     if (!secs.length) return;
     for (const s of secs) { s.style.transform = ''; s.style.opacity = ''; }
@@ -1128,9 +1150,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     if (secNav) {
       secNav.classList.toggle('on', secs.length > 1 && !el.classList.contains('pd-closing'));
       if (best !== secCur) {
-        // (fahmi, Nov 26: a paper crinkle as the line steps down the page; one however many lines it skips; none going up,
-        // as a page opens or its lines are rebuilt (secCur -1), or while a pull or a slide to the next project is on)
-        if (secCur >= 0 && best > secCur && !pull.going && !goTo.busy && !pulls.next.v && !pulls.prev.v && performance.now() >= Math.max(pull.lock, crinkleHold)) sound.crinkle();
+        // (fahmi, Dec 8: the line steps silently; the paper crinkle is gone)
         secCur = best;
         secNav.querySelectorAll('button').forEach((b, i) => { b.classList.toggle('cur', i === best); if (i === best) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); });
       }
@@ -1189,7 +1209,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     bar.querySelector('.pd-x').focus({ preventScroll: true, focusVisible: false });   // (no focus ring unless the keyboard moves it)
     storyOn(p);
     { const land = (barT.t0 || 0) + (BAR.at + BAR.slide) * 1000 - performance.now(); tip.t = setTimeout(tipCheck, Math.max(600, land + 300)); }   // (opened: at the top once the bar has landed)
-    if (storyOf(p)) stoneOn(el, { now: !!document.querySelector('.pd-ghost') }); else stoneOff(el);
+    if (storyOf(p) && p.key !== 'recent') stoneOn(el, { now: !!document.querySelector('.pd-ghost') }); else stoneOff(el);
     mountLive(p);
     // (fahmi, Nov 24: the hero text's appear on every text) the page's text blocks come in in blotches as they scroll
     // into view and go out again when scrolled back up past (the bar's label comes in with the bar, begin)

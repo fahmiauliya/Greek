@@ -14,6 +14,9 @@ import { almanacVisuals, almanacProject } from './almanac/almanacData';
 import './almanac/almanac.css';
 import { aveaVisuals, aveaProject } from './avea/aveaData';
 import './avea/avea.css';
+import { ovidVisuals, ovidProject } from './ovid/ovidData';
+import './ovid/ovid.css';
+import { floralVisuals, floralProject } from './floral/floralData';
 import './gallery.css';
 
 // cover: the coded cover's design frame (Figma px), shown whole in its box (contained), centred, on whole device pixels, its
@@ -84,6 +87,38 @@ const AVEA_STORY = {
   next: { slug: 'selected-01', title: 'Beam' },
 };
 
+// Ovid's story page (fahmi, Dec 8: his neo-classical data concept, Recent Work 01, his words): the shape of the others,
+// its four lines beside the ledger, the chat, the Continue reading card and the Take Flight poster, then the collection
+// icons. Tiles are its visual ids (ovid/ovidData.ts). No next or previous ring: it is Recent Work (fahmi, Dec 8).
+const OVID_STORY = {
+  beats: [
+    { kind: 'right', tiles: ['1'], w: 973, lw: 270, line: 'Browse old data milestones from\nthe ledger, the timeline or the collections' },
+    { kind: 'left', tiles: ['2'], w: 620, lw: 200, line: 'Ask Ovid anything and it\nanswers from the archive' },
+    { kind: 'under', tiles: ['3'], w: 1200, lw: 320, line: 'The hardest part was combining the neo-classic look\nbut still easy to use and easy to understand' },
+    { kind: 'right', tiles: ['4'], w: 919, lw: 300, line: 'Web app, marketing assets and motion,\nhope it finds the right people who want to use it' },
+  ],
+  rows: [[['5', 238, 965]]],
+  captions: {},   // (fahmi, Dec 8: no text under the pictures)
+};
+const OVID = { id: 'ovid', cover: [836, 627], panel: '#dfe7f1', ...ovidProject,
+  description: ['Ovid is a data website in a neo-classical style, just my own visual exploration'],
+  story: OVID_STORY };
+// Floral's story page (fahmi, Dec 8: his AI agent dashboard with the glass flower, Recent Work 02, his words): the
+// flower opening as the cover, then three lines beside the Performance page, the AI Insights card and the app window.
+// No next or previous ring (Recent Work, as Ovid). (No full stop at a line's end: fahmi, Dec 8)
+const FLORAL_STORY = {
+  beats: [
+    { kind: 'right', tiles: ['1'], w: 973, lw: 200, line: 'The numbers keep rolling and\nthe chart moves day by day' },
+    { kind: 'left', tiles: ['2'], w: 860, lw: 220, line: 'UI, motion and code all made by me' },
+    { kind: 'under', tiles: ['3'], w: 1200, lw: 300, line: 'The hardest part was making the flower move\nlike it’s alive, simple things deserve detail too' },
+  ],
+  rows: [],
+  captions: {},   // (fahmi, Dec 8: no text under the pictures)
+};
+const FLORAL = { id: 'floral', cover: [836, 627], panel: '#241e1e', ...floralProject,
+  description: ['Floral is a performance dashboard for an AI agent, an exploration concept'],
+  story: FLORAL_STORY };
+
 const PROJECTS = {
   'selected-01': { id: 'beam', cover: [806, 706], panel: '#fafafa', ...beamProject,
     // the room card's preview (fahmi's Figma 299:859): a few lines (a line break where his frame breaks it) and the tags
@@ -116,6 +151,8 @@ const PROJECTS = {
   'selected-06': { id: 'lasting-learn', title: 'Lasting Learn', category: 'Web App Design' },
   'selected-07': { id: 'eden-ai', title: 'Eden AI', category: 'Website Design + Implementation' },
   'selected-08': { id: 'tika-security', title: 'Tika Security', category: '' },   // (its site still has a placeholder description)
+  'recent-01': OVID,   // (Dec 8: the Recent projects with a page; the same objects in RECENT, for their labels)
+  'recent-02': FLORAL,
 };
 
 // where the cover frame sits in a box of w x h CSS px at dpr: its scale and its top left, in device px (whole).
@@ -128,14 +165,18 @@ export function coverPlace([fw, fh], w, h, dpr) {
 // Recent Work: the Personal Website's 7 recent projects (fahmiauliya.com, its Recent Work tab, in its order),
 // a title, a category and a cover (public/projects/recent-0N/cover.webp: the site's own card, captured at 5x); no page.
 const RECENT = {
-  'recent-01': { id: 'compai', title: 'Compai', category: 'Product Design' },
-  'recent-02': { id: 'finova', title: 'Finova', category: 'Mobile App' },
-  'recent-03': { id: 'nutrisync', title: 'Nutrisync', category: 'Brand, Mobile App' },
-  'recent-04': { id: 'team-security', title: 'Team Security', category: 'Brand Identity' },
-  'recent-05': { id: 'agent-walkthrough', title: 'Agent Walkthrough', category: 'Product Design' },
-  'recent-06': { id: 'career-agent', title: 'Career Agent', category: 'Landing Page' },
-  'recent-07': { id: 'velocity', title: 'Velocity', category: 'Web App' },
-  'recent-08': { id: 'next-project', title: 'Next project', category: 'Product Design', soon: true },   // (a place kept: the carved lock, public/projects/recent-soon; out with this line)
+  'recent-01': OVID,   // (fahmi, Dec 8: Ovid first, with its own story page; the seven below moved down one)
+  'recent-02': FLORAL,   // (fahmi, Dec 8: Floral after Ovid, with its own story page)
+  'recent-03': { id: 'space-signal', title: 'Space Signal Scan', category: 'Modal 10/26' },   // (fahmi, Dec 8: three newer pieces after Floral, live as Compai: recent/extra.tsx)
+  'recent-04': { id: 'liquid-nav', title: 'Liquid Navigation', category: 'Tab component 10/26' },
+  'recent-05': { id: 'atelier', title: 'Atelier', category: '3D object 11/26' },
+  'recent-06': { id: 'compai', title: 'Compai', category: 'Product Design' },   // (the seven below moved down three)
+  'recent-07': { id: 'finova', title: 'Finova', category: 'Mobile App' },
+  'recent-08': { id: 'nutrisync', title: 'Nutrisync', category: 'Brand, Mobile App' },
+  'recent-09': { id: 'team-security', title: 'Team Security', category: 'Brand Identity' },
+  'recent-10': { id: 'agent-walkthrough', title: 'Agent Walkthrough', category: 'Product Design' },
+  'recent-11': { id: 'career-agent', title: 'Career Agent', category: 'Landing Page' },
+  'recent-12': { id: 'velocity', title: 'Velocity', category: 'Web App' },
 };
 // (fahmi, Dec 2, his Figma 822:992) a Recent card's label over its picture: the name, the category and its number of the real
 // ones (01/07), or (soon): project-swap.js
@@ -197,6 +238,8 @@ export function storyShell(slug) {
     if (p.id === 'bifrost') { const m = motionSlots[id]; return m && { r: m.width / m.height, fig: motionFig(slug, id) }; }
     if (p.id === 'almanac') { const v = almanacVisuals.find((x) => x.id === id); return v && { r: v.width / v.height, fig: almanacFig(slug, v) }; }
     if (p.id === 'avea') { const v = aveaVisuals.find((x) => x.id === id); return v && { r: v.width / v.height, fig: aveaFig(slug, v) }; }
+    if (p.id === 'floral') { const v = floralVisuals.find((x) => x.id === id); return v && { r: v.width / v.height, fig: `<figure class="media-visual" data-tile="${v.id}" style="--r:${v.width} / ${v.height}">${still(slug, v.id)}</figure>` }; }
+    if (p.id === 'ovid') { const v = ovidVisuals.find((x) => x.id === id); return v && { r: v.width / v.height, fig: `<figure class="media-visual" data-tile="${v.id}" style="--r:${v.width} / ${v.height}">${still(slug, v.id)}</figure>` }; }
     return null;
   };
   const item = (id, w, ml) => {

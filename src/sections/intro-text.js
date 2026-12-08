@@ -41,7 +41,8 @@ export const TALK = 'Let’s Talk', TALK_URL = 'https://t.me/fahmiauliya';
 // (fahmi, Nov 29 / 30) under the tablet: "Prefer email? Copy here" and a copy icon; a click copies the address and
 // only the action changes, "Copied" and a check, for MAIL.hold s, carved in and out as the hero text (mailSwap). The address: INTRO_CONTACT.email
 // (fahmi's, Nov 30; project-cta.js CTA_EMAIL is the same)
-const MAIL = { ask: 'Prefer email? ', act: 'Copy here', done: 'Copied', hold: 1.6, ico: 10, gap: 6, sq: 5.83, stroke: 0.9, soft: '#6F6A62' };
+const MAIL = { ask: 'PREFER EMAIL? ', act: 'COPY HERE', done: 'COPIED',   // (fahmi, Dec 8: in caps, as the rest of the hero, every state)
+  hold: 1.6, ico: 10, gap: 6, sq: 5.83, stroke: 0.9, soft: '#6F6A62' };
 // (fahmi, Dec 3, as the contact line Dec 2) the word sits in one fixed slot (as wide as "Copy here"), "Copied" centred in
 // it, so the line and the icon never move; the swap: the old word and icon carved out from their own middles (0-0.14 s),
 // then the new ones carved in the same way (0.14-0.30 s), never both at once (s)
@@ -185,9 +186,9 @@ export function createIntroText() {
   #intro-layer:not(.ghost) .i-copy:hover { background-image: url(${MOSS.dir}tablet-full.webp); }   /* (no canvas: the moss at once) */
   #intro-layer:not(.ghost) .i-copy:active { transform: translateY(1px); transition-duration: .06s; }
   #intro-layer.ghost .i-ico { opacity: 0; }
-  /* the email line: one button, sentence case, centred (its text drawn on the canvas, as the rest) */
+  /* the email line: one button, in caps (Dec 8), centred (its text drawn on the canvas, as the rest) */
   #intro .i-mail { position: absolute; left: 0; display: flex; align-items: center; gap: ${MAIL.gap}px; margin: 0; padding: 0; border: 0;
-    background: none; font: 400 ${SIZE}px/${LINE}px ${FAMILY}, serif; letter-spacing: 0; text-transform: none; white-space: nowrap; color: ${MAIL.soft};
+    background: none; font: 400 ${SIZE}px/${LINE}px ${FAMILY}, serif; letter-spacing: ${TRACK}px; text-transform: none; white-space: nowrap; color: ${MAIL.soft};
     text-shadow: ${css(SH.para)}; cursor: pointer; pointer-events: auto; -webkit-appearance: none; appearance: none; }
   #intro .i-mail-b { display: inline-grid; justify-items: center; color: ${INK}; }
   #intro .i-mail-b::before, #intro .i-mail-b::after { grid-area: 1 / 1; visibility: hidden; }
@@ -195,6 +196,8 @@ export function createIntroText() {
   #intro .i-mail-b::after { content: "${MAIL.done}"; content: "${MAIL.done}" / ""; }
   #intro .i-mail-t { grid-area: 1 / 1; text-decoration: underline; text-underline-offset: 2px; }
   #intro .i-mail.copied .i-mail-t { text-decoration: none; }
+  #intro .i-mail.copied .i-mail-b { justify-items: start; }   /* (fahmi, Dec 8: "the icon check not that far": COPIED where COPY HERE starts, the check right after it) */
+  #intro .i-mail.copied .i-mail-ico { margin-left: calc(-1 * var(--mail-ck, 0px)); }
   #intro-layer:not(.ghost) .i-mail:hover { color: ${INK}; }
   #intro .i-mail-ico { display: block; width: ${MAIL.ico}px; height: ${MAIL.ico}px; flex: none; }
   #intro .i-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
@@ -279,6 +282,8 @@ export function createIntroText() {
     top('.i-p1', t.p1); top('.i-p2', t.p2); top('.i-copy', t.column); top('.i-mail', t.mail); top('.i-links', t.row);
     // the email line centred as it reads at rest ("...? Copy" and the icon); its left edge kept when "Copied" runs longer
     { const ml = $('.i-mail'); mailLeft = (W - ml.getBoundingClientRect().width / scale) / 2; ml.style.left = mailLeft + 'px'; }   // (one width in both states)
+    { const m = document.createElement('canvas').getContext('2d'); m.font = '400 ' + SIZE + 'px ' + FAMILY; if ('letterSpacing' in m) m.letterSpacing = TRACK + 'px';
+      $('.i-mail').style.setProperty('--mail-ck', Math.max(0, m.measureText(MAIL.act).width - m.measureText(MAIL.done).width) + 'px'); }   // (the slot's room past COPIED: the check pulled in by it)
     block.style.height = H + 'px';
     // the About link over the underlined word (after the paragraphs have their tops)
     const p1 = $('.i-p1'), node = p1.firstChild, at = node.data.indexOf(UNDERLINE), me = $('.i-me');
@@ -609,9 +614,10 @@ export function createIntroText() {
   function mailText(g, b, span, colour, under) {
     if (!span.textContent) return;
     const asc = g.measureText('Hg').fontBoundingBoxAscent, r = rel(span.getBoundingClientRect(), b);
-    if ('letterSpacing' in g) g.letterSpacing = '0px';
+    if ('letterSpacing' in g) g.letterSpacing = TRACK + 'px';   // (the caps' tracking, as the HTML's)
     g.fillStyle = colour; shadow(g, SH.para); g.fillText(span.textContent, r.x, r.y + asc); noShadow(g);
-    if (under) { g.fillStyle = colour; shadow(g, SH.para); g.beginPath(); g.roundRect(r.x, r.y + asc + ULINE.dy, r.w, ULINE.h, ULINE.h / 2); g.fill(); noShadow(g); }
+    if ('letterSpacing' in g) g.letterSpacing = '0px';
+    if (under) { g.fillStyle = colour; shadow(g, SH.para); g.beginPath(); g.roundRect(r.x, r.y + asc + ULINE.dy, r.w - TRACK, ULINE.h, ULINE.h / 2); g.fill(); noShadow(g); }   // (first letter to last: the box ends one tracking past it)
   }
   // the action: "Copy" underlined and the copy icon, or "Copied" and a check (the state the HTML is in now)
   // the icon's box: across, as laid out; up and down, centred on the letters' cap height (the flex line put it on the
@@ -655,10 +661,12 @@ export function createIntroText() {
     };
     if (RM || !ready) { mcarve = null; set(); if (ready) draw(); return; }
     const a = [actLayer(false), actLayer(true)];
+    const i0 = mailIco(block.getBoundingClientRect());   // (the icon before: the check sits nearer than the copy icon)
     set();
     const bb = [actLayer(false), actLayer(true)];
     // the region: the word's slot and the icon (neither moves), in device px
-    const bk = block.getBoundingClientRect(), s = rel($('.i-mail-b').getBoundingClientRect(), bk), i = mailIco(bk);
+    const bk = block.getBoundingClientRect(), s = rel($('.i-mail-b').getBoundingClientRect(), bk), i1 = mailIco(bk);
+    const ix = Math.min(i0.x, i1.x), i = { x: ix, y: Math.min(i0.y, i1.y), w: Math.max(i0.x + i0.w, i1.x + i1.w) - ix, h: Math.max(i0.h, i1.h) };   // (both icons' places)
     const x0 = Math.max(0, Math.floor((PAD + Math.min(s.x, i.x) - 4) * pr)), y0 = Math.max(0, Math.floor((PAD + Math.min(s.y, i.y) - 4) * pr));
     const x1 = Math.min(canvas.width, Math.ceil((PAD + Math.max(s.x + s.w, i.x + i.w) + 4) * pr)), y1 = Math.min(canvas.height, Math.ceil((PAD + Math.max(s.y + s.h, i.y + i.h) + 4) * pr));
     const rw = x1 - x0, rh = y1 - y0, split = (PAD + s.x + s.w + MAIL.gap / 2) * pr;
