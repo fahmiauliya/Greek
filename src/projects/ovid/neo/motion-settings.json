@@ -1,0 +1,164 @@
+{
+  "controls": {
+    "cursor": true,
+    "panelBlur": 37,
+    "paperOpacity": 0.5
+  },
+  "clips": {
+    "launcher": {
+      "at": 0,
+      "duration": 1.5,
+      "transition": {
+        "type": "easing",
+        "duration": 1.5,
+        "ease": [
+          0,
+          0,
+          1,
+          1
+        ]
+      },
+      "from": {
+        "progress": 0
+      },
+      "to": {
+        "progress": 1
+      }
+    },
+    "open": {
+      "at": 1.5,
+      "duration": 1.05,
+      "transition": {
+        "type": "easing",
+        "duration": 1.05,
+        "ease": [
+          0.73,
+          0.03,
+          0.46,
+          0.98
+        ]
+      },
+      "from": {
+        "progress": 0
+      },
+      "to": {
+        "progress": 1
+      }
+    },
+    "type": {
+      "at": 2.32,
+      "duration": 3.7,
+      "transition": {
+        "type": "easing",
+        "duration": 3.7,
+        "ease": [
+          0,
+          0,
+          1,
+          1
+        ]
+      },
+      "from": {
+        "progress": 0
+      },
+      "to": {
+        "progress": 1
+      }
+    },
+    "think": {
+      "at": 6.25,
+      "duration": 3.5,
+      "transition": {
+        "type": "easing",
+        "duration": 3.5,
+        "ease": [
+          0,
+          0,
+          1,
+          1
+        ]
+      },
+      "from": {
+        "progress": 0
+      },
+      "to": {
+        "progress": 1
+      }
+    },
+    "answer": {
+      "at": 9.75,
+      "duration": 2.8,
+      "transition": {
+        "type": "easing",
+        "duration": 2.8,
+        "ease": [
+          0,
+          0,
+          1,
+          1
+        ]
+      },
+      "from": {
+        "progress": 0
+      },
+      "to": {
+        "progress": 1
+      }
+    },
+    "close": {
+      "at": 12.55,
+      "duration": 2.45,
+      "transition": {
+        "type": "easing",
+        "duration": 2.45,
+        "ease": [
+          0,
+          0,
+          1,
+          1
+        ]
+      },
+      "from": {
+        "progress": 0
+      },
+      "to": {
+        "progress": 1
+      }
+    },
+    "expand": {
+      "at": 1.5,
+      "duration": 0.3788,
+      "transition": {
+        "type": "spring",
+        "bounce": 0,
+        "visualDuration": 0.3788
+      },
+      "from": {
+        "size": 0
+      },
+      "to": {
+        "size": 1
+      }
+    },
+    "collapse": {
+      "at": 13.45,
+      "duration": 0.36,
+      "transition": {
+        "type": "easing",
+        "duration": 0.36,
+        "ease": [
+          0.3333333333333333,
+          0,
+          0.6666666666666666,
+          0.3333333333333333
+        ]
+      },
+      "from": {
+        "size": 0
+      },
+      "to": {
+        "size": 1
+      }
+    }
+  }
+}

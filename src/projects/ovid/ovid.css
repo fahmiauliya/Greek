@@ -1,0 +1,3 @@
+/* Ovid's and Floral's story visual slot (OvidGallery.tsx, FloralGallery.tsx; shell.js draws the same figure for the page's shell) */
+.media-visual { position: relative; margin: 0; overflow: hidden; width: 100%; aspect-ratio: var(--r); background: #dfe7f1; }
+.pw-gal .pw-host .media-visual { background: transparent; }

@@ -1,0 +1,1 @@
+var e=`/assets/ovid-bust-BR6tnZbt.webp`;export{e as t};

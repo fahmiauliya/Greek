@@ -1,0 +1,6 @@
+/* The pixel poster fills its frame (1080 × 1350); the canvas draws the paper, the photo and the cells, the texts are DOM. */
+.pixel-poster{position:relative;width:100%;height:100%;overflow:hidden;background:#f7f7f5}
+.pixel-poster canvas{display:block;width:100%;height:100%}
+.pixel-poster .pp-text{position:absolute;left:var(--pp-margin,2%);margin:0;font:700 var(--pp-size,18.9px)/1 "Archivo Narrow","Inter Tight","Arial Narrow",system-ui,sans-serif;color:#111;text-transform:uppercase;letter-spacing:0;white-space:pre-line;pointer-events:none;user-select:none}
+.pixel-poster .pp-text--top{top:var(--pp-margin,2%)}
+.pixel-poster .pp-text--bottom{bottom:calc(100% - var(--pp-split,52%) + var(--pp-gap,1.5%))}

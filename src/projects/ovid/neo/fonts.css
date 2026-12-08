@@ -1,0 +1,5 @@
+/* Self-hosted Inter and Inter Tight (variable, latin) for the Ovid live parts, same files as @fontsource-variable. */
+@font-face { font-family: 'Inter Variable'; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url('/projects/recent-01/fonts/inter-latin-wght-normal.woff2') format('woff2-variations'); }
+@font-face { font-family: 'Inter Tight Variable'; font-style: normal; font-display: swap; font-weight: 100 900;
+  src: url('/projects/recent-01/fonts/inter-tight-latin-wght-normal.woff2') format('woff2-variations'); }

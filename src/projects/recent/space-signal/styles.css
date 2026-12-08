@@ -1,0 +1,128 @@
+/* (Dec 8) his Space Signal Scan (Code Explore 3), as it is: drawn in a shadow root (extra.tsx), so nothing here reaches the site */
+* { box-sizing: border-box; }
+:host { display: block; color: #fff; font-family: 'SSS Inter', Arial, sans-serif; -webkit-font-smoothing: antialiased; }
+.preview { position: relative; width: min(1041px, 100%, calc((100svh - 48px) * 1041 / 780)); aspect-ratio: 1041 / 780; overflow: hidden; }
+.artboard { position: absolute; inset: 0 auto auto 0; width: 1041px; height: 780px; transform-origin: top left; background: linear-gradient(#00000061, #00000061), linear-gradient(#242424, #434343); }
+.background-pattern { position: absolute; inset: 0; pointer-events: none; }
+
+/* Fractional Figma strokes are drawn separately, so CSS border rounding cannot move content. */
+.signal-card { position: absolute; z-index: 1; left: 254px; top: 122px; width: 533px; height: 535.5px; border-radius: 22px; background: #2c2c2c; box-shadow: 0 24px 48px #0003; }
+.signal-card::after { content: ''; position: absolute; inset: 0; pointer-events: none; border-radius: inherit; box-shadow: inset 0 1px 2px #fff3; }
+.card-rims { position: absolute; inset: 0; pointer-events: none; }
+.card-header { position: absolute; left: 6.5px; top: 6.5px; width: 520px; height: 38px; }
+.scan-icon { position: absolute; left: 8.5px; top: 8.5px; }
+.title { position: absolute; left: 30.5px; top: 7.5px; display: flex; align-items: center; gap: 8px; font-size: 14px; line-height: 17px; white-space: nowrap; }
+.title h1 { font: inherit; margin: 0; }
+.title span { opacity: .5; }
+.header-controls { position: absolute; right: 1.5px; top: 1.5px; display: flex; align-items: center; gap: 8px; }
+.status { position: relative; height: 29.5px; width: 130.5px; display: flex; align-items: center; gap: 4px; padding: 4.75px 12.75px 4.75px 8.75px; border-radius: 100px; background: linear-gradient(#0000001a, #0000001a), #0047ff33; font-size: 12px; line-height: 20px; color: #ccd8f7; white-space: nowrap; }
+.status::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 4px #ffffff40, inset 0 0 0 .75px #293b6b; pointer-events: none; }
+.material-control { position: relative; border-radius: 100px; background: #ffffff1a; display: flex; justify-content: center; align-items: center; white-space: nowrap; }
+.material-control::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 4px #ffffff40, inset 0 0 0 .75px #000; pointer-events: none; }
+.more { width: 29.5px; height: 29.5px; }
+.panel-rim { position: absolute; left: 6.5px; top: 44.5px; width: 520px; height: 484.5px; border-radius: 18px; box-shadow: -4px -4px 8px -4px #5757604d, 0 -2px 8px #ffffff14; }
+.panel-rim::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; box-shadow: inset 0 4px 24px #0000004d, inset 0 1px 2px #fff3; }
+.panel { position: absolute; inset: .5px; width: 519px; height: 483.5px; border-radius: 18px; overflow: hidden; background: linear-gradient(#18181b, #262626); }
+.chart { height: 304px; width: 523px; position: relative; }
+.heatmap { position: absolute; left: 49px; top: 22px; }
+.axis-y { position: absolute; left: 43px; top: 21.5px; }
+.axis-x { position: absolute; left: 501.5px; top: 278px; transform-origin: top left; transform: rotate(90deg); }
+.axis-label { position: absolute; left: 16px; font-size: 10px; line-height: 12px; color: #fff; }
+.axis-label sup { position: absolute; left: 12px; top: 1px; font-size: 6px; line-height: 7px; }
+.legend { height: 36px; padding: 8px 16px 16px; display: flex; align-items: center; justify-content: space-between; font-size: 10px; line-height: 12px; white-space: nowrap; }
+.legend-items { display: flex; gap: 10px; }
+.legend-item { display: flex; align-items: center; gap: 4px; }
+.swatch { width: 12px; height: 12px; border: 2px solid #313131; background: #000; }
+.swatch-1 { background: #888; }
+.swatch-2 { background: #356dff; border-color: #356dff33; background-clip: padding-box; }
+.engraved-dividers { position: absolute; inset: 0; pointer-events: none; overflow: visible; }
+.metrics { display: grid; grid-template-columns: 172.66667px 172.66667px 171.66666px; gap: 1px; height: 73px; }
+.metric { min-width: 0; padding: 17px 16px 16px; display: flex; flex-direction: column; gap: 4px; }
+.metric strong { font-weight: 500; font-size: 16px; line-height: 19px; }
+.metric span { font-size: 12px; line-height: 1.4; opacity: .7; white-space: nowrap; }
+.card-footer { position: relative; height: 70.5px; }
+.card-footer p { position: absolute; left: 16px; top: 18.75px; margin: 0; width: 190px; font-size: 12px; line-height: 1.4; opacity: .7; }
+.actions { position: absolute; left: 256px; top: 17px; display: flex; gap: 6px; }
+.actions .material-control { height: 37.5px; font-size: 14px; line-height: 20px; text-shadow: 0 .97455px .487275px #2f46af26, 0 .487275px .97455px #0003, 0 1.9491px 2.92365px #0004; }
+.table-control { width: 114.5px; }
+.inspect-control { width: 126.5px; background: radial-gradient(ellipse 90.131px 26.719px at 63.25px 4.6875px, #4b6cff 50%, #1f43e4 100%); box-shadow: 0 0 0 .75px #253ca080, 0 3.8982px 6.82185px -4.87275px #3348a4d9; }
+.actions .inspect-control { text-shadow: 0 .97455px .487275px #2f46af26, 0 .487275px .97455px #0000004d, 0 1.9491px 2.92365px #0004; }
+.inspect-control::after { box-shadow: inset 0 4px 4px #ffffff1a, inset 0 -4px 4px #0004, inset 0 0 0 .75px #0c122d; }
+
+/* Local brightness changes: the underlying cross field stays continuously visible. */
+.pattern-star {
+  opacity: 0;
+  animation-name: pattern-twinkle;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+@keyframes pattern-twinkle {
+  0%, 56%, 100% { opacity: 0; }
+  72% { opacity: var(--star-peak); }
+  86% { opacity: 0; }
+}
+.background-pattern[data-paused="true"] .pattern-star { animation-play-state: paused; }
+@media (prefers-reduced-motion: reduce) {
+  .pattern-star { animation: none; opacity: 0; }
+}
+
+/* Figma 446:737: enlarged card cropped by the original 1041 × 780 frame. */
+.preview-closeup .signal-card {
+  left: 314px;
+  top: 141.67724609375px;
+  transform: scale(4.5778611632);
+  transform-origin: top left;
+}
+
+/* Figma 391:42719: lower-right controls crop, retaining the shared animation. */
+.preview-detail .signal-card {
+  left: -842px;
+  top: -1142px;
+  height: 535.9774275px;
+  transform: scale(3.0520986017);
+  transform-origin: top left;
+}
+.preview-detail .panel-rim { height: 484.9774427px; }
+.preview-detail .panel { height: 483.9774343px; }
+.preview-detail .card-rims { transform: scaleY(1.0008915546); transform-origin: top; }
+.preview-detail .legend { height: 36.1228037px; }
+.preview-detail .metrics { height: 73.0407636px; }
+.preview-detail .metric strong { line-height: 19.33096px; }
+.preview-detail .card-footer { height: 70.8138872px; }
+.preview-detail .actions { left: 256.676637px; }
+.preview-detail .actions .material-control { height: 37.8138898px; }
+.preview-detail .table-control { width: 113.772635px; }
+.preview-detail .inspect-control { width: 126.550728px; }
+
+/* Opaque mechanical button face inside a stationary rim. */
+@property --inspect-light-y {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 12.5%;
+}
+.actions .inspect-loop { background: #0c122d; isolation: isolate; }
+.inspect-loop .inspect-face {
+  position: absolute;
+  inset: .75px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: inherit;
+  background: radial-gradient(ellipse 90.131px 26.719px at 50% var(--inspect-light-y), #4b6cff 50%, #1f43e4 100%);
+  box-shadow: inset 0 4px 4px #ffffff1a, inset 0 -4px 4px #0004;
+  will-change: transform;
+}
+.inspect-loop::after {
+  z-index: 1;
+  box-shadow: inset 0 0 0 .75px #0c122d;
+}
+.presentation-cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 3;
+  transform: translate(1100px, 560px);
+  pointer-events: none;
+  filter: drop-shadow(0 2px 2px #0007);
+  will-change: transform;
+}

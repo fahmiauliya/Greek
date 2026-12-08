@@ -45,7 +45,7 @@ import { fx5, grain5, lg5, rg5, LOOKS5, K5, W5 } from './game-nav.js';
 export const CTA_EMAIL = INTRO_CONTACT.email;                   // (fahmi's own address, Nov 30)
 export const CTA_EMAIL_PLACEHOLDER = !INTRO_CONTACT.email;      // (false now: kept for anything that still reads it)
 const TITLE = ['Have something to design, build or bring to life?', 'I’d love to hear what you’re working on'];   // (fahmi, Dec 2 11:40 WIB: his pick, option I; from his new About text)
-const MAIL = { ask: 'Prefer email?', act: 'Copy here', done: 'Copied', hold: 1600 };
+const MAIL = { ask: 'PREFER EMAIL?', act: 'COPY HERE', done: 'COPIED', hold: 1600 };   // (fahmi, Dec 8: in caps, as the hero's line, every state)
 const ARRIVE = 0.45, LEAVE = 0.5;                               // the section's top, x the window: arrived at/above; black lifts below
 const UP = 0.06, DOWN = 0.05;                                   // x the window: back up this far = out (0.15 left a lit band under the black); back down this far = in again
 const CONTENT_DELAY = 300, WALL_AFTER = 300;                    // ms: the content after the black starts; the wall after the content
@@ -240,11 +240,12 @@ export function createProjectCta({ parent }) {
   /* the email line, under the stone */
   #pcta .cta-email { display: inline-flex; align-items: center; margin: 0; padding: 0; border: 0; background: none; cursor: pointer;
     font: inherit; letter-spacing: inherit; color: inherit; -webkit-tap-highlight-color: transparent; }
+  #pcta .cta-email { letter-spacing: 0.04em; }   /* (the caps' tracking: Dec 8) */
   #pcta .ce-a { display: grid; }
   #pcta .ce-s { grid-area: 1 / 1; display: inline-flex; align-items: center; gap: 6px; color: rgba(232, 228, 222, 0.82); transition: color .16s ease; }
   #pcta .ce-s svg { display: block; flex: none; }
   #pcta .ce-w { position: relative; }
-  #pcta .ce-done .ce-w { flex: 1; text-align: center; }   /* ("Copied" centred in "Copy here"'s width: the two share one grid cell, so the check is where the copy icon was) */
+  #pcta .ce-done .ce-w { flex: none; }   /* (fahmi, Dec 8: "the icon check not that far": COPIED where COPY HERE starts, the check right after it, the same gap) */
   #pcta .ce-u { position: absolute; left: 0; top: 0; color: transparent; text-decoration: underline; text-decoration-color: transparent; transition: text-decoration-color .16s ease; }   /* (the underline on its own, over the word: it draws away in the swap) */
   #pcta .ce-done, #pcta .cta-email.done .ce-rest { visibility: hidden; }
   #pcta .cta-email.done .ce-done { visibility: visible; }

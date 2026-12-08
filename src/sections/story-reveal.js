@@ -10,7 +10,7 @@ import NOISE from '../core/glsl/burn7-noise.glsl?raw';
 import { createBurnEdges, EDGE_N } from '../core/burn-edges.js';
 import { stoneImg, stoneSize, stoneVeil } from './project-stone.js';
 
-const FWD = 2.0, BACK = 1.4, WALL = [236, 235, 233];
+const FWD = 2.0, BACK = 1.4, LIGHT_WALL = [236, 235, 233], DARK_WALL = [16, 16, 16];
 
 const VERT = 'attribute vec2 a; varying vec2 vUv; void main() { vUv = a * 0.5 + 0.5; gl_Position = vec4(a, 0.0, 1.0); }';
 const FRAG = `precision highp float;
@@ -66,6 +66,11 @@ const COVERS = {                                     // (a hole: in the box, x a
     [0.50, 0.66, 0.04, 0.5], [0.40, 0.14, 0.08, 0.55], [0.46, 0.92, 0.12, 0.5]] },
   'selected-04': { seed: [31.1, 12.7], spots: [[0.44, 0.66, 0, 1.1], [0.80, 0.30, 0.07, 1.6], [0.16, 0.42, 0.13, 0.85], [0.78, 0.88, 0.19, 0.6], [0.22, 0.05, 0.24, 1.4], [0.08, 0.92, 0.31, 1.3], [0.98, 0.64, 0.37, 1.2],
     [0.52, 0.16, 0.05, 0.5], [0.28, 0.80, 0.03, 0.55], [0.62, 0.48, 0.10, 0.5]] },
+  // (fahmi, Dec 8: Ovid and Floral crumble as the Selected covers do, not a fade; holes of their own)
+  'recent-01': { seed: [9.4, 27.2], spots: [[0.50, 0.40, 0, 1.2], [0.18, 0.70, 0.07, 1.5], [0.84, 0.24, 0.13, 0.85], [0.70, 0.86, 0.19, 0.6], [0.10, 0.12, 0.25, 1.4], [0.92, 0.60, 0.31, 1.25], [0.38, 0.98, 0.37, 1.45],
+    [0.62, 0.62, 0.04, 0.5], [0.30, 0.30, 0.09, 0.55], [0.56, 0.08, 0.12, 0.5]] },
+  'recent-02': { seed: [22.6, 8.3], spots: [[0.46, 0.54, 0, 1.15], [0.78, 0.20, 0.06, 1.55], [0.20, 0.36, 0.12, 0.8], [0.86, 0.80, 0.18, 0.65], [0.14, 0.88, 0.24, 1.35], [0.96, 0.46, 0.30, 1.2], [0.52, 0.02, 0.36, 1.5],
+    [0.34, 0.68, 0.05, 0.5], [0.66, 0.38, 0.03, 0.55], [0.28, 0.12, 0.10, 0.5]] },
 };
 const TONE = [1, 0.07, 0.35];
 const BURN_END = 0.55, SHAPE_P = 0.6, SHAPE_N = 240;   // (the cover's share of p; the hero burn's p at the cover's end; the shapes' steps to there: the same shape at the same p both ways)
@@ -217,7 +222,8 @@ export const stonePillWidth = (g, label) => {        // the pill's width for its
 
 // box: the cover's box (the canvas goes in it); cover: the cover itself (hidden once fully gone); paras: the intro;
 // visit: the Visit site link (laid over the drawn pill, clickable once the text is in)
-export function createStoryReveal({ box, cover, paras, visit, reducedMotion = false, page = null, burn = '' }) {   // (burn: the project's slug, for its holes)
+export function createStoryReveal({ box, cover, paras, visit, reducedMotion = false, page = null, burn = '', dark = false }) {   // (dark: a Recent Work page, fahmi Dec 8)
+  const WALL = dark ? DARK_WALL : LIGHT_WALL, INK = dark ? 'rgb(236, 235, 233)' : 'rgb(29, 27, 24)';   // (burn: the project's slug, for its holes)
   const holes = COVERS[burn], burning = !!holes && !reducedMotion;
   const cv = document.createElement('canvas');
   cv.className = 'ps-gl'; cv.setAttribute('aria-hidden', 'true');
@@ -242,7 +248,7 @@ export function createStoryReveal({ box, cover, paras, visit, reducedMotion = fa
   // the stone as a texture at the screen's own size (the browser's own smoothing: the same grain as the page's background)
   const stoneTex = gl.createTexture(); let stoneKey = '';
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, stoneTex);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([236, 235, 233, 255]));
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([...WALL, 255]));
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   // the crumbling: the hero's torn shapes (burn-edges.js), as a 16-bit table; its clock (s), running only part-way
   const edges = burning ? createBurnEdges(holes.spots.map(([x, y, s]) => [x, y, s * SHAPE_P, 0.75])) : null;
@@ -377,7 +383,7 @@ export function createStoryReveal({ box, cover, paras, visit, reducedMotion = fa
     }
     const m = g.measureText('HG'), A = m.fontBoundingBoxAscent || fs * 0.8, D = m.fontBoundingBoxDescent || fs * 0.2;
     let y = Math.round((h - textH - (visit ? gv + pillH : 0)) / 2);
-    g.fillStyle = 'rgb(29, 27, 24)';
+    g.fillStyle = INK;
     blocks.forEach((b, i) => {
       for (const ln of b) { const lw = g.measureText(ln).width; g.fillText(ln, (w - lw) / 2, y + (lh - A - D) / 2 + A); y += lh; }
       if (i < blocks.length - 1) y += pg;

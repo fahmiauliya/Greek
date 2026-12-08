@@ -99,6 +99,11 @@ void main() {
     vec2 d = acc / 10.0 * uWob * e2.x * e2.y;
     float l = length(d);           // soft cap (fahmi: no clipped swell): cap * tanh(l / cap)
     if (l > 1e-4) { float t = exp(-2.0 * l / uWobMax); d *= uWobMax * (1.0 - t) / (1.0 + t) / l; }
+    // (Dec 8, rec 15.39.46: a fast stir holds the field at its cap over a long stretch of an edge, and that stretch came out
+    // one straight line, as if cut. Each edge's push eased toward its corners and given one slow wave along it, so a held
+    // stretch still swells and dips: water, never a cut. At rest nothing changes: it only scales the push)
+    vec2 ue = uv * 2.0 - 1.0;
+    d *= vec2((1.0 - 0.3 * ue.y * ue.y) * (1.0 + 0.22 * sin(3.6 * ue.y + 0.8)), (1.0 - 0.3 * ue.x * ue.x) * (1.0 + 0.22 * sin(3.6 * ue.x + 2.1)));
     P += d;
   }
   gl_Position = projectionMatrix * viewMatrix * vec4(bend(P), 1.0);

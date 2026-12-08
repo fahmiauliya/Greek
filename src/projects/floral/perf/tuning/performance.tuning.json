@@ -1,0 +1,88 @@
+{
+  "savedAt": "2026-10-20T11:08:54.344Z",
+  "panel": {
+    "Playback.introSpeed": 1,
+    "Playback.loopSpeed": 1,
+    "Hover.enabled": true,
+    "Hover.dwell": 3,
+    "Hover.glide": 1.75,
+    "Hover.returnGlide": 2,
+    "Live.enabled": true,
+    "Live.every": 3.5,
+    "Live.roll": 0.3,
+    "Live.barRoll": 0.6,
+    "Live.gaugeEase": 1.2,
+    "Insights.enabled": true,
+    "Insights.shine": 4.3,
+    "Insights.pause": 3,
+    "Insights.float": 2,
+    "Insights.floatCycle": 3.2,
+    "Insights.glow": 0.1,
+    "Insights.twinkle": 3,
+    "Insights.drift": 10,
+    "Insights.driftCycle": 9,
+    "Flower.enabled": true,
+    "Flower.rotate": 4,
+    "Flower.petalSway": 6.5,
+    "Flower.breathing": 0.055,
+    "Flower.cycle": 4.1
+  },
+  "timeline": {
+    "settle.at": 0,
+    "settle.duration": 0.5,
+    "settle.transition": {
+      "type": "easing",
+      "duration": 0.5,
+      "ease": [
+        0.22,
+        1,
+        0.36,
+        1
+      ]
+    },
+    "settle.from.p": 0,
+    "settle.to.p": 1,
+    "lines.at": 0,
+    "lines.duration": 0.8,
+    "lines.transition": {
+      "type": "easing",
+      "duration": 0.8,
+      "ease": [
+        0.22,
+        1,
+        0.36,
+        1
+      ]
+    },
+    "lines.from.p": 0,
+    "lines.to.p": 1,
+    "gauge.at": 0,
+    "gauge.duration": 0.8,
+    "gauge.transition": {
+      "type": "easing",
+      "duration": 0.8,
+      "ease": [
+        0.22,
+        1,
+        0.36,
+        1
+      ]
+    },
+    "gauge.from.p": 0,
+    "gauge.to.p": 1,
+    "numbers.at": 0,
+    "numbers.duration": 0.8,
+    "numbers.transition": {
+      "type": "easing",
+      "duration": 0.8,
+      "ease": [
+        0.22,
+        1,
+        0.36,
+        1
+      ]
+    },
+    "numbers.from.p": 0,
+    "numbers.to.p": 1
+  }
+}

@@ -21,6 +21,10 @@ const PARTS = {
     .then(([g, c]) => ({ Cover: c.AlmanacCoverScene, tile: (key) => <g.Visual id={key} /> })),
   avea: () => Promise.all([import('./avea/AveaGallery'), import('./avea/cover/AveaCover')])
     .then(([g, c]) => ({ Cover: c.AveaCoverScene, tile: (key) => <g.Visual id={key} /> })),
+  ovid: () => Promise.all([import('./ovid/OvidGallery'), import('./ovid/cover/OvidCover')])
+    .then(([g, c]) => ({ Cover: c.OvidCoverScene, tile: (key) => <g.Visual id={key} /> })),
+  floral: () => Promise.all([import('./floral/FloralGallery'), import('./floral/cover/FloralCover')])
+    .then(([g, c]) => ({ Cover: c.FloralCoverScene, tile: (key) => <g.Visual id={key} /> })),
 };
 const loaded = {};
 export const loadParts = (id) => (loaded[id] ||= PARTS[id]());
@@ -42,6 +46,8 @@ const TILES = {
   avea: () => [import('./avea/content-01/MarketSlide'), import('./avea/content-02/Partners'), import('./avea/content-03/SitePages'),
     import('./avea/content-05/Billboard'), import('./avea/content-06/Poster'), import('./avea/content-08/Contact'),
     import('./avea/content-09/Label'), import('./avea/content-10/ValueSection'), import('./avea/content-11/Foundation')],
+  ovid: () => [],
+  floral: () => [],
 };
 const fetched = {};
 export const prefetchTiles = (id) => (fetched[id] ||= Promise.allSettled(TILES[id]()));

@@ -12,6 +12,7 @@ import { projectInfo } from '../shell.js';
 import { recentWorkProjects } from './recentWorkData';
 import { seekCardClocks } from './useCardClock';
 import './recent.css';
+import { EXTRA_SHAPE, EXTRA_BG, EXTRA_ART, mountExtra } from './extra';
 
 export const SHAPE = [536, 410.2040710449219];
 export const GRID_ART = 0.89;                                  // (his grid's --recent-work-artwork-scale: Velocity's panel)
@@ -26,14 +27,25 @@ const CONTENT = {
   'career-agent': () => import('./career-agent/content/CareerAgentCard'),
   velocity: () => import('./velocity/content/VelocityCard'),
 };
-const idOf = (slug) => { const i = projectInfo(slug); return i && CONTENT[i.id] ? i.id : null; };
+const idOf = (slug) => { const i = projectInfo(slug); return i && (CONTENT[i.id] || EXTRA_SHAPE[i.id]) ? i.id : null; };
 export const hasLive = (slug) => !!idOf(slug);
-export function warmRecent(slug) { const id = idOf(slug); if (id) CONTENT[id]().catch(() => {}); }
+export function warmRecent(slug) { const id = idOf(slug); if (id && CONTENT[id]) CONTENT[id]().catch(() => {}); }
+// (Dec 8) its own shape: the seven cards share SHAPE, the three newer pieces have theirs (extra.tsx)
+export const shapeOf = (slug) => { const id = idOf(slug); return (id && EXTRA_SHAPE[id]) || SHAPE; };
 
 // the live card into `into` (laid out at the size it will land at); ready: its scene is in (its chunk, its pictures, and
 // Compai's drawing) and painted, true, or false if not in 2.5 s
 export function mountRecent(slug, into) {
-  const id = idOf(slug), p = id && recentWorkProjects.find((x) => x.slug === id);
+  const id0 = idOf(slug);
+  if (id0 && EXTRA_SHAPE[id0]) {                                 // (Dec 8: the three newer pieces, extra.tsx; no artwork scale)
+    const host = document.createElement('div'); host.className = 'rw-live'; host.style.background = EXTRA_BG[id0]; into.appendChild(host);
+    let gone = false, M = null;
+    const ready = mountExtra(id0, host).then((m) => { M = m; if (gone && m) m.unmount(); return !!m && !gone && m.ready; }).catch(() => false);
+    return { shape: EXTRA_SHAPE[id0], art0: EXTRA_ART[id0] || 1, ready,
+      start() { if (M && M.start) M.start(); },
+      unmount() { if (gone) return; gone = true; if (M) M.unmount(); host.remove(); } };
+  }
+  const id = id0, p = id && recentWorkProjects.find((x) => x.slug === id);
   if (!p) return null;
   const rest = REST[id] || 0;
   const host = document.createElement('div'); host.className = 'rw-live'; host.style.background = p.background; into.appendChild(host);

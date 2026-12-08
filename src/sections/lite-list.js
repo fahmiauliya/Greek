@@ -13,7 +13,7 @@ import { projectInfo } from '../projects/shell.js';
 
 const IN = { y: 24, ms: 600, at: 0.85 }, BAND = 100;
 
-export function createLiteList({ room, cards, reducedMotion = false, onLanded }) {
+export function createLiteList({ room, cards, reducedMotion = false, onLanded, later = Promise.resolve() }) {
   const panel = room.querySelector('#room-panel');
   const style = document.createElement('style');
   style.textContent = `
@@ -42,11 +42,13 @@ export function createLiteList({ room, cards, reducedMotion = false, onLanded })
     return `/projects/${slug}/cover-${v.find((x) => x >= need * 0.95) || v[v.length - 1]}.webp`;
   };
   const allCards = () => [...panel.querySelectorAll('.set .card')];
-  let coversIn = false;
+  let coversIn = false, rest = false;   // rest: the other set's pictures wanted (project-swap.js recentWanted)
+  later.then(() => { rest = true; pictures(); });
   function pictures() {
     if (!coversIn) return;
     for (const el of allCards()) {
       const key = el.parentElement.dataset.key, n = +el.dataset.n, slug = slugOf(key, n);
+      if (key !== 'selected' && !rest) continue;
       let im = el.querySelector('img.lc');
       if (!im) {
         im = document.createElement('img'); im.className = 'lc'; im.alt = ''; im.decoding = 'async'; im.draggable = false;

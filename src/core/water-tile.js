@@ -12,7 +12,6 @@ import * as THREE from 'three';
 import QUAD_VERT from './glsl/hero.vert.glsl?raw';
 import { createTextCurrent, CURRENT, CURRENT_TAPS } from './text-current.js';
 import { COVER_WATER } from '../sections/project-list.js';
-import { sound } from './sound.js';
 
 const WOB = 3.5, WATER_OFF = 1.0;   // (off 1 s after the last stir: the live picture is back soon; the swell has settled by then)
 const VERT = `
@@ -36,6 +35,11 @@ void main() {
     vec2 d = acc / 10.0 * uWob * e2.x * e2.y;
     float l = length(d);
     if (l > 1e-4) { float t = exp(-2.0 * l / uWobMax); d *= uWobMax * (1.0 - t) / (1.0 + t) / l; }
+    // (Dec 8, rec 15.39.46: a fast stir holds the field at its cap over a long stretch of an edge, and that stretch came out
+    // one straight line, as if cut. Each edge's push eased toward its corners and given one slow wave along it, so a held
+    // stretch still swells and dips: water, never a cut. At rest nothing changes: it only scales the push)
+    vec2 ue = uv * 2.0 - 1.0;
+    d *= vec2((1.0 - 0.3 * ue.y * ue.y) * (1.0 + 0.22 * sin(3.6 * ue.y + 0.8)), (1.0 - 0.3 * ue.x * ue.x) * (1.0 + 0.22 * sin(3.6 * ue.x + 2.1)));
     P += d;
   }
   vWin = P;
@@ -141,7 +145,7 @@ export function createWaterTiles({ targets, allowed, zIndex = 42 }) {
   const onMove = (e) => {
     if (dead || (e.pointerType && e.pointerType !== 'mouse')) return;
     const t = under(e.clientX, e.clientY);
-    const te = t && t.el; if (te !== onPic) { onPic = te; if (te) sound.hover(); }   // (a picture's water waking: a pebble tick, once per picture entered)
+    const te = t && t.el; if (te !== onPic) onPic = te;   // (fahmi, Dec 8: silent on project pages, no pebble tick)
     if (t && !cur && !init()) return;
     if (!cur) return;
     if (t && t !== hit) { if (shown) { shown.el.style.visibility = ''; shown = null; } hit = t; }   // (one picture at a time: the one under the pointer)
