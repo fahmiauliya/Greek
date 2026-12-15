@@ -86,17 +86,19 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
   const median3 = (px) => [0, 1, 2].map((k) => px.map((q) => q[k]).sort((a, b) => a - b)[1]);
 
   // ---------------------------------------------------------------- the burn (composite pass)
-  const scrollTarget = () => { const s = Math.min(Math.max(window.scrollY / (heroScreens() * viewH()), 0), 1); return isPhone() ? evenP(s) : s; };
+  // (Dec 15, fahmi: "at the last process I feel still need to scroll heavy without any effect") desktop too: the burn paced by
+  // what shows (it had 95% of the wall gone by 55% of the scroll, the rest only corner bits), as on phones since Dec 4
+  const scrollTarget = () => evenP(Math.min(Math.max(window.scrollY / (heroScreens() * viewH()), 0), 1));
   // (Dec 4, phones: "feel hard scroll like stuck at some point") the burn's progress from the scroll, paced by what
   // shows: over 2 screens the holes eat the wall at an even rate (on a narrow phone they have it all by p ~0.55, and
   // p's later part only brightened the card), then the card brightens to full by the end. The same burn at every p;
   // only its pacing changes: s = 0.7 x the window's share inside the holes + 0.25 x the card's brightness + 0.05 x p
-  let evenT = null, evenA = 0;
+  let evenT = null, evenA = 0, evenPh = null;
   function evenP(s) {
     if (s <= 0 || s >= 1) return s;
     const asp = window.innerWidth / viewH();
-    if (!evenT || Math.abs(asp - evenA) > 0.02) {
-      evenA = asp;
+    if (!evenT || Math.abs(asp - evenA) > 0.02 || evenPh !== isPhone()) {
+      evenA = asp; evenPh = isPhone();
       const N = 200, F = new Float32Array(N + 1), GX = 20, GY = Math.round(GX / asp), pts = [];
       for (let y = 0; y < GY; y++) for (let x = 0; x < GX; x++) pts.push([(x + 0.5) / GX * asp, (y + 0.5) / GY]);   // (window heights)
       const cover = (p) => {
@@ -104,7 +106,7 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
         let n = 0; for (const [x, y] of pts) if (rs.some(([ox, oy, r]) => r > 0 && Math.hypot(x - ox, y - oy) < r)) n++;
         return n / pts.length;
       };
-      const card = (p) => { const t = Math.min(p / 0.8, 1); return t * t * (3 - 2 * t); };   // (project-list.js burnFade on phones)
+      const card = (p) => { const t = isPhone() ? Math.min(p / 0.8, 1) : p; return t * t * (3 - 2 * t); };   // (project-list.js burnFade: phones in by 0.8, else over the whole burn)
       for (let i = 0; i <= N; i++) { const p = i / N; F[i] = 0.7 * cover(p) + 0.25 * card(p) + 0.05 * p; }
       for (let i = 0; i <= N; i++) F[i] /= F[N];
       evenT = F;
@@ -302,6 +304,33 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
       if (past > 0.9 && burn.p >= 0.999) hero.sleep(true, compMat ? Object.values(compMat.uniforms) : []); else if (past < 0.6) hero.sleep(false);
     };
     window.addEventListener('scroll', naps, { passive: true });
+  }
+  // (Dec 15, fahmi: "make it auto end") the burn's last part finishes by itself: scrolling down, past FIN_FROM of its
+  // scroll, and the scroll still for FIN_WAIT, the page glides to the burn's end (ease-out, FIN_MS) and the showcase
+  // lands. Any wheel, touch, key or pointer input stops the glide where it is; scrolling back up never starts one.
+  if (!REDUCED_MOTION) {
+    const FIN_FROM = 0.7, FIN_WAIT = 150, FIN_MS = 400;
+    let finT = 0, finRaf = 0, finY = -1, lastY = window.scrollY, down = false;   // finY: the glide's last scroll (its event can come after a stop)
+    const finStop = () => { clearTimeout(finT); if (finRaf) { cancelAnimationFrame(finRaf); finRaf = 0; } };
+    const finGo = () => {
+      const end = heroScreens() * viewH(), y0 = window.scrollY, s = y0 / end;
+      if (leaving || !down || s < FIN_FROM || s >= 0.999) return;
+      const t0 = performance.now();
+      const step = (now) => {
+        const k = Math.min((now - t0) / FIN_MS, 1), e = 1 - Math.pow(1 - k, 3);
+        finY = Math.round(y0 + (end - y0) * e); window.scrollTo(0, finY);
+        finRaf = k < 1 && !leaving ? requestAnimationFrame(step) : 0;
+      };
+      finRaf = requestAnimationFrame(step);
+    };
+    window.addEventListener('scroll', () => {
+      const y = window.scrollY;
+      if (finY >= 0 && Math.abs(y - finY) <= 1) { lastY = y; if (!finRaf) finY = -1; return; }   // (the glide's own scroll)
+      if (Math.abs(y - lastY) > 0.5) down = y > lastY;
+      lastY = y; clearTimeout(finT);
+      if (down) finT = setTimeout(finGo, FIN_WAIT);
+    }, { passive: true });
+    for (const ev of ['wheel', 'touchstart', 'pointerdown', 'keydown']) window.addEventListener(ev, finStop, { passive: true });
   }
   if (hero) {
     // the cursor current (src/core/text-current.js): off under reduced motion and without a hovering mouse
