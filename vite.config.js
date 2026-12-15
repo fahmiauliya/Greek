@@ -19,9 +19,17 @@ function cleanUrls() {
     if (m && existsSync(join(dir, m[1] + '.html'))) req.url = (dir === PAGES ? '/pages/' : '/') + m[1] + '.html' + (query && '?' + query);
     next();
   };
+  // (fahmi, Dec 15) a project's own address (/beam, any case, a trailing slash too) is the home page, which opens it
+  // (src/core/project-path.js); deploy/hostinger/.htaccess does the same on the live site
+  const projects = (req, res, next) => {
+    const [path, query = ''] = req.url.split('?');
+    if (/^\/(beam|bifrost|almanac|avea|ovid|floral)\/?$/i.test(path)) req.url = '/index.html' + (query && '?' + query);
+    next();
+  };
   return {
     name: 'clean-urls',
     configureServer(server) {
+      server.middlewares.use(projects);
       server.middlewares.use(route(PAGES));
       // the archived pages ask for their PNG maps (scroll7's 16-bit maps, scroll8's height8 and mask) at their old
       // address; they now live in archive/maps/
@@ -31,7 +39,7 @@ function cleanUrls() {
         next();
       });
     },
-    configurePreviewServer(server) { server.middlewares.use(route(join(ROOT, 'dist'))); },
+    configurePreviewServer(server) { server.middlewares.use(projects); server.middlewares.use(route(join(ROOT, 'dist'))); },
     closeBundle() {                     // dist/pages/NAME.html -> dist/NAME.html (the URL /NAME)
       const out = join(ROOT, OUT, 'pages');
       if (!existsSync(out)) return;

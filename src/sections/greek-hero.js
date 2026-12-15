@@ -20,6 +20,7 @@ import BURN7 from '../core/glsl/burn7.glsl?raw';
 import BURN_MULTI from '../core/glsl/burn-multi.glsl?raw';
 import { createBurnEdges } from '../core/burn-edges.js';
 import { createTextCurrent, CURRENT_TAPS } from '../core/text-current.js';
+import { isProjectLink } from '../core/project-path.js';
 
 // The poster (intro frame 0) is the body's fixed background, as before. index.html also shows the same image as an
 // <img> (#hero-poster) inside a wrapper 1 px smaller than the window on every side, at the same size and place
@@ -194,7 +195,7 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
   // project's link, the hero is not fetched before the project closes (the close lands in the room, the hero out of sight)
   const phone = isPhone() && !TEST_FULL, light = phone && phoneFits();
   const root = document.documentElement;
-  const hold = light && /^#project\//.test(location.hash) && root.classList.contains('pd-open') ? new Promise((r) => {
+  const hold = light && isProjectLink() && root.classList.contains('pd-open') ? new Promise((r) => {
     const mo = new MutationObserver(() => { if (root.classList.contains('pd-open')) return; mo.disconnect(); setTimeout(r, HOLD_AFTER); });
     mo.observe(root, { attributes: true, attributeFilter: ['class'] });
   }) : null;
