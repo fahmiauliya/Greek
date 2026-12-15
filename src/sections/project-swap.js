@@ -19,6 +19,7 @@ import { createRoomColumns } from './room-columns.js';
 import { heroGate } from '../core/hero-gate.js';
 import { TEST, REDUCED_MOTION, heroScreens } from '../core/hero-core.js';
 import { projectInfo, hasPage, RECENT_COUNT } from '../projects/shell.js';
+import { pathOf, slugHere } from '../core/project-path.js';
 import { openPicture, openStoryCover, closeStoryCover } from './visual-zoom.js';
 
 const SETS = [['selected', 'Selected Project', 'selected-project'], ['recent', 'Recent Work', 'recent-work']];
@@ -187,7 +188,7 @@ export function createProjectSwap({ lite = false } = {}) {
         + `<span class="cx" aria-hidden="true">${txt}</span></a>`;
       if (!openable(key, k + 1)) return `<a class="card pl-locked" data-n="${k + 1}" role="group" aria-label="${title}${sub ? ', ' + sub : ''}${key === 'recent' && info && !info.soon ? '' : ' (coming soon)'}"><span>${label} · ${n}</span>`
         + `<span class="cx" aria-hidden="true">${txt}</span></a>`;
-      return `<a class="card" href="#project/${key}-${n}" data-n="${k + 1}"><span>${label} · ${n}</span>`
+      return `<a class="card" href="${pathOf(`${key}-${n}`) || `#project/${key}-${n}`}" data-n="${k + 1}"><span>${label} · ${n}</span>`
         + `<span class="cx">${txt}</span></a>`; }).join('') + '</div>';
   track.innerHTML = `<div id="room"><div id="room-panel" role="tabpanel" aria-labelledby="tab-${SETS[0][2]}">${SETS.map(set).join('')}</div></div><div id="room-spacer"></div>`;
   document.body.appendChild(track);
@@ -331,7 +332,7 @@ export function createProjectSwap({ lite = false } = {}) {
     const off = () => { for (const t of EV) document.removeEventListener(t, onTab, true); window.removeEventListener('scroll', onScroll); };
     for (const t of EV) document.addEventListener(t, onTab, { capture: true, passive: true });
     window.addEventListener('scroll', onScroll, { passive: true });
-    if (location.hash === '#recent-work' || /^#project\/recent-/.test(location.hash)) { want("hash"); return; }
+    if (location.hash === '#recent-work' || /^recent-/.test(slugHere() || '')) { want("hash"); return; }
     onScroll();
     if (!lite && window.innerWidth >= 700) {
       const loaded = document.readyState === 'complete' ? Promise.resolve() : new Promise((r) => window.addEventListener('load', r, { once: true }));
@@ -520,7 +521,7 @@ export function createProjectSwap({ lite = false } = {}) {
     stepOut(key === 'recent', animate);
     const id = SETS.find(([k]) => k === key)[2];
     panel.setAttribute('aria-labelledby', 'tab-' + id);
-    history.replaceState(null, '', '#' + id);
+    if (!slugHere()) history.replaceState(null, '', '#' + id);   // (not over a project page's own address)
     wearStop();
     for (const a of anims) a.finish();
     anims = [];

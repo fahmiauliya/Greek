@@ -31,7 +31,7 @@
       (function () {
         var d = document.documentElement, seen = false;
         try { seen = !!sessionStorage.getItem('pre-seen'); } catch (e) {}
-        if (seen || /^#project\//.test(location.hash) || /[?&](cta|nopre|nointro|manual)(=|&|$)/.test(location.search) ||
+        if (seen || /^#project\//.test(location.hash) || /^\/(beam|bifrost|almanac|avea|ovid|floral)\/?$/i.test(location.pathname) || /[?&](cta|nopre|nointro|manual)(=|&|$)/.test(location.search) ||
           (window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches)) return;
         d.classList.add('pre-on');
         d.style.setProperty('--pre-mid', Math.floor(innerHeight / 2) + 'px'); d.style.setProperty('--pre-cx', (Math.floor(innerWidth / 2) - 15) + 'px');

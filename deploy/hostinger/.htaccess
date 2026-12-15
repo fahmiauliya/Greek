@@ -19,6 +19,9 @@ ErrorDocument 404 /site/404.html
   # the home page, and /about or /about/ for the About page (the address stays as typed)
   RewriteRule ^$ site/index.html [L]
   RewriteRule ^about/?$ site/about.html [L]
+  # (Dec 15) a project's own address, /beam … (any case, a trailing slash too): the home page, which opens it
+  # (the same names as src/core/project-path.js)
+  RewriteRule ^(beam|bifrost|almanac|avea|ovid|floral)/?$ site/index.html [NC,L]
   # everything else is looked up in site/
   RewriteCond %{REQUEST_URI} !^/site/
   RewriteRule ^(.*)$ site/$1 [L]

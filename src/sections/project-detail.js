@@ -28,6 +28,7 @@ import { watch as watchText, hide as hideText, reveal as revealText, show as sho
 import { createWaterTiles } from '../core/water-tile.js';
 import { OPEN_S_SHARED, OPEN_GLIDE } from './project-list.js';
 import { heroGate } from '../core/hero-gate.js';
+import { pathOf, slugHere, tidyProjectPath } from '../core/project-path.js';   // (fahmi, Dec 15: /beam, not #project/selected-01)
 import { pagePictures } from '../core/load-progress.js';
 import { initVisualZoom, zoomTiles } from './visual-zoom.js';   // (fahmi, Dec 2: the magnifier, Beam's content 2 for now)
 
@@ -434,6 +435,8 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     return set && n >= 1 && n <= (typeof count === 'function' ? count(set[0]) : count) ? { key: set[0], label: set[1], tab: set[2], n, slug: `${set[0]}-${m[2]}` } : null;
   };
   const nn = (n) => String(n).padStart(2, '0');
+  const here = () => { const s = slugHere(); return s ? parse('#project/' + s) : null; };   // (the page the address names: /beam or the old hash)
+  const urlOf = (p) => (pathOf(p.slug) || '/#project/' + p.slug) + location.search;
 
   const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const nameOf = (p) => { const info = projectInfo(p.slug); return info ? info.title : `${p.label} ${nn(p.n)}`; };
@@ -872,7 +875,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
       oldLive = live; live = null;                    // (kept running through the slide: taken down after it)
     }
     close({ fromHistory: true, animate: false });
-    history.replaceState(was ? { pd: next.slug } : null, '', '#project/' + next.slug);
+    history.replaceState(was ? { pd: next.slug } : null, '', urlOf(next));
     show(next, { push: false }); pushed = was; tip.back = dir > 0;
     el.style.overflowY = 'hidden'; clearTimeout(goTo.hold);
     const done = () => {
@@ -1192,7 +1195,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
       const xb = bar.querySelector('.pd-x'); xRest(xb, false); clearTimeout(barT.x); barT.x = setTimeout(() => { barT.x = 0; xPlay(xb, 'in'); }, X_IN.at * 1000);
     } else { barOn(true); barIn(false); }
     if (onOpen) onOpen(p);
-    if (push) { history.pushState({ pd: p.slug }, '', '#project/' + p.slug); pushed = true; }
+    if (push) { history.pushState({ pd: p.slug }, '', urlOf(p)); pushed = true; }
     document.addEventListener('keydown', onKey);
   }
   function show(p, { push = true } = {}) {           // the page itself, at once (where the stretch lands)
@@ -1241,7 +1244,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
     if (secNav) { secNav.remove(); secNav = null; }                  // (the section marks go with the bar)
     if (!fromHistory) {
       if (pushed) history.back();                                     // the entry the open added
-      else history.replaceState(null, '', '#' + p.tab);               // opened from the link: back to the room's tab
+      else history.replaceState(null, '', '/' + location.search + '#' + p.tab);   // opened from the link: back to the room's tab (the home page's address)
     }
     pushed = false;
     const hide = () => {
@@ -1259,14 +1262,16 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   }
 
   window.addEventListener('popstate', () => {
-    const p = parse(location.hash);
+    const p = here();
+    if (p) tidyProjectPath();                         // (an old #project/ link followed on this page: its new address)
     if (p && (!cur || cur.slug !== p.slug)) { if (cur) close({ fromHistory: true, animate: false }); show(p, { push: false }); pushed = true; }
     else if (!p && cur) close({ fromHistory: true });
   });
 
   // opened from its link: straight into the page
-  const first = parse(location.hash);
+  const first = here();
   if (first) {
+    tidyProjectPath();                              // (/Beam/ or #project/selected-01 -> /beam)
     show(first, { push: false });
     coversReady.then(() => {                        // its real cover (if it has one) arrives after this first show
       const img = cur && cur.slug === first.slug && realImgs.has(first.slug) && el.querySelector('.pd-img');

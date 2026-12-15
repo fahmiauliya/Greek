@@ -54,6 +54,7 @@
 import { animate } from 'motion';
 import TUNED from '../tune/magnifier.json';
 import { fields, setMask, HIDE, STEP, blotchInk, reveal as carve, hide as unshow } from '../core/blotch-reveal.js';
+import { slugHere } from '../core/project-path.js';
 
 // the visuals that open: every slot of a story page's gallery (the shell's figure, where island.jsx mounts its live
 // tile: .pw-host), not the cover. (The tile's own figure inside its host is not one.)
@@ -121,7 +122,7 @@ const hash = (x, y) => { const v = Math.sin(x * 127.1 + y * 311.7) * 43758.5453;
 const vn = (x, y) => { const xi = Math.floor(x), yi = Math.floor(y), xf = x - xi, yf = y - yi, u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf);
   const a = hash(xi, yi), b = hash(xi + 1, yi), c = hash(xi, yi + 1), d = hash(xi + 1, yi + 1); return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 2 - 1; };
 const ss = (a, b, x) => { const t = Math.min(Math.max((x - a) / (b - a), 0), 1); return t * t * (3 - 2 * t); };
-const nowSlug = () => { const m = /#project\/([a-z]+-\d+)/.exec(location.hash); return m ? m[1] : ''; };
+const nowSlug = () => slugHere() || '';
 const canHover = () => matchMedia('(hover: hover) and (pointer: fine)').matches;
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 

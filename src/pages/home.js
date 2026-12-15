@@ -8,6 +8,7 @@ import { mountGreekHero } from '../sections/greek-hero.js';
 import { sound } from '../core/sound.js';
 import { TEST } from '../core/hero-core.js';
 import { createPreloader } from '../sections/preloader.js';
+import { isProjectLink } from '../core/project-path.js';
 
 // (Dec 3) the stone gate over the page while the hero's files come in, its count from them; it opens as the wall's
 // reveal starts (index.html: its markup, on from the first paint; null when it is off)
@@ -26,7 +27,7 @@ const toCta = new URLSearchParams(location.search).has('cta');
   let io = null;
   const load = () => { removeEventListener('scroll', go); if (io) io.disconnect(); room.cta.load(); };
   const go = () => { if (window.scrollY > window.innerHeight * 0.5) load(); };
-  if (toCta || /^#project\//.test(location.hash)) load();
+  if (toCta || isProjectLink()) load();
   else {
     addEventListener('scroll', go, { passive: true });
     io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) load(); }, { rootMargin: '100% 0px' });
