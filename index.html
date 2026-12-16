@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <link rel="icon" href="/favicon.ico" sizes="32x32" />
     <!-- (Dec 2) the Φ coin: dark coin in light tabs, grey coin in dark tabs (the SVG switches by itself, 128 px inside) -->
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=2" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg?v=3" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <title>Fahmi Auliya — Product Designer / Engineer</title>
     <meta name="description" content="I design websites and apps and then build them for real so you get something that actually works. Fahmi Auliya" />
@@ -20,8 +20,8 @@
     <meta property="og:image:height" content="1260" />
     <meta property="og:image:alt" content="Got an idea? Will help you design and build until it actually works" />
     <meta name="twitter:card" content="summary_large_image" />
-    <link rel="preload" href="/intro/fonts/Geist-Regular.woff2" as="font" type="font/woff2" crossorigin />
-    <link rel="preload" href="/intro/fonts/GFSNeohellenic-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/v1/Geist-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/v1/GFSNeohellenic-Regular.woff2" as="font" type="font/woff2" crossorigin />
     <!-- ?perf: the phone's speed meter (public/perf-meter.js), before anything draws; never loaded without it -->
     <script>if (/[?&]perf\b/.test(location.search)) document.write('<script src="/perf-meter.js?v=1"><\/script>');</script>
     <!-- (Dec 3) the preloader (src/sections/preloader.js): the About stone over the window, a groove filling from the
@@ -38,7 +38,7 @@
       })();
     </script>
     <style>
-      @font-face { font-family: 'GFS Neohellenic'; src: url(/intro/fonts/GFSNeohellenic-Regular.woff2) format('woff2'); font-weight: 400; font-style: normal; font-display: block; }
+      @font-face { font-family: 'GFS Neohellenic'; src: url(/fonts/v1/GFSNeohellenic-Regular.woff2) format('woff2'); font-weight: 400; font-style: normal; font-display: block; }
       #pre { display: none; }
       html.pre-on { overflow: hidden; }
       html.pre-on #pre { display: block; position: fixed; inset: 0; z-index: 1000; touch-action: none; user-select: none; -webkit-user-select: none; }
@@ -59,7 +59,7 @@
     <!-- the poster: intro frame 0, as the body's background and as an <img> copy for the LCP (POSTER_CSS in
          src/sections/greek-hero.js), placed before the script runs -->
     <style>
-      html, body { margin: 0; background: #ecebe9 url(/hero-v7-reveal2/frames/f00.jpg) no-repeat fixed 50% 50% /
+      html, body { margin: 0; background: #ecebe9 url(/hero-v9/frames/f00.webp) no-repeat fixed 50% 50% /
         calc(max(200vh, 100vw) * 0.94 * 4096 / 3840) calc(max(100vh, 50vw) * 0.94 * 2176 / 1920); }
       #hero-poster { position: absolute; inset: 1px; overflow: hidden; z-index: 0; pointer-events: none; }
       #hero-poster picture { display: block; position: absolute; inset: 0; }
@@ -98,7 +98,7 @@
 9
 0</b></span><span class="pre-c pc">%</span></span></div>
     </div>
-    <div id="hero-poster" aria-hidden="true"><picture><source media="(hover: none) and (max-width: 599px) and (max-aspect-ratio: 3/4)" srcset="/hero-crop/f00.webp" /><img src="/hero-v7-reveal2/frames/f00.jpg" alt="" fetchpriority="high" /></picture></div>
+    <div id="hero-poster" aria-hidden="true"><picture><source media="(hover: none) and (max-width: 599px) and (max-aspect-ratio: 3/4)" srcset="/hero-crop/f00.webp" /><img src="/hero-v9/frames/f00.webp" alt="" fetchpriority="high" /></picture></div>
     <script type="module" src="/src/pages/home.js"></script>
   </body>
 </html>

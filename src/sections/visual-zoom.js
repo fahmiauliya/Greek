@@ -51,6 +51,7 @@
 //   Not in after a moment: the ink comes
 //   out round the card meanwhile (as a story visual's early click). Not in at all (2.5 s): the still opens, as before.
 
+import { preloaderGone } from '../core/load-progress.js';
 import { animate } from 'motion';
 import TUNED from '../tune/magnifier.json';
 import { fields, setMask, HIDE, STEP, blotchInk, reveal as carve, hide as unshow } from '../core/blotch-reveal.js';
@@ -282,7 +283,7 @@ export function initVisualZoom() {
   const root = document.createElement('div'); root.id = 'vz'; root.setAttribute('role', 'dialog'); root.setAttribute('aria-modal', 'true'); root.setAttribute('aria-label', 'Visual, full screen');
   root.innerHTML = `<canvas class="vz-wall"></canvas><div class="vz-fit pw-gal"></div>
     <div class="vz-lens" aria-hidden="true"><div class="vz-clip"><div class="vz-glass" style="width:${GS}px;height:${GS}px;left:${-GS / 2}px;top:${-GS / 2}px;filter:url(#vz-warp)"><div class="vz-mag pw-gal"></div></div></div>
-    <img class="vz-rim" src="/projects/lens/rim.webp" width="${RIM_PX}" height="${RIM_PX}" alt="" draggable="false"></div>
+    <img class="vz-rim" width="${RIM_PX}" height="${RIM_PX}" alt="" draggable="false"></div>
     <button type="button" class="vz-x" aria-label="Close (Esc)"><svg width="12" height="12" viewBox="0 0 10 10" fill="none" aria-hidden="true"><g><path d="M1.66667 1.66667L8.33333 8.33333" pathLength="2" stroke-width="1.1667" stroke-linecap="round" stroke="currentColor"/><path d="M8.33333 1.66667L1.66667 8.33333" pathLength="2" stroke-width="1.1667" stroke-linecap="round" stroke="currentColor"/></g></svg></button>
     <p class="vz-hint"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true"><circle cx="8" cy="8" r="6.5" stroke="currentColor"/><circle cx="8" cy="8" r="2" fill="currentColor"/></svg>Hold and drag to zoom</p>`;
   document.body.appendChild(root);
@@ -303,6 +304,7 @@ export function initVisualZoom() {
   document.addEventListener('pointerover', warm, { passive: true }); document.addEventListener('pointerdown', warm, { passive: true });
   const wall = root.querySelector('.vz-wall'), fit = root.querySelector('.vz-fit'), lens = root.querySelector('.vz-lens'), mag = root.querySelector('.vz-mag');
   const rim = root.querySelector('.vz-rim'); rim.decoding = 'async';
+  preloaderGone.then(() => { rim.src = '/projects/lens/rim.webp'; });   // (Dec 16: not while the Home preloader counts; at once elsewhere)
   const hint = root.querySelector('.vz-hint'); unshow(hint);
   // (the lens dragged once in this open: the hint goes. Dec 4, fahmi "hold info to show magnifier missing": it was once a
   // visit, so after one drag it never came back; now every open shows it again)

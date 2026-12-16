@@ -29,7 +29,7 @@ import { createWaterTiles } from '../core/water-tile.js';
 import { OPEN_S_SHARED, OPEN_GLIDE } from './project-list.js';
 import { heroGate } from '../core/hero-gate.js';
 import { pathOf, slugHere, tidyProjectPath } from '../core/project-path.js';   // (fahmi, Dec 15: /beam, not #project/selected-01)
-import { pagePictures } from '../core/load-progress.js';
+import { pagePictures, preloaderGone } from '../core/load-progress.js';
 import { initVisualZoom, zoomTiles } from './visual-zoom.js';   // (fahmi, Dec 2: the magnifier, Beam's content 2 for now)
 
 // the stone pills' grain (procedural: an SVG noise tile, dark specks at a low opacity)
@@ -603,7 +603,7 @@ export function createProjectDetail({ sets, count, wall, reducedMotion = false, 
   // the real projects' first-row tile stills (a few small images, the ones an open's picture shows), in idle time
   // once the covers are in: so an open's picture has them however it is opened (no hover, a tap)
   const stillsOf = (first) => () => (window.requestIdleCallback || setTimeout)(() => { for (const slug of realSlugs) if (isFirst(slug) === first) preloadStills(slug, { first: true }); }, { timeout: 3000 });
-  firstIn.then(stillsOf(true), () => {}); coversReady.then(stillsOf(false));
+  Promise.all([firstIn, preloaderGone]).then(stillsOf(true), () => {}); coversReady.then(stillsOf(false));   // (Dec 16: after the preloader)
   let coverResize = 0;
   window.addEventListener('resize', () => { clearTimeout(coverResize); coverResize = setTimeout(() => { for (const slug of Object.keys(realCovers)) if (Array.isArray(realCovers[slug]) && realImgs.has(slug)) loadCover(slug); }, 400); }, { passive: true });   // (only the ones already in: the others wait for `later`)
   // a real cover laid out as the hero shows it (object-fit: cover over the window), resampled once, smoothly: the

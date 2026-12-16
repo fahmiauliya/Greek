@@ -17,6 +17,7 @@ import { createProjectList } from './project-list.js';
 import { createLiteList } from './lite-list.js';
 import { createRoomColumns } from './room-columns.js';
 import { heroGate } from '../core/hero-gate.js';
+import { preloaderGone } from '../core/load-progress.js';
 import { TEST, REDUCED_MOTION, heroScreens } from '../core/hero-core.js';
 import { projectInfo, hasPage, RECENT_COUNT } from '../projects/shell.js';
 import { pathOf, slugHere } from '../core/project-path.js';
@@ -121,7 +122,7 @@ export function createProjectSwap({ lite = false } = {}) {
   #room-spacer { height: 300vh; }
   #room .cta-host { height: 100vh; height: 100svh; min-height: 520px; }   /* (the contact section's place, its own size (project-cta.js #pcta): its code comes later, nothing moves) */
   #room .cta-host.in { height: auto; min-height: 0; }
-  @font-face { font-family: 'Geist'; src: url(/intro/fonts/Geist-Regular.woff2) format('woff2'); font-weight: 400; font-style: normal; font-display: block; }   /* (the room's own: it came with the contact section's code) */
+  @font-face { font-family: 'Geist'; src: url(/fonts/v1/Geist-Regular.woff2) format('woff2'); font-weight: 400; font-style: normal; font-display: block; }   /* (the room's own: it came with the contact section's code) */
   /* (fahmi, Dec 1 22:06 WIB: "I like the bg color from CTA and the texture please update the showcase project bg") the
      room's stone in the contact section's light (cta-balloon-wall.js at rest: the same stone at the same scale, x 0.5),
      darker towards the sides as the CTA's column turns away there (--rs-sides: shadeSides()) and under the CTA's
@@ -337,7 +338,7 @@ export function createProjectSwap({ lite = false } = {}) {
     if (!lite && window.innerWidth >= 700) {
       const loaded = document.readyState === 'complete' ? Promise.resolve() : new Promise((r) => window.addEventListener('load', r, { once: true }));
       const idle = window.requestIdleCallback ? (f) => requestIdleCallback(f, { timeout: 4000 }) : (f) => setTimeout(f, 300);
-      Promise.all([heroGate, loaded]).then(() => idle(() => want("idle")));
+      Promise.all([heroGate, loaded, preloaderGone]).then(() => idle(() => want("idle")));   // (Dec 16: not while the preloader counts)
     }
   });
   const detail = createProjectDetail({

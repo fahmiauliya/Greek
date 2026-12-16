@@ -16,6 +16,15 @@ export const pagePictures = {
   done() { picsDone(); },
   ready: picsReady,
 };
+// (Dec 16) once the Home preloader is gone (or at once without one): what the first screen does not show waits for it,
+// so the line is the hero's and the first covers' alone while the count runs
+export const preloaderGone = new Promise((r) => {
+  const h = document.documentElement;
+  if (!h.classList.contains('pre-on')) { r(); return; }
+  const mo = new MutationObserver(() => { if (!h.classList.contains('pre-on')) { mo.disconnect(); r(); } });
+  mo.observe(h, { attributes: true, attributeFilter: ['class'] });
+  setTimeout(r, 15000);                                      // (whatever happens to it)
+});
 export function createLoadProgress() {
   const items = new Map();                                   // url -> { want, got } (bytes)
   const item = (key, want) => {

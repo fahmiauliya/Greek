@@ -50,7 +50,7 @@ const MSWAP = { out: 0.10, at: 0.14, in: 0.12, ramp: 0.04 };
 
 export const INK = '#1d1b18';        // #1b1b1b in Figma; the hue of the wall's darkest crevice (167,166,164), as dark
 const ROLE_INK = '#6b6862';
-const FONT = '/intro/fonts/GFSNeohellenic-Regular.woff2';   // the same file and family as the scroll11 nav (game-nav.js)
+const FONT = '/fonts/v1/GFSNeohellenic-Regular.woff2';   // the same file and family as the scroll11 nav (game-nav.js)
 const FAMILY = "'GFS Neohellenic'";
 const ICONS = '/intro/icons/';
 

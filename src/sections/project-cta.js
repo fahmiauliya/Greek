@@ -190,8 +190,8 @@ export function createProjectCta({ parent }) {
   const RM = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const style = document.createElement('style');
   style.textContent = `
-  @font-face { font-family: 'GFS Neohellenic'; src: url('/intro/fonts/GFSNeohellenic-Regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
-  @font-face { font-family: 'Geist'; src: url(/intro/fonts/Geist-Regular.woff2) format('woff2'); font-weight: 400; font-style: normal; font-display: block; }
+  @font-face { font-family: 'GFS Neohellenic'; src: url('/fonts/v1/GFSNeohellenic-Regular.woff2') format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+  @font-face { font-family: 'Geist'; src: url(/fonts/v1/Geist-Regular.woff2) format('woff2'); font-weight: 400; font-style: normal; font-display: block; }
   .cta-dark { position: fixed; inset: 0; z-index: 1; pointer-events: none; background: #000; opacity: 0;   /* the page behind, black on arrival */
     transition: opacity .6s cubic-bezier(.45, 0, .25, 1); }
   .cta-dark.on { opacity: 1; }
