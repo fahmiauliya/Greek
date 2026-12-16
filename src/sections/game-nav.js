@@ -260,7 +260,7 @@ const lookCss = (k) => `
 .gn:has(.gn-tab-${k}[aria-selected="false"]:active) .gn-b-${k} .gn-hover { opacity:0; }
 .gn:has(.gn-tab-${k}[aria-selected="false"]:active) .gn-b-${k} .gn-press { opacity:1; }`;
 const STONE_CSS = `
-@font-face { font-family:'GFS Neohellenic'; src:url('/intro/fonts/GFSNeohellenic-Regular.woff2') format('woff2'); font-weight:400; font-style:normal; font-display:swap; }
+@font-face { font-family:'GFS Neohellenic'; src:url('/fonts/v1/GFSNeohellenic-Regular.woff2') format('woff2'); font-weight:400; font-style:normal; font-display:swap; }
 .gn { position:relative; width:min(328px, calc(100vw - 32px)); aspect-ratio:328/36; pointer-events:auto; }
 .gn-art { position:absolute; inset:0; width:100%; height:100%; overflow:visible; pointer-events:none; }
 .gn-look { opacity:0; transition:opacity .16s ease; }

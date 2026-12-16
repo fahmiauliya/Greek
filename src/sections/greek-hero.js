@@ -546,7 +546,23 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
       const next = () => { const f = files.shift(); if (!f) return; idle(() => { fetch('/about/' + f, { priority: 'low' }).catch(() => {}).finally(next); }, { timeout: 4000 }); };
       next();
     };
-    if (window.__heroTextRevealed) prefetch(); else window.addEventListener('hero:text-revealed', () => setTimeout(prefetch, PHONE() ? 0 : 1500), { once: true });
+    // (Dec 16, "as light as possible") only for a visitor heading there: the pointer near or over an About link, a finger
+    // or the keyboard on one, or 20 s on the page; not at load for everyone (2.7 MB on a computer)
+    let asked = false;
+    const aboutLinks = () => [...document.querySelectorAll('a[href]')].filter((a) => /^\/about\/?$/.test(new URL(a.href, location.href).pathname));
+    const go = () => { if (asked) return; asked = true; off(); prefetch(); };
+    const onIntent = (e) => { const a = e.target && e.target.closest && e.target.closest('a[href]'); if (a && /^\/about\/?$/.test(new URL(a.href, location.href).pathname)) go(); };
+    let nearAt = 0;
+    const onMove = (e) => {
+      if (e.timeStamp - nearAt < 100) return; nearAt = e.timeStamp;
+      for (const a of aboutLinks()) { const r = a.getBoundingClientRect(); if (r.width && e.clientX > r.left - 160 && e.clientX < r.right + 160 && e.clientY > r.top - 120 && e.clientY < r.bottom + 120) { go(); return; } }
+    };
+    const IEV = ['pointerover', 'pointerdown', 'touchstart', 'focusin'];
+    const off = () => { for (const t of IEV) document.removeEventListener(t, onIntent, true); document.removeEventListener('pointermove', onMove, true); };
+    for (const t of IEV) document.addEventListener(t, onIntent, { capture: true, passive: true });
+    document.addEventListener('pointermove', onMove, { capture: true, passive: true });
+    const later20 = () => setTimeout(go, 20000);
+    if (window.__heroTextRevealed) later20(); else window.addEventListener('hero:text-revealed', later20, { once: true });
     // back from the page (the back/forward cache keeps this one as it was: text gone): the text rises again
     window.addEventListener('pageshow', (e) => {
       if (e.persisted && leaving) { leaving = false; holdScroll(false); }   // (back: the page scrolls again)

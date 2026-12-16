@@ -38,7 +38,7 @@ const CAPS = `font: 400 12px/16.8px 'GFS Neohellenic', serif; letter-spacing: 0.
 
 const style = document.createElement('style');
 style.textContent = `
-  @font-face { font-family: 'GFS Neohellenic'; src: url(/intro/fonts/GFSNeohellenic-Regular.woff2) format('woff2'); font-weight: 400; font-display: block; }
+  @font-face { font-family: 'GFS Neohellenic'; src: url(/fonts/v1/GFSNeohellenic-Regular.woff2) format('woff2'); font-weight: 400; font-display: block; }
   body { margin: 0; color: ${INK}; -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; }
   #a-page { position: relative; overflow-x: clip; }
   #a-page h1, #a-page h2, #a-page p, #a-page ol, #a-page ul { margin: 0; padding: 0; font: inherit; }

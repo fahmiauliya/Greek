@@ -27,7 +27,11 @@ const toCta = new URLSearchParams(location.search).has('cta');
   let io = null;
   const load = () => { removeEventListener('scroll', go); if (io) io.disconnect(); room.cta.load(); };
   const go = () => { if (window.scrollY > window.innerHeight * 0.5) load(); };
-  if (toCta || isProjectLink()) load();
+  // (Dec 16) a phone opening a project's address: the project page first, the contact section in idle time after it
+  // (its place keeps its height meanwhile, so closing the page still lands on Home as before)
+  const phoneLink = isProjectLink() && !!(window.matchMedia && window.matchMedia('(hover: none)').matches) && window.innerWidth < 700;
+  if (phoneLink && !toCta) addEventListener('load', () => (window.requestIdleCallback || setTimeout)(load, { timeout: 4000 }), { once: true });
+  else if (toCta || isProjectLink()) load();
   else {
     addEventListener('scroll', go, { passive: true });
     io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) load(); }, { rootMargin: '100% 0px' });
