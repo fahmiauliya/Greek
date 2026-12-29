@@ -167,11 +167,26 @@ export function computeFit() {
 //   wide               { when(), frames }: once when() is true after a resize, the whole wall and the full frames
 //   hold               a promise: nothing is downloaded before it resolves, and no reveal (a project link opened the page)
 // Returns null when WebGL is missing (page.fail('webgl') was called).
+// (Dec 29) the hero's WebGL 2 context, made once and kept: src/pages/home.js asks for it first, to know whether there is
+// WebGL at all (its own test context had cost up to 1.3 s on a machine without a GPU, PageSpeed's), and createHero draws
+// in it. The attributes are the ones three.js asks for itself (WebGLRenderer: alpha always, depth, no stencil); null: none
+let heroGl, heroGlTaken = false;
+export function heroGL() {
+  if (heroGl === undefined) {
+    const canvas = document.createElement('canvas');
+    let context = null;
+    try { context = canvas.getContext('webgl2', { alpha: true, depth: true, stencil: false, antialias: false, premultipliedAlpha: true,
+      preserveDrawingBuffer: MANUAL, powerPreference: 'default', failIfMajorPerformanceCaveat: false }); } catch (e) { context = null; }
+    heroGl = context ? { canvas, context } : null;
+  }
+  return heroGl;
+}
 export function createHero(opts) {
   const page = opts.page || {};
   let renderer;
   try {
-    renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: MANUAL });
+    const own = heroGlTaken ? null : heroGL(); heroGlTaken = true;   // (a second hero on the page: a context of its own, as before)
+    renderer = new THREE.WebGLRenderer({ ...(own ? { canvas: own.canvas, context: own.context } : {}), antialias: false, alpha: true, premultipliedAlpha: true, preserveDrawingBuffer: MANUAL });
   } catch (e) {
     console.warn('Greek hero: no WebGL, showing the still image.', e && e.message);
     if (page.fail) page.fail('webgl');
@@ -871,6 +886,7 @@ export function createHero(opts) {
 
   const hero = {
     renderer, canvas, uniforms: showMat.uniforms, heroTex: heroRT.texture, stats, ready: false, get loaded() { return loadMaps(); },
+    get metalIn() { return metalIn; },   // (Dec 28) the metal's maps are in (tests: the stone at rest shifts by up to 4/255 when they land)
     get fit() { return fit; },
     render(material) { render(material, null); stats.comp++; },
     readStone(fx, fy) {                 // the cached stone's colour at a point of the window (0..1 from the top left)

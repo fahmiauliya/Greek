@@ -1,4 +1,7 @@
+# fahmiauliya.com: every page may be crawled.
+# Content-Signal (contentsignals.org): search engines and AI answers may use the pages; AI training may not.
 User-agent: *
+Content-Signal: search=yes, ai-input=yes, ai-train=no
 Allow: /
 
 Sitemap: https://fahmiauliya.com/sitemap.xml

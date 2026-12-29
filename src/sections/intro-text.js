@@ -29,12 +29,12 @@ export const INTRO_CONTACT = {
 const NAME = 'Fahmi Auliya';
 const ROLE = 'Product Designer / Engineer';   // (fahmi, Dec 15: "just change with Product Designer / Engineer"; hidden, for screen readers and search)
 // (fahmi, Nov 29: Figma "Hero / 02 Settled") the copy, with his line breaks at desktop width (phones: natural wrap, flow())
-const P1 = 'My work sits somewhere between designing products and\nbuilding them. I’m Fahmi auliya a product designer / engineer working across product design and front-end development';
+const P1 = 'My work sits somewhere between designing products and\nbuilding them. I’m Fahmi Auliya, a product designer / engineer working across product design and front-end development';
 const P2 = 'I work on interfaces, interactions, motion,\nuse code and Framer to take my designs further.';
 // the word in P1 drawn underlined (paint(): a line under it, in the text canvas, so it reveals, warps and burns with
 // the letters), and a link to ABOUT: a transparent <a> laid over the word's box (its Range rect, flow()), outside the
 // <p> (the canvas draws each paragraph from its single text node); one of the `pieces`, so it goes inert with the burn
-const UNDERLINE = 'Fahmi auliya', ABOUT = '/about';
+const UNDERLINE = 'Fahmi Auliya', ABOUT = '/about';
 // (fahmi, Nov 25) the tablet says Let's Talk and opens his Telegram (it copied the email before); the name and role
 // stay in the HTML for screen readers and search, off the wall
 export const TALK = 'Let’s Talk', TALK_URL = 'https://t.me/fahmiauliya';
@@ -420,6 +420,10 @@ export function createIntroText() {
     metalDirty = false; metalVer++;
     const w = canvas.width, h = canvas.height;
     metalCanvas.width = w; metalCanvas.height = h;
+    // (Dec 29, PageSpeed: up to 0.9 s of blur and read-back at load) neither shape is metal now: B is 0 everywhere, and
+    // composite9.frag.glsl's tmMetal returns the drawn pixel wherever B is under 0.25 (it reads R and G only past that),
+    // so the map is plain black, the same size; the screen is the same pixel for pixel. Either flag on: the full map
+    if (!TABLET_METAL && !ICON_METAL) { const g = metalCanvas.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, w, h); return; }
     const layerOf = (fn, blur = 0, src = null) => {
       const c = document.createElement('canvas'); c.width = w; c.height = h;
       const g = c.getContext('2d', { willReadFrequently: true });

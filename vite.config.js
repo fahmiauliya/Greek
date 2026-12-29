@@ -1,10 +1,10 @@
-import { existsSync, readdirSync, renameSync, rmdirSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, renameSync, rmdirSync, writeFileSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { defineConfig } from 'vite';
+import { PROJECTS, staticContent, jsonLd, projectPage, sitemap, llms, markdown, MARKDOWN } from './scripts/seo.mjs';
 
 // The site: index.html (/) plus every HTML file in pages/ (pages/about.html -> /about). New pages are found
 // automatically: add pages/NAME.html and it is in the dev server and the build.
-// archive/ (old versions, the B2 pot) runs in the dev server only (localhost:5200/archive/) and is never built.
 const ROOT = import.meta.dirname;
 const PAGES = join(ROOT, 'pages');
 const pageNames = () => readdirSync(PAGES).filter((f) => f.endsWith('.html')).map((f) => f.slice(0, -5));
@@ -31,15 +31,9 @@ function cleanUrls() {
     configureServer(server) {
       server.middlewares.use(projects);
       server.middlewares.use(route(PAGES));
-      // the archived pages ask for their PNG maps (scroll7's 16-bit maps, scroll8's height8 and mask) at their old
-      // address; they now live in archive/maps/
-      server.middlewares.use((req, res, next) => {
-        const m = /^\/((?:hero-v7-reveal2|hero-v8)\/[\w.-]+\.png)(\?.*)?$/.exec(req.url);
-        if (m && !existsSync(join(ROOT, 'public', m[1])) && existsSync(join(ROOT, 'archive/maps', m[1]))) req.url = '/archive/maps/' + m[1];
-        next();
-      });
     },
-    configurePreviewServer(server) { server.middlewares.use(projects); server.middlewares.use(route(join(ROOT, 'dist'))); },
+    // (the build has a page per project, dist/beam.html: that first, the home page for any other spelling)
+    configurePreviewServer(server) { server.middlewares.use(route(join(ROOT, 'dist'))); server.middlewares.use(projects); },
     closeBundle() {                     // dist/pages/NAME.html -> dist/NAME.html (the URL /NAME)
       const out = join(ROOT, OUT, 'pages');
       if (!existsSync(out)) return;
@@ -49,12 +43,54 @@ function cleanUrls() {
   };
 }
 
+// (Dec 27) search engines and AI agents (scripts/seo.mjs: the words, and why): the page's words and the JSON-LD into
+// index.html and pages/about.html, a page per project (/beam: its own title, description, canonical and words; in dev
+// the home page is served for /beam and gets the same changes), /sitemap.xml and /llms.txt. (Dec 29) and each page's
+// words as Markdown, index.md, about.md, beam.md …: in dev, as deploy/hostinger/.htaccess serves them, at the page's own
+// address for a request that asks for Markdown (Accept: text/markdown), and at /index.md …
+function seo() {
+  const MD = 'text/markdown; charset=utf-8';
+  const md = (page) => () => markdown(page, readFileSync(join(PAGES, 'about.html'), 'utf8'));
+  const files = { '/sitemap.xml': ['application/xml; charset=utf-8', sitemap], '/llms.txt': ['text/plain; charset=utf-8', llms],
+    ...Object.fromEntries(MARKDOWN.map(([name, , page]) => ['/' + name + '.md', [MD, md(page)]])) };
+  const projectAt = (url) => { const m = /^\/([a-z]+)\/?(?:[?#]|$)/i.exec(url || ''); return m && PROJECTS.find((p) => p.path === m[1].toLowerCase()); };
+  return {
+    name: 'seo',
+    transformIndexHtml(html, ctx) {
+      const page = /about\.html$/.test(ctx.filename) ? 'about' : 'home';
+      html = html.replace('<!-- @static-content -->', () => staticContent()).replace('<!-- @json-ld -->', () => jsonLd(page));
+      const p = page === 'home' && ctx.server && projectAt(ctx.originalUrl);
+      return p ? projectPage(html, p) : html;
+    },
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const path = (req.originalUrl || req.url).split('?')[0];   // (as asked: clean-urls has already turned /beam into /index.html)
+        let f = files[path];
+        const twin = /text\/markdown/i.test(req.headers.accept || '') && MARKDOWN.find(([, re]) => re.test(path));
+        if (twin) f = [MD, md(twin[2])];
+        if (!f) return next();
+        if (f[0] === MD) res.setHeader('Vary', 'Accept');
+        res.setHeader('Content-Type', f[0]); res.end(f[1]());
+      });
+    },
+    generateBundle() {
+      for (const [name, [, make]] of Object.entries(files)) this.emitFile({ type: 'asset', fileName: name.slice(1), source: make() });
+    },
+    closeBundle() {
+      const out = join(ROOT, OUT), home = join(out, 'index.html');
+      if (!existsSync(home)) return;
+      const html = readFileSync(home, 'utf8');
+      for (const p of PROJECTS) writeFileSync(join(out, p.path + '.html'), projectPage(html, p));
+    },
+  };
+}
+
 export default defineConfig({
   appType: 'mpa',             // no single-page fallback: a missing page is a 404, as on Vercel
   // the project pages' coded pieces (src/projects/, from the Personal Website): React's JSX, and its '@shared' helpers
   oxc: { jsx: { runtime: 'automatic', importSource: 'react' } },
   resolve: { alias: { '@shared': resolve(ROOT, 'src/projects/shared') } },
-  plugins: [cleanUrls()],
+  plugins: [cleanUrls(), seo()],
   // the built site (site/, dist-hostinger/: npm run build:hostinger) is output, not source: dev neither watches nor scans it
   server: { port: 5200, strictPort: true, watch: { ignored: ['**/site/**', '**/dist-hostinger/**'] } },
   optimizeDeps: { entries: ['**/*.html', '!site/**', '!dist-hostinger/**'] },

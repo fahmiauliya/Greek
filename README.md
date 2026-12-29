@@ -47,7 +47,6 @@ src/
                       at the top) and glsl/ (the shaders)
 public/               images and maps, served as is (public/hero-v8/x.webp is the URL /hero-v8/x.webp)
 tests/                npm test
-archive/              old versions, on this Mac only (not built, not deployed): localhost:5200/archive/
 tools/                the Python and Blender pipeline that makes the maps and the intro frames
 ```
 
@@ -56,10 +55,33 @@ tools/                the Python and Blender pipeline that makes the maps and th
 | `/` | `index.html` | the home page (`src/pages/home.js`): the Greek hero with the intro text, the wall burning from six points into the dark stone room of project cards (concave bend, flat in the middle 70%; covers revealed from their centre outward, 15% strength at the window's edges; titles outline-then-fill from the word's middle; Recent Work = the Personal Website's 7 recent projects; only Beam and Bifrost open, the rest are relics), then the contact column rising out of the room 6vh under the last card |
 | `/hero-v7-scroll11`, `/hero-v7-scroll13` | `pages/hero-v7-scroll11.html`, `pages/hero-v7-scroll13.html` | forward to `/` (keeping `?nointro`, `?cta=1`) |
 | `/about` | `pages/about.html` | the About page on a flat colour (no WebGL, no image): the name, role and headings in the hero's capitals, the paragraphs in sentence case (15 px / 1.55, a 540 px column), Experience, Skills, Copy Email and the icons (`src/pages/about.js`). The hero's underlined "Fahmi" links here: its text reveal plays backwards (0.5 s), then this page's text rises the same way (an outline, then the ink, behind a liquid front); back, the hero's text rises again. Reduced motion: plain links |
-| `/archive/` | `archive/index.html` | the old versions (dev server only) |
 
 Query flags: `?nointro` skips the reveal, `?manual` steps the clock (for tests). The test hooks
 (`window.__hero`, `__burnTarget`, ...) exist only in dev or with `?manual`.
+
+## Search engines and AI agents (`scripts/seo.mjs`)
+
+Most crawlers and AI agents read the HTML as it arrives and run no JavaScript, and the wall draws the hero's words
+in WebGL. So the words also go into the HTML, from `scripts/seo.mjs` (edit them there), by the `seo` plugin in
+`vite.config.js`:
+
+- `#static-content` in `index.html`: the name and role (the page's one `<h1>`), the two paragraphs, the About link,
+  the projects with a page and the contact links (a `mailto:`), visually hidden as the hero's name and role are;
+  `src/pages/home.js` removes it once the hero's own text is in, so a screen reader hears it once. With JavaScript
+  off it shows as a plain column over the poster.
+- JSON-LD on `/` and `/about` (Person with `sameAs`, WebSite, ProfilePage, the work list) and on each project page
+  (WebPage, CreativeWork, BreadcrumbList).
+- A page per project in the build: `beam.html` … is `index.html` with the project's title, description, canonical,
+  JSON-LD and words (`/beam` is its address; in dev the same changes are made to the home page served there).
+- `/sitemap.xml` (with each page's date: `updated` in `scripts/seo.mjs`, change it with the words) and `/llms.txt`.
+  `public/robots.txt`: everything open, the sitemap, and a Content-Signal (search and AI answers yes, AI training no).
+- Each page's words as Markdown, `index.md`, `about.md`, `beam.md` … (the About page's read from `pages/about.html`):
+  an agent that asks for Markdown (`Accept: text/markdown`; browsers never do) gets it at the page's own address,
+  `/`, `/about`, `/beam` … (`deploy/hostinger/.htaccess`, and the dev server the same way), with `Vary: Accept`.
+
+`npm test` (TEST_ONLY=seo) checks the raw HTML: 500+ characters of text, one `<h1>`, the links, the JSON-LD, the
+three files, the Markdown answers (and that a browser still gets the page), and that the hidden copy goes once the
+page's script has run.
 
 ## Add a page
 
@@ -81,7 +103,7 @@ Query flags: `?nointro` skips the reveal, `?manual` steps the clock (for tests).
    Vercel it is `/NAME` too.
 
 To try a new hero version, make it a page (`pages/hero-v8-something.html`); once it is approved, point
-`index.html` at it and move the old one to `archive/`.
+`index.html` at it and delete the old one (git keeps it).
 
 ## The intro text (`src/sections/intro-text.js`)
 
@@ -91,7 +113,8 @@ centred on the window's centre, the point the burn hole and the 93% zoom share. 
 the device pixel ratio, which the composite pass (`composite9.frag.glsl`) lays on the stone before the burn,
 so it zooms and burns with the wall and is 1:1 at rest (npm test checks it pixel for pixel). Real HTML sits in
 the same place, invisible but selectable, clickable and read by screen readers, scaled with the wall and inert
-once the hole has passed each piece. Without WebGL the HTML is shown instead. Right after the intro's last
+once the hole has passed each piece. Without WebGL the HTML is shown instead, over the finished stone, and half
+way down the hero the cards come in as plain pictures, as on phones (`lite-list.js`). Right after the intro's last
 object it is revealed the intro's way: a wavy liquid front blooms from the block's centre (0.5 s across), and
 behind it each pixel rises over 0.25 s (its shadows grow from flat, its ink comes in), about 1.4 s in all;
 never a fade of the whole block. With `?nointro`, reduced motion or `?manual` it is simply there.
@@ -115,25 +138,11 @@ late). It is closed again once the shimmer is over, or when the tab is hidden. N
 reduced motion. The hero reports two moments (`onIntroStart(t0)`, `onTextReveal()`) and draws nothing for it:
 every frame is pixel-identical to the page without sound.
 
-## Archive (`archive/`)
+## Old versions
 
-Kept for comparison, served by `npm run dev` at `localhost:5200/archive/`, never built or deployed:
-`hero-v7-scroll7.html` (the original v7), `hero-v7-reveal4.html` (v7 without the scroll section),
-`hero-v7-scroll8.html` and `hero-v7-reveal5.html` (the same two on the shared core: pixel-identical, lighter,
-no drawing at rest). scroll7 and reveal4 read their 16-bit PNG maps at `/hero-v7-reveal2/*.png`; the dev
-server serves those from `archive/maps/`. npm test checks the archived pages against each other and the home
-page against scroll8.
-
-`archive/b2-pot/` is the "Variant B2" Greek pot study whose stone recipe, light and hover the hero is built
-on, as its own small Vite project (it uses the hero's node_modules):
-
-```bash
-cd archive/b2-pot && ../../node_modules/.bin/vite   # http://localhost:5199
-```
-
-Pages: `v4b2.html` (Variant B2), `v4b2-rest.html` (the same, drawing only while the hover moves) and
-`index.html` (the first pot). Maps are in `archive/b2-pot/public/`.
-Rebuild the B2 maps with `blender -b -P make_cave_b2.py -- public/v4b2 final` (in `archive/b2-pot/`).
+The old hero versions (scroll7, scroll8, reveal4, reveal5), the contact-section trials and the B2 pot study were in
+`archive/` until Dec 27, 2026; they are in git history (tags `v7-scroll7`, `v7-scroll8`, `v7-reveal5`,
+`b2-v4b2-rest`). The B2 pot's `make_cave_b2.py` is also in the Greek pot project next to this folder (`../`).
 
 ## Rebuild the hero relief (`tools/`, Blender headless, CPU)
 
@@ -148,14 +157,13 @@ HF_HOME=.hf .venv/bin/python -I run_depth.py work/no-words.png work/depth_hi.npy
 HF_HOME=.hf .venv/bin/python -I make_sides.py ref/b-side-pieces-3840x1920.png        # side figures
 .venv/bin/python -I make_core.py                                                    # work/core/ shape arrays (both sizes)
 .venv/bin/python -I make_hero_v7_height.py 3840 1920                                # v7 height field
-python3 build_make_hero.py                                                         # make_hero.py from archive/b2-pot/make_cave_b2.py
+python3 build_make_hero.py                                                         # make_hero.py from ../../make_cave_b2.py (the B2 pot)
 bash render_reveal2.sh                                                             # v7 bake + 48 reveal frames (v7_env.sh)
 ```
 
 The bake writes to `tools/out/`; the site's copies are in `public/hero-v7-reveal2/` (plaster, mask, the 48
 frames) and `public/hero-v8/` (the maps: 8-bit height, normal, shape and fold). All maps are lossless WebP; the
-mask and the 8-bit height were PNGs, re-encoded losslessly (identical pixels) and kept in `archive/maps/`
-(the archived scroll7 and reveal4 still read `mask.png` from there through the dev server).
+mask and the 8-bit height were PNGs, re-encoded losslessly (identical pixels).
 
 `make_hero_v5_height.py` (run by the v7 step) reads the core arrays in `work/core/` (`*_3840.npy`,
 `*_2560.npy`, about 240 MB, not in the repo). `make_core.py` writes them from `work/core/h_v2.py` and
@@ -181,8 +189,7 @@ done
 cp out/col/web/* ../public/room-columns/
 ```
 
-`src/core/glsl/burn7.glsl` is the burn shader; the archived scroll7 has the same code inlined (npm test checks
-that they match). `tools/out/` also holds the 1:1 hover demo videos (8 s loop and a 16 s version).
+`src/core/glsl/burn7.glsl` is the burn shader. `tools/out/` also holds the 1:1 hover demo videos (8 s loop and a 16 s version).
 
 ## History
 

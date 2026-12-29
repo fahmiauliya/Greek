@@ -2,7 +2,7 @@
 
 Hostinger copies this repository's `main` branch into `public_html`. Nothing is built on the server: the
 finished site is committed in `site/`, and the `.htaccess` at the repository root makes only `site/` visible.
-The source next to it (`src/`, `tools/`, `archive/`, `package.json` …) answers 404 on the web.
+The source next to it (`src/`, `tools/`, `package.json` …) answers 404 on the web.
 
 ## Publish
 
@@ -40,6 +40,11 @@ After a deploy, check on desktop and mobile:
   open after a reload.
 - A wrong address, e.g. `/nope`, shows "Page not found"; `/package.json` is not found either.
 - The favicon shows in the tab.
+- `/robots.txt`, `/sitemap.xml` and `/llms.txt` load; `/beam` shows Beam (its tab title starts with "Beam").
+- Markdown for agents: `curl -H "Accept: text/markdown" https://fahmiauliya.com/` starts `# Fahmi Auliya`, and the
+  same address in a browser still shows the site.
+- Search engines and AI agents: hPanel → Analytics, run the AI-readiness scan again; Google Search Console →
+  Sitemaps, submit `https://fahmiauliya.com/sitemap.xml`.
 
 If old HTML persists after a successful deployment, clear the Hostinger website cache and refresh.
 Local build success alone does not confirm the deployment.
@@ -52,9 +57,14 @@ From `deploy/hostinger/.htaccess`:
 - `/.well-known/` (the server's certificate checks) passes through untouched;
 - `/` shows `site/index.html`, `/about` and `/about/` show `site/about.html` (the address stays as typed;
   `about/` itself is the About page's pictures), every other address is looked up in `site/`;
+- a request that asks for Markdown (`Accept: text/markdown`) at `/`, `/about` or a project's address gets
+  `site/index.md`, `about.md`, `beam.md` … instead; those pages answer with `Vary: Accept`;
+- a project's address, `/beam`, `/bifrost`, `/almanac`, `/avea`, `/ovid`, `/floral` (any case, a trailing slash
+  too), shows its own page, `site/beam.html` … (the home page with the project's title, description and canonical);
 - the old trial pages `/hero-v7-scroll11` and `/hero-v7-scroll13` go to `/`;
-- the file types for webp, avif, woff2, wasm and svg; compressed text files; pages checked for a new
-  version on every visit.
+- the file types for webp, avif, woff2, wasm, svg and md; compressed text files; pages, their Markdown,
+  `robots.txt`, `llms.txt` and `sitemap.xml` checked for a new version on every visit; the home page's `Link` headers name `/llms.txt` and
+  `/sitemap.xml`.
 
 The build also puts a small `.htaccess` in `site/assets/`, `site/hero-v8/`, `site/hero-v7-reveal2/` (kept a
 year: their files never change) and in `site/intro/`, `site/about/` (pictures kept an hour, then refreshed in

@@ -1,6 +1,7 @@
 // (fahmi, Dec 15: "make it direct like /Beam") each project page has its own address, /beam, /bifrost … (any case,
 // a trailing slash too); the old hash links (#project/selected-01) still open it and are switched to the new address.
-// The same names are in index.html's preloader script, deploy/hostinger/.htaccess and vite.config.js (keep them in step).
+// The same names are in index.html's preloader script, deploy/hostinger/.htaccess, vite.config.js and scripts/seo.mjs
+// (its title, words and cover for search; keep them in step).
 // The ids are src/projects/shell.js's own (PROJECTS[slug].id), for the projects that have a page (hasPage).
 export const PROJECT_PATHS = {
   beam: 'selected-01', bifrost: 'selected-02', almanac: 'selected-03', avea: 'selected-04',

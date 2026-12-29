@@ -16,12 +16,25 @@ ErrorDocument 404 /site/404.html
   RewriteRule ^\.well-known/ - [L]
   # the old trial pages go to the home page
   RewriteRule ^hero-v7-scroll1[13](\.html)?$ / [R=301,L]
+  # (Dec 29) an AI agent that asks for Markdown (Accept: text/markdown; browsers never do) gets the page's words as
+  # Markdown at the page's own address: site/index.md, about.md, beam.md … (scripts/seo.mjs markdown()). Lowercase
+  # only: any other spelling gets the page as usual
+  RewriteCond %{HTTP:Accept} text/markdown [NC]
+  RewriteRule ^$ site/index.md [L]
+  RewriteCond %{HTTP:Accept} text/markdown [NC]
+  RewriteRule ^(about|beam|bifrost|almanac|avea|ovid|floral)/?$ site/$1.md [L]
   # the home page, and /about or /about/ for the About page (the address stays as typed)
   RewriteRule ^$ site/index.html [L]
   RewriteRule ^about/?$ site/about.html [L]
   # (Dec 15) a project's own address, /beam … (any case, a trailing slash too): the home page, which opens it
-  # (the same names as src/core/project-path.js)
-  RewriteRule ^(beam|bifrost|almanac|avea|ovid|floral)/?$ site/index.html [NC,L]
+  # (the same names as src/core/project-path.js). (Dec 27) each one is the home page with the project's own title,
+  # description, canonical and words, site/beam.html … (scripts/seo.mjs); one rule each, as the file names are lowercase
+  RewriteRule ^beam/?$ site/beam.html [NC,L]
+  RewriteRule ^bifrost/?$ site/bifrost.html [NC,L]
+  RewriteRule ^almanac/?$ site/almanac.html [NC,L]
+  RewriteRule ^avea/?$ site/avea.html [NC,L]
+  RewriteRule ^ovid/?$ site/ovid.html [NC,L]
+  RewriteRule ^floral/?$ site/floral.html [NC,L]
   # everything else is looked up in site/
   RewriteCond %{REQUEST_URI} !^/site/
   RewriteRule ^(.*)$ site/$1 [L]
@@ -34,17 +47,29 @@ ErrorDocument 404 /site/404.html
   AddType font/woff2 .woff2
   AddType application/wasm .wasm
   AddType image/svg+xml .svg
+  AddType text/markdown .md
+  AddCharset utf-8 .md
 </IfModule>
 
 # Compress text files on the way out
 <IfModule mod_deflate.c>
-  AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript application/json image/svg+xml
+  AddOutputFilterByType DEFLATE text/html text/css text/javascript application/javascript application/json image/svg+xml text/markdown text/plain application/xml
 </IfModule>
 
 # Pages, and the lists the pages read (projects/covers.json, tiles.json), are checked for a new version on every
-# visit (Dec 8: an old covers.json kept in a browser pointed the new cards at the old pictures)
+# visit (Dec 8: an old covers.json kept in a browser pointed the new cards at the old pictures); robots.txt,
+# llms.txt and sitemap.xml too (Dec 27), so crawlers see a change at once; and the pages' Markdown (Dec 29)
 <IfModule mod_headers.c>
-  <FilesMatch "\.(html|json)$">
+  <FilesMatch "\.(html|json|xml|txt|md)$">
     Header set Cache-Control "no-cache"
+  </FilesMatch>
+  # (Dec 29) the pages with a Markdown twin answer by the Accept header, so a cache on the way keeps the two apart
+  <FilesMatch "^(index|about|beam|bifrost|almanac|avea|ovid|floral)\.(html|md)$">
+    Header append Vary Accept
+  </FilesMatch>
+  # (Dec 27) the home page names the site's summary for AI agents and its sitemap in its headers (RFC 8288)
+  <FilesMatch "^index\.html$">
+    Header add Link "</llms.txt>; rel=\"alternate\"; type=\"text/markdown\"; title=\"llms.txt\""
+    Header add Link "</sitemap.xml>; rel=\"sitemap\"; type=\"application/xml\""
   </FilesMatch>
 </IfModule>
