@@ -20,6 +20,9 @@
     <meta property="og:image:height" content="1260" />
     <meta property="og:image:alt" content="Got an idea? Will help you design and build until it actually works" />
     <meta name="twitter:card" content="summary_large_image" />
+    <!-- (Dec 27) who the site is about, for search engines and AI agents: the seo plugin in vite.config.js puts the
+         JSON-LD here (scripts/seo.mjs) -->
+    <!-- @json-ld -->
     <link rel="preload" href="/fonts/v1/Geist-Regular.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="preload" href="/fonts/v1/GFSNeohellenic-Regular.woff2" as="font" type="font/woff2" crossorigin />
     <!-- ?perf: the phone's speed meter (public/perf-meter.js), before anything draws; never loaded without it -->
@@ -56,6 +59,25 @@
       #pre .pre-c.pc { width: 9px; }
       #pre .pre-c b { display: block; font-weight: 400; white-space: pre; will-change: transform; }
     </style>
+    <!-- (Dec 27) #static-content: the page's words as plain HTML for readers that run no JavaScript (crawlers, AI
+         agents; scripts/seo.mjs), visually hidden as the hero's own name and role are (the wall draws the words);
+         src/pages/home.js removes it once the hero's text is in. With JavaScript off it shows, over the poster. -->
+    <style>
+      #static-content { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; }
+    </style>
+    <noscript>
+      <style>
+        @font-face { font-family: 'Geist'; src: url(/fonts/v1/Geist-Regular.woff2) format('woff2'); font-weight: 400; font-style: normal; font-display: swap; }
+        #static-content { position: relative; z-index: 1; width: auto; height: auto; margin: 10vh auto; padding: 32px 36px; max-width: 540px; overflow: visible;
+          clip: auto; clip-path: none; white-space: normal; box-sizing: border-box; background: rgba(236, 235, 233, .94); color: #1d1b18;
+          font: 400 15px/1.55 'Geist', system-ui, sans-serif; }
+        #static-content h1, #static-content h2 { font: 400 15px/1.4 'GFS Neohellenic', Georgia, serif; letter-spacing: .04em; text-transform: uppercase; margin: 28px 0 10px; }
+        #static-content h1 { margin-top: 0; font-size: 18px; }
+        #static-content p, #static-content ul { margin: 0 0 12px; }
+        #static-content ul { padding-left: 18px; }
+        #static-content a { color: inherit; }
+      </style>
+    </noscript>
     <!-- the poster: intro frame 0, as the body's background and as an <img> copy for the LCP (POSTER_CSS in
          src/sections/greek-hero.js), placed before the script runs -->
     <style>
@@ -99,6 +121,7 @@
 0</b></span><span class="pre-c pc">%</span></span></div>
     </div>
     <div id="hero-poster" aria-hidden="true"><picture><source media="(hover: none) and (max-width: 599px) and (max-aspect-ratio: 3/4)" srcset="/hero-crop/f00.webp" /><img src="/hero-v9/frames/f00.webp" alt="" fetchpriority="high" /></picture></div>
+    <!-- @static-content -->
     <script type="module" src="/src/pages/home.js"></script>
   </body>
 </html>

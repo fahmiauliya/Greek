@@ -1,30 +1,36 @@
 // npm test: the browser checks for the hero pages, headless (no window opens).
-//   - the shaders scroll8 / reveal5 load equal scroll7's inlined code
-//   - scroll8 renders pixel-identical to scroll7, reveal5 to reveal4, B2 rest mode to B2
-//     (and scroll9 to scroll8 before its burn zoom, and after scrolling back):
-//     intro frames 0/12/24/47, rest with the cursor away, the cursor resting on a carving, the scroll burn
-//   - scroll8 and B2 rest mode stop drawing once the hover has settled
+//   - the home page's hover shows metal and stops drawing once it has settled; after the scroll burn and back it is
+//     pixel-identical to its start (Dec 27: the archived scroll7 / scroll8 / reveal / B2 comparisons went with archive/)
+//   - the home page's content in the HTML itself, for crawlers that run no JavaScript (#static-content), gone once
+//     the page's own text is in
 //   - the home page's intro text: drawn 1:1 on the wall at rest, its HTML in the same place (ghost), links,
 //     Copy Email, inert once burned, no drawing at rest
 //   - the cursor current on the intro text (seen through water): a sweep bends and blurs it, it is off again within 2.5 s with the screen back
 //     to the rest pixels exactly, and it never starts under reduced motion or without a hovering mouse
-//   - the home page survives a missing map, a missing or hanging intro frame and no WebGL (the text shown as HTML)
-//   - the sound: the room loop starts at the reveal where audio may start (no appear, burn or open sound), silent
-//     and harmless when the browser blocks it, none with ?nointro
+//   - the home page survives a missing map, a missing or hanging intro frame and no WebGL (the text shown as HTML; Dec 28:
+//     the cards as plain pictures there)
+//   - the sound: no appear, burn or open sound; with the room loop on (sound.js ROOM_LOOP, off since Dec 2) it starts at
+//     the reveal where audio may start, otherwise the first key press or click makes the context; silent and harmless
+//     when the browser blocks it, none with ?nointro
 // Uses the installed Google Chrome (CHROME=/path/to/chrome to change it) with SwiftShader, and playwright-core.
 // TEST_SIZE=2560x1306 npm test checks at another window size (default 1280x720). Takes a few minutes.
-// TEST_ONLY=shaders,urls,intro,scroll,text,current,reveal,b2,sound,fail runs only those groups.
+// TEST_ONLY=urls,seo,scroll,text,current,sound,fail runs only those groups.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createServer } from 'vite';
 import { chromium } from 'playwright-core';
-import { LINE } from '../src/sections/intro-text.js';   // the intro text's line pitch (CSS px)
 
 const ROOT = resolve(import.meta.dirname, '..');
+// the intro text's line pitch (CSS px), read from its source: importing intro-text.js brings in hero-core.js and its
+// .glsl files, which Node cannot load (since Dec 4; npm test stopped before its first check)
+const LINE = (() => {
+  const src = readFileSync(resolve(ROOT, 'src/sections/intro-text.js'), 'utf8');
+  const size = Number(/export const SIZE = ([\d.]+);/.exec(src)[1]), k = Number(/export const LINE = SIZE \* ([\d.]+);/.exec(src)[1]);
+  return size * k;
+})();
 const CHROME = process.env.CHROME || '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome';
 const [W, H] = (process.env.TEST_SIZE || '1280x720').split('x').map(Number);
-const T_END = 2.605;
-const ONLY = (process.env.TEST_ONLY || '').split(',').filter(Boolean);   // e.g. TEST_ONLY=b2,fail
+const ONLY = (process.env.TEST_ONLY || '').split(',').filter(Boolean);   // e.g. TEST_ONLY=seo,fail
 const want = (k) => !ONLY.length || ONLY.includes(k);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const results = [];
@@ -32,28 +38,10 @@ function check(name, ok, detail = '') {
   results.push({ name, ok }); console.log((ok ? 'ok   ' : 'FAIL ') + name + (detail ? '  ' + detail : ''));
 }
 
-// ---------------------------------------------------------------- 1. shaders
-if (want('shaders')) {
-  const s7 = readFileSync(resolve(ROOT, 'archive/src/hero-v7-scroll7.js'), 'utf8');
-  const segs = [...s7.matchAll(/(VERT = |fragmentShader: )`([\s\S]*?)`/g)].map((m) => m[2]);
-  const r = (f) => readFileSync(resolve(ROOT, f), 'utf8');
-  const comp = r('src/core/glsl/composite.frag.glsl').replace('// @burn7\n', r('src/core/glsl/burn7-noise.glsl') + r('src/core/glsl/burn7.glsl'));
-  check('vertex shader = scroll7', segs[0] === r('src/core/glsl/hero.vert.glsl'));
-  check('trail shader = scroll7', segs[1] === r('src/core/glsl/trail.frag.glsl'));
-  check('burn composite shader = scroll7', segs[3] === comp);
-  const strip = (x) => x.replace(/\/\/[^\n]*/g, '').replace(/\s+/g, ' ');
-  const stone = strip(segs[2]).replace(/ uniform float burnP, hoverOn, burnTime, carveLight;/, ' uniform float hoverOn;')
-    .replace(/ float sstep\(.*?(?= varying vec2 vUv;)/, '');
-  check('stone shader = scroll7 (minus the unused leftovers)', stone === strip(r('src/core/glsl/stone.frag.glsl')));
-}
-
 // ---------------------------------------------------------------- servers and browser
 const hero = await createServer({ root: ROOT, logLevel: 'silent', server: { port: 5210, strictPort: true } });
 await hero.listen();
-const b2 = await createServer({ root: resolve(ROOT, 'archive/b2-pot'), configFile: resolve(ROOT, 'archive/b2-pot/vite.config.js'),
-  cacheDir: resolve(ROOT, 'node_modules/.vite-b2'), logLevel: 'silent', server: { port: 5211, strictPort: true } });
-await b2.listen();
-const HERO = 'http://localhost:5210/', B2 = 'http://localhost:5211/';
+const HERO = 'http://localhost:5210/';
 const ARGS = ['--enable-unsafe-swiftshader', '--use-angle=swiftshader', '--disk-cache-size=1'];
 const launch = (extra = []) => chromium.launch({ executablePath: CHROME, headless: true, args: [...ARGS, ...extra] });
 const browser = await launch();
@@ -74,12 +62,16 @@ function diff(a, b) {                       // max and mean channel difference o
     const c = document.createElement('canvas'); c.width = ia.width; c.height = ia.height; const g = c.getContext('2d');
     g.drawImage(ia, 0, 0); const da = g.getImageData(0, 0, c.width, c.height).data;
     g.drawImage(ib, 0, 0); const db = g.getImageData(0, 0, c.width, c.height).data;
-    let max = 0, sum = 0;
-    for (let i = 0; i < da.length; i += 4) for (let k = 0; k < 3; k++) { const d = Math.abs(da[i + k] - db[i + k]); if (d > max) max = d; sum += d; }
-    return { max, mean: +(sum / (da.length * 0.75)).toFixed(4) };
+    let max = 0, sum = 0, n = 0, x0 = 1e9, y0 = 1e9, x1 = -1, y1 = -1;   // (Dec 28) and where: the box of the pixels that differ
+    for (let i = 0; i < da.length; i += 4) {
+      let px = 0;
+      for (let k = 0; k < 3; k++) { const d = Math.abs(da[i + k] - db[i + k]); if (d > max) max = d; sum += d; if (d > px) px = d; }
+      if (px) { const x = (i / 4) % c.width, y = Math.floor(i / 4 / c.width); n++; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+    }
+    return { max, mean: +(sum / (da.length * 0.75)).toFixed(4), n, box: n ? [x0, y0, x1, y1] : null };
   }, [a.toString('base64'), b.toString('base64')]);
 }
-const same = (name, d) => check(name, d.max === 0, 'max ' + d.max + ' mean ' + d.mean);
+const same = (name, d) => check(name, d.max === 0, 'max ' + d.max + ' mean ' + d.mean + (d.n ? ' (' + d.n + ' px in ' + d.box.join(',') + ')' : ''));
 
 // stepped clock (?manual): tick in batches and wait for the GPU so screenshots see the last frame
 async function tick(p, hook, dt, n) {
@@ -90,11 +82,14 @@ async function tick(p, hook, dt, n) {
 }
 async function openManual(url, hook, noText = true) {
   const p = await ctx.newPage();
-  if (noText) await p.addInitScript(() => { window.__noText = true; });   // the wall alone (the archived pages have no text)
+  if (noText) await p.addInitScript(() => { window.__noText = true; });   // the wall alone, without the intro text
   const log = []; p.on('pageerror', (e) => log.push(String(e))); p.on('requestfailed', (r) => log.push('failed ' + r.url()));
   await p.goto(url);
   await p.waitForFunction((h) => window[h] && window[h].ready, hook, { polling: 500, timeout: 120000 })
     .catch((e) => { throw new Error(url + ' never got ready: ' + log.join(' | ')); });
+  // (Dec 28) and the metal's maps (Dec 16: they come after the rest, outside the preloader): their landing shifts the
+  // resting stone by up to 4/255, so a picture taken before them never matched one taken after
+  await p.waitForFunction((h) => window[h].metalIn !== false, hook, { polling: 200, timeout: 120000 });
   await p.evaluate(() => { window.__burnTimeOverride = 5.0; });
   return p;
 }
@@ -111,63 +106,66 @@ async function hoverStates(url, hook, at) {
 }
 
 // ---------------------------------------------------------------- clean URLs (as on Vercel)
-if (want('urls')) for (const u of ['', 'hero-v7-scroll11', 'hero-v7-scroll11.html', 'hero-v7-scroll13', 'about', 'archive/hero-v7-scroll7.html', 'hero-v7-reveal2/normal.png']) {
+if (want('urls')) for (const u of ['', 'hero-v7-scroll11', 'hero-v7-scroll11.html', 'hero-v7-scroll13', 'about', 'beam', 'hero-v7-reveal2/mask.webp']) {
   const r = await fetch(HERO + u); const t = r.headers.get('content-type') || '';
-  check('dev server serves /' + u, r.ok && (u.endsWith('.png') ? t.includes('image') : (await r.text()).includes('<script')), r.status + ' ' + t);
+  check('dev server serves /' + u, r.ok && (/\.(png|webp)$/.test(u) ? t.includes('image') : (await r.text()).includes('<script')), r.status + ' ' + t);
 }
 
-// ---------------------------------------------------------------- 2. intro frames (stopped clock)
-async function introShots(url) {
-  const p = await ctx.newPage();
-  await p.goto(url + '?freeze'); await p.waitForLoadState('networkidle'); await sleep(3000);
-  const shots = {};
-  for (const x of [0, 12, 24, 47]) {
-    const t = x === 47 ? T_END - 0.0005 : (x / 47) * T_END;
-    await p.evaluate((ms) => window.__setNow(ms), (1000.3 + t) * 1000);
-    await sleep(x === 0 ? 1000 : 4000);
-    shots[x] = await p.screenshot();
+// ---------------------------------------------------------------- 2. the home page without JavaScript (crawlers, AI agents)
+// (Dec 27, the Hostinger AI-readiness scan: "Raw HTML contains only 31 characters of text", no <h1>, no JSON-LD, no
+// About or contact link.) The raw HTML carries the page's own words (#static-content, visually hidden: the wall draws
+// them); the page's script takes it out once its own text (#intro-layer, with the same <h1>) is in, so a reader hears it once.
+if (want('seo')) {
+  const raw = await (await fetch(HERO)).text();
+  const body = raw.replace(/<head>[\s\S]*?<\/head>/i, '').replace(/<(script|style|noscript)\b[\s\S]*?<\/\1>/gi, '');
+  const text = body.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  check('raw HTML: the page reads without JavaScript (500+ characters of text)', text.length >= 500, text.length + ' characters');
+  check('raw HTML: one <h1>, with the name', (raw.match(/<h1\b/g) || []).length === 1 && /<h1\b[^>]*>[^<]*Fahmi Auliya/.test(raw));
+  check('raw HTML: links to About, a project and an email address', ['href="/about"', 'href="/beam"', 'href="mailto:'].every((s) => raw.includes(s)));
+  const ld = [...raw.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1]));
+  const graph = ld.flatMap((d) => d['@graph'] || [d]), types = graph.map((n) => n['@type']);
+  const person = graph.find((n) => n['@type'] === 'Person');
+  check('raw HTML: JSON-LD with a Person (sameAs, email), a WebSite and a ProfilePage', ['Person', 'WebSite', 'ProfilePage'].every((t) => types.includes(t)) &&
+    person.sameAs.length >= 4 && /^mailto:/.test(person.email), JSON.stringify(types));
+  for (const [u, re] of [['robots.txt', /Sitemap: https:\/\/fahmiauliya\.com\/sitemap\.xml/], ['sitemap.xml', /<lastmod>/], ['llms.txt', /^# Fahmi Auliya/]]) {
+    const r = await fetch(HERO + u); check('/' + u + ' is served', r.ok && re.test(await r.text()), String(r.status));
   }
+  // (Dec 29) an agent asking for Markdown (Accept: text/markdown) gets the page's words as Markdown at the same address
+  // (deploy/hostinger/.htaccess on the live site); a browser's ordinary request still gets the page
+  for (const [u, re] of [['', /^# Fahmi Auliya — Product Designer \/ Engineer\n[\s\S]*\[Beam\]\(https:\/\/fahmiauliya\.com\/beam\)/],
+    ['about', /^# About Fahmi Auliya\n[\s\S]*## Experience[\s\S]*Illiyin Studio[\s\S]*## Skills[\s\S]*- Frontend Implementation/], ['beam', /^# Beam\n/]]) {
+    const r = await fetch(HERO + u, { headers: { Accept: 'text/markdown, text/html;q=0.5' } }), t = await r.text(), type = r.headers.get('content-type') || '';
+    check('/' + u + ' as Markdown when asked', r.ok && type.startsWith('text/markdown') && /Accept/.test(r.headers.get('vary') || '') && re.test(t) && !t.includes('<'), `${r.status} ${type}, ${t.length} characters`);
+  }
+  {
+    const r = await fetch(HERO, { headers: { Accept: 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8' } });
+    check('a browser still gets the HTML page', (r.headers.get('content-type') || '').startsWith('text/html') && (await r.text()).includes('<main id="static-content">'));
+  }
+  // with the script: the hidden copy is gone once the page's own text is in, and the page keeps exactly one <h1>
+  const p = await ctx.newPage(); await p.goto(HERO + '?nointro');
+  await p.waitForFunction(() => document.getElementById('intro-layer'), null, { polling: 200, timeout: 60000 });
+  const after = await p.evaluate(() => ({ copy: !!document.getElementById('static-content'), h1: document.querySelectorAll('h1').length }));
+  check('with JavaScript: the hidden copy goes, one <h1> stays', !after.copy && after.h1 === 1, JSON.stringify(after));
   await p.close();
-  return shots;
-}
-if (want('intro')) for (const [a, b] of [['archive/hero-v7-scroll7.html', 'archive/hero-v7-scroll8.html'], ['archive/hero-v7-reveal4.html', 'archive/hero-v7-reveal5.html']]) {
-  const A = await introShots(HERO + a), B = await introShots(HERO + b);
-  for (const x of [0, 12, 24, 47]) same(`${b} intro frame ${x} = ${a}`, await diff(A[x], B[x]));
 }
 
 // ---------------------------------------------------------------- 3. hover, rest, burn (stepped clock)
 const BUST = [389 / 2560, 457 / 1306];       // the Muse bust (left)
 if (want('scroll')) {
-  const A = await hoverStates(HERO + 'archive/hero-v7-scroll7.html?manual', '__hero', BUST);
-  const B = await hoverStates(HERO + 'archive/hero-v7-scroll8.html?manual', '__hero', BUST);
-  same('scroll8 rest = scroll7', await diff(A.rest, B.rest));
-  same('scroll8 cursor on the bust (2 s) = scroll7', await diff(A.hover, B.hover));
+  const B = await hoverStates(HERO + '?manual', '__hero', BUST);
   check('the hover shows metal', (await diff(B.rest, B.hover)).max > 20);
   // no drawing at rest: once the trail has faded the stone is not drawn again
   const s0 = await B.page.evaluate(() => window.__hero.stats.hero); await tick(B.page, '__hero', 0.05, 400);
   const s1 = await B.page.evaluate(() => window.__hero.stats.hero); await tick(B.page, '__hero', 0.05, 100);
   const s2 = await B.page.evaluate(() => window.__hero.stats.hero);
-  check('scroll8 stops drawing once the hover has settled', s2 === s1, `draws ${s1 - s0} while fading, ${s2 - s1} after`);
-  await A.page.close(); await B.page.close();
-
-  const burnShots = async (url) => {
-    const p = await openManual(url, '__hero'), out = {};
-    await tick(p, '__hero', 0.016, 5);
-    for (const [k, v] of [['0.3', 0.3], ['0.6', 0.6], ['1.0', 1.0], ['back to 0', 0]]) {
-      await p.evaluate((v) => { window.__burnTarget = v; }, v); await tick(p, '__hero', 0.05, 40); out[k] = await p.screenshot();
-    }
-    out.wall = await p.evaluate(() => window.__wallRGB); await p.close(); return out;
-  };
-  const C = await burnShots(HERO + 'archive/hero-v7-scroll7.html?manual'), D = await burnShots(HERO + 'archive/hero-v7-scroll8.html?manual');
-  for (const k of ['0.3', '0.6', '1.0', 'back to 0']) same(`scroll8 burn p=${k} = scroll7`, await diff(C[k], D[k]));
-  check('scroll8 section colour = scroll7', JSON.stringify(C.wall) === JSON.stringify(D.wall), JSON.stringify(D.wall));
-  // scroll9 (the wall shrinks with the burn): the same as scroll8 before the burn, and back again after it
+  check('home stops drawing once the hover has settled', s2 === s1, `draws ${s1 - s0} while fading, ${s2 - s1} after`);
+  await B.page.close();
+  // the burn (the wall shrinks with it): back to the start exactly after scrolling down and back
   const E9 = await openManual(HERO + '?manual', '__hero');
   await tick(E9, '__hero', 0.016, 5); const start9 = await E9.screenshot();
   for (const v of [0.3, 0.6, 1.0, 0]) { await E9.evaluate((v) => { window.__burnTarget = v; }, v); await tick(E9, '__hero', 0.05, 40); }
   const back9 = await E9.screenshot(); await E9.close();
-  same('home (scroll9) before the burn = scroll8', await diff(D['back to 0'], start9));
-  same('home (scroll9) after scrolling down and back = its start', await diff(start9, back9));
+  same('home after scrolling down and back = its start', await diff(start9, back9));
 }
 // ---------------------------------------------------------------- 3b. the intro text on the home page
 if (want('text')) {
@@ -208,7 +206,7 @@ if (want('text')) {
   await p.evaluate(() => { delete window.__textReveal; }); await tick(p, '__hero', 0.016, 1);
   same('text reveal: nothing at its start (= the wall)', await diff(wall, r0));
   // (max 1: at the 12 px text the reveal's final frame rounds 1/255 off the drawn text on a few pixels; mean stays 0)
-  { const d = await diff(withText, rEnd); check('text reveal: at its end = the text as drawn', d.max <= 1 && d.mean === 0, 'max ' + d.max + ' mean ' + d.mean); }
+  { const d = await diff(withText, rEnd); check('text reveal: at its end = the text as drawn', d.max <= 1 && d.mean === 0, 'max ' + d.max + ' mean ' + d.mean + (d.n ? ' (' + d.n + ' px in ' + d.box.join(',') + ')' : '')); }
   const part = async (w, m, e) => (await diff(w, m)).max > 60 && (await diff(m, e)).max > 60;   // (some ink in, some still to come)
   check('text reveal: mid-way the ink is part-way on the top and the bottom lines at once', await part(w0, m0, e0) && await part(w1, m1, e1));
   // the HTML: invisible, in the same place, the links and Let's Talk
@@ -239,7 +237,7 @@ if (want('text')) {
   await p.evaluate(() => { window.__burnTarget = 0; }); await tick(p, '__hero', 0.05, 40); const n0 = await inert(), k0 = await cards();
   check('the cards show only behind the burn', cRest === 'none' && k6 === 'flex' && k0 === 'none', [cRest, k6, k0].join(' / '));
   const back = await p.screenshot();
-  // (11 pieces: the name, role, two paragraphs, the About link over "Fahmi auliya", Let's Talk, the email line (Nov 29) and the four icons)
+  // (11 pieces: the name, role, two paragraphs, the About link over "Fahmi Auliya", Let's Talk, the email line (Nov 29) and the four icons)
   check('the text goes inert as it burns, and comes back', n6 === 11 && n0 === 0, `${n6} inert at p=0.95, ${n0} back at 0`);
   same('the text after scrolling down and back = its start', await diff(withText, back));
   await p.close();
@@ -247,7 +245,8 @@ if (want('text')) {
   const q = await ctx.newPage();
   await q.addInitScript(() => {
     window.__cardsSeen = false; window.__order = []; window.__lcp = [];
-    new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__lcp.push(e.element ? (e.element.parentElement || {}).id + '>' + e.element.tagName : '?'); }).observe({ type: 'largest-contentful-paint', buffered: true });
+    // (Dec 28) the nearest parent with an id: the poster's <img> is in a <picture> now (Dec 4)
+    new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__lcp.push(e.element ? ((e.element.parentElement && e.element.parentElement.closest('[id]')) || {}).id + '>' + e.element.tagName : '?'); }).observe({ type: 'largest-contentful-paint', buffered: true });
     new PerformanceObserver((l) => { for (const e of l.getEntries()) window.__order.push([e.name.split('/').pop(), e.startTime]); }).observe({ type: 'resource', buffered: true });
     const poll = () => { const n = document.getElementById('room-track'); if (n && n.classList.contains('rm-on')) window.__cardsSeen = true;
       if (!(window.__hero && window.__hero.ready && !window.__hero.introRunning())) requestAnimationFrame(poll); else window.__introOver = true; };
@@ -260,7 +259,9 @@ if (want('text')) {
   check('a real load: no cards before the burn (intro and handover)', !load.seen);
   check('a real load: the LCP element is the poster image', load.lcp.length > 0 && load.lcp.at(-1) === 'hero-poster>IMG', JSON.stringify(load.lcp));
   const at = (n) => (load.order.find((r) => r[0] === n) || [n, -1])[1];
-  const f00 = at('f00.jpg'), maps = ['normal.webp', 'shape.webp', 'plaster.jpg'].map(at), f01 = at('f01.jpg');
+  // (Dec 28) the frames are WebP since Dec 16 (/hero-v9/); the maps asked for at load are the wall, its mask and relief.json
+  // (the normal map is a flat stand-in, the metal's maps come after the reveal: hero-core.js fetchMaps, loadMetal)
+  const f00 = at('f00.webp'), maps = ['relief.json', 'plaster.jpg', 'mask.webp'].map(at), f01 = at('f01.webp');
   check('a real load: maps and frames are asked for after intro frame 0', f00 >= 0 && maps.every((t) => t > f00) && f01 > f00 && Math.min(...maps) <= f01 + 50,
     JSON.stringify({ f00, maps, f01 }));
 }
@@ -308,26 +309,6 @@ if (want('current')) {
     await c.close();
   }
 }
-if (want('reveal')) {
-  const A = await hoverStates(HERO + 'archive/hero-v7-reveal4.html?manual', '__hero', BUST);
-  const B = await hoverStates(HERO + 'archive/hero-v7-reveal5.html?manual', '__hero', BUST);
-  same('reveal5 rest = reveal4', await diff(A.rest, B.rest));
-  same('reveal5 cursor on the bust (2 s) = reveal4', await diff(A.hover, B.hover));
-  await A.page.close(); await B.page.close();
-}
-if (want('b2')) {
-  const POT = [0.5, 0.5];
-  const A = await hoverStates(B2 + 'v4b2.html?manual', '__greek', POT);
-  const B = await hoverStates(B2 + 'v4b2-rest.html?manual', '__greek', POT);
-  same('B2 rest mode: rest = B2', await diff(A.rest, B.rest));
-  same('B2 rest mode: cursor on the pot (2 s) = B2', await diff(A.hover, B.hover));
-  check('B2 hover shows metal', (await diff(B.rest, B.hover)).max > 20);
-  const s0 = await B.page.evaluate(() => window.__greek.stats.draws); await tick(B.page, '__greek', 0.05, 400);
-  const s1 = await B.page.evaluate(() => window.__greek.stats.draws); await tick(B.page, '__greek', 0.05, 100);
-  const s2 = await B.page.evaluate(() => window.__greek.stats.draws);
-  check('B2 rest mode stops drawing once the hover has settled', s2 === s1, `draws ${s1 - s0} while fading, ${s2 - s1} after`);
-  await A.page.close(); await B.page.close();
-}
 // ---------------------------------------------------------------- 3c. the appear sound (real clock)
 // Headless Chrome lets an AudioContext run without a click; "blocked" is a context that never leaves 'suspended',
 // as desktop Chrome makes one before the visitor's first click.
@@ -353,13 +334,22 @@ if (want('sound')) {
   await sleep(500); const started = await v.st();
   await v.p.waitForFunction(() => !window.__hero.introRunning(), null, { polling: 200, timeout: 60000 }); await sleep(800);
   const text = await v.st(); await sleep(4000); const end = await v.st();
-  // (fahmi, Nov 26: src/core/sound.js: the room loop from the reveal on; the appearance, the text, the burn and a project opening silent)
+  // (fahmi, Nov 26: src/core/sound.js: the room loop from the reveal on; the appearance, the text, the burn and a project opening
+  // silent; Dec 8: the crinkle and the pull gone; `room`: whether the loop is on at all)
   const api = await v.p.evaluate(() => Object.keys(window.__sound).sort().join(','));
-  check('sound: no appear, burn or open sound (hover, press, pull, the crinkle and the loop only)', api === 'crinkle,hover,loopOn,onLoopChange,press,pull,toggleLoop,wake', api);
+  check('sound: no appear, burn or open sound (hover, press and the loop only)', api === 'hover,loopOn,onLoopChange,press,room,toggleLoop,wake', api);
   check('sound: no AudioContext before the reveal starts', before.ac === 0 && !before.loop, JSON.stringify(before));
-  check('sound: allowed, one context at the reveal and the room loop starts', started.ac === 1 && started.loop, JSON.stringify(started));
-  check('sound: the text comes in silently (still one context)', text.ac === 1, JSON.stringify(text));
-  check('sound: the room loop keeps playing at rest, no errors', end.loop && end.ac === 1 && !v.errs.length, JSON.stringify(end) + ' ' + v.errs.join(' | '));
+  if (await v.p.evaluate(() => window.__sound.room)) {
+    check('sound: allowed, one context at the reveal and the room loop starts', started.ac === 1 && started.loop, JSON.stringify(started));
+    check('sound: the text comes in silently (still one context)', text.ac === 1, JSON.stringify(text));
+    check('sound: the room loop keeps playing at rest, no errors', end.loop && end.ac === 1 && !v.errs.length, JSON.stringify(end) + ' ' + v.errs.join(' | '));
+  } else {
+    // (Dec 2: the room loop off, ROOM_LOOP; Dec 3: so wake() makes no context at the reveal, the first gesture does)
+    check('sound: room loop off: no context through the reveal and at rest, no errors', [started, text, end].every((s) => s.ac === 0 && !s.loop) && !v.errs.length,
+      JSON.stringify(end) + ' ' + v.errs.join(' | '));
+    await v.p.keyboard.press('Shift'); await sleep(500); const key = await v.st();
+    check('sound: the first key press makes the one context (hover and press sounds), no loop', key.ac === 1 && !key.loop, JSON.stringify(key));
+  }
   await v.c.close();
   v = await visit(true);
   await v.p.waitForFunction(() => !window.__hero.introRunning(), null, { polling: 200, timeout: 120000 }); await sleep(2500);
@@ -379,7 +369,9 @@ await browser.close();
 async function failCase(name, route, args, expect) {
   const br = await launch(args);
   const p = await br.newPage({ viewport: { width: 1280, height: 720 } });
-  if (route) await p.route(route.url, route.handler);
+  // (Dec 28) the file must really be asked for: the old .jpg frame and normal-map names matched nothing, and those cases passed untested
+  let hits = 0;
+  if (route) await p.route(route.url, (r) => { hits++; return route.handler(r); });
   await p.goto(HERO); await sleep(12000);
   const state = () => p.evaluate(() => {
     const c = (document.querySelector('body > canvas') || document.querySelector('canvas'));
@@ -390,19 +382,20 @@ async function failCase(name, route, args, expect) {
   const s0 = await state();
   await p.evaluate(() => window.scrollTo(0, 2 * innerHeight)); await sleep(3000); const s1 = await state();
   await br.close();
-  const ok = expect(s0) && s1.next === 'flex';
-  check('home ' + name, ok, JSON.stringify({ atRest: s0, scrolled: s1.next }));
+  const ok = expect(s0) && s1.next === 'flex' && (!route || hits > 0);
+  check('home ' + name, ok, JSON.stringify({ atRest: s0, scrolled: s1.next, ...(route ? { blocked: hits } : {}) }));
 }
 const still = (s) => s.canvas === 'none' && s.bg.includes('plaster.jpg') && s.next === 'none' && s.intro === '';   // the text as HTML
 const live = (s) => s.canvas === 'block' && s.live;
 if (want('fail')) {
-await failCase('missing map: still image, cards reachable', { url: '**/hero-v8/normal.webp', handler: (r) => r.abort() }, [], still);
-await failCase('missing intro frame: plays on, live stone', { url: '**/frames/f17.jpg', handler: (r) => r.abort() }, [], live);
-await failCase('hanging intro frame: skipped after 6 s, live stone', { url: '**/frames/f30.jpg', handler: () => {} }, [], live);
+// (Dec 28) the mask: a map the wall needs at load (the normal map it named is no longer fetched, so nothing failed)
+await failCase('missing map: still image, cards reachable', { url: '**/hero-v7-reveal2/mask.webp', handler: (r) => r.abort() }, [], still);
+await failCase('missing intro frame: plays on, live stone', { url: '**/hero-v9/frames*/f17.webp', handler: (r) => r.abort() }, [], live);
+await failCase('hanging intro frame: skipped after 6 s, live stone', { url: '**/hero-v9/frames*/f30.webp', handler: () => {} }, [], live);
 await failCase('no WebGL: still image, cards reachable', null, ['--disable-webgl', '--disable-3d-apis'], still);
 }
 
-await hero.close(); await b2.close();
+await hero.close();
 const failed = results.filter((r) => !r.ok);
 console.log(`\n${results.length - failed.length}/${results.length} checks passed`);
 process.exit(failed.length ? 1 : 0);

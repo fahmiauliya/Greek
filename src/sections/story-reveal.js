@@ -228,7 +228,7 @@ export function createStoryReveal({ box, cover, paras, visit, reducedMotion = fa
   const cv = document.createElement('canvas');
   cv.className = 'ps-gl'; cv.setAttribute('aria-hidden', 'true');
   const gl = cv.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false });
-  if (!gl) return { to() {}, resize() {}, destroy() {}, p: 0 };   // (no WebGL: the cover stays; Visit site is on the bar)
+  if (!gl) return { set() {}, to() {}, resize() {}, destroy() {}, p: 0 };   // (no WebGL: the cover stays; Visit site is on the bar. Dec 27: set() too, project-detail.js calls it on every scroll)
   box.appendChild(cv);
   const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.warn(gl.getShaderInfoLog(s)); return s; };
   const pr = gl.createProgram();

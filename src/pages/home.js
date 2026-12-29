@@ -6,7 +6,7 @@ import { createProjectSwap } from '../sections/project-swap.js';
 import { createIntroText } from '../sections/intro-text.js';
 import { mountGreekHero } from '../sections/greek-hero.js';
 import { sound } from '../core/sound.js';
-import { TEST } from '../core/hero-core.js';
+import { TEST, heroGL } from '../core/hero-core.js';
 import { createPreloader } from '../sections/preloader.js';
 import { isProjectLink } from '../core/project-path.js';
 
@@ -17,7 +17,12 @@ const pre = createPreloader();
 // (Dec 4 12:54 WIB, fahmi: "go with simple and remove all version that we dont use") phones (touch, under 700 px): the
 // same room, its cards as plain pictures (lite-list.js), one WebGL scene at a time; tablets and desktop as before
 const phone = !!(window.matchMedia && window.matchMedia('(hover: none)').matches) && window.innerWidth < 700;
-const room = createProjectSwap({ lite: phone });
+// (Dec 28) no WebGL 2 (three.js's only kind: an old or blocklisted GPU, hardware acceleration off): the cards as plain
+// pictures too, as on phones; the WebGL list gives up there and left every card an empty frame (project-list.js load()).
+// (Dec 29) asked of the hero's own context (hero-core.js heroGL), which the hero then draws in: a test context of its own
+// had cost 0.5 s on a first visit, 1.3 s without a GPU
+const noGL = !heroGL();
+const room = createProjectSwap({ lite: phone || noGL });
 // the contact section's column (src/sections/cta-balloon-wall.js: the carving swells out of the wall where the cursor or
 // its hidden wanderer passes), its maps loaded once the section is within a screen of the window. The section's code and
 // its column's come once the visitor scrolls or its place is near (Lighthouse, Dec 2: not needed for the first paint); at
@@ -44,6 +49,9 @@ if (toCta) {
   addEventListener('load', () => { setTimeout(go, 600); setTimeout(go, 2500); });
 }
 const intro = createIntroText();
+// (Dec 27) the page's words as plain HTML (index.html #static-content, scripts/seo.mjs) are for readers that run no
+// JavaScript; the hero's own text (#intro-layer, its <h1>) is in now, so a screen reader hears it once
+document.getElementById('static-content')?.remove();
 // (Dec 4 13:31 WIB, fahmi: "add text at the Hero like scroll down for more ... at the middle, subtle color, just simple
 // for guidance") a small line centred at the hero's foot, softer than the email line: in with the hero's text, gone at
 // the first scroll, back at the top

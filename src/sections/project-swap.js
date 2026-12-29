@@ -10,7 +10,7 @@
 // the burn opens onto it and then scrolls on through the cards. The nav drops in once the burn's edge has cleared the
 // whole window (clearP below) and rises back out above it.
 //
-// The contract with the hero (src/sections/greek-hero.js): show(on), setColour(rgb) and progress(p).
+// The contract with the hero (src/sections/greek-hero.js): show(on), setColour(rgb), progress(p) and noBurn() (the still image).
 import { createGameNav } from './game-nav.js';
 import { createProjectDetail } from './project-detail.js';
 import { createProjectList } from './project-list.js';
@@ -576,6 +576,8 @@ export function createProjectSwap({ lite = false } = {}) {
     progress(p) {
       if (p !== heroP) { heroP = p; update(); } if (list.setBurn) list.setBurn(p);
     },
+    // (Dec 28) the hero's still image (no WebGL, a failed map) has no burn to bring the cards in: they are simply there
+    noBurn() { if (list.setBurn) list.setBurn(1); },
     setColour(rgb) {                                          // the room keeps its own colour; called once the hero is ready,
       if (TEST && rgb) window.__wallRGB = rgb;                // so the stone loads now, not against the hero's maps
       if (stoneAsked) return;

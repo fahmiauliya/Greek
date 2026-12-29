@@ -164,7 +164,9 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
   // half way (as under reduced motion).
   let still = false;
   let textEarly = false;                 // (Dec 3) the Home preloader's cap opened onto the bare wall: the text is in already (earlyText)
-  function stillScroll() { const on = scrollTarget() >= 0.5; section.show(on); if (intro) intro.setMode(on ? 'hidden' : 'visible'); }
+  // (Dec 28) half way by the scroll itself: scrollTarget's pacing (Dec 15) follows the burn's holes, which this has none of
+  // (it had moved the cards to 2.33 screens on desktop)
+  function stillScroll() { const on = window.scrollY / (heroScreens() * viewH()) >= 0.5; section.show(on); if (intro) intro.setMode(on ? 'hidden' : 'visible'); }
   function showStill() {
     if (still) return;
     still = true;
@@ -174,6 +176,7 @@ export function mountGreekHero({ section, wallEnd = 0.94, feather = 24, intro = 
     document.body.style.backgroundImage = 'url(' + STILL + ')';
     placeThePoster(computeFit(), 1);
     window.addEventListener('resize', () => { placeThePoster(computeFit(), 1); if (intro) intro.layout(window.innerWidth, window.innerHeight, 1); });
+    if (section.noBurn) section.noBurn();   // (Dec 28) the cards that come in with the burn (lite-list.js) there whole
     window.addEventListener('scroll', stillScroll, { passive: true });
     stillScroll();
     const img = new Image();

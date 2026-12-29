@@ -5,6 +5,7 @@
 import { execFileSync } from 'node:child_process';
 import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
+import { PROJECTS, MARKDOWN } from './seo.mjs';
 
 const ROOT = join(import.meta.dirname, '..');
 const OUT = join(ROOT, 'dist-hostinger'), SITE = join(ROOT, 'site'), DEPLOY = join(ROOT, 'deploy/hostinger');
@@ -21,7 +22,10 @@ const walk = (dir) => readdirSync(dir).flatMap((f) => { const p = join(dir, f); 
 for (const p of walk(OUT)) if (p.endsWith('.DS_Store')) rmSync(p);
 
 // 3. the checks: both pages there, and every root-absolute file the html / js / css names is in the output
-for (const f of ['index.html', 'about.html']) if (!existsSync(join(OUT, f))) fail(`${f} is missing from the build`);
+// (Dec 27: and a page per project, beam.html …, and the sitemap and llms.txt: vite.config.js's seo plugin, scripts/seo.mjs;
+// Dec 29: and each page's Markdown, index.md …)
+for (const f of ['index.html', 'about.html', ...PROJECTS.map((p) => p.path + '.html'), 'robots.txt', 'sitemap.xml', 'llms.txt',
+  ...MARKDOWN.map(([name]) => name + '.md')]) if (!existsSync(join(OUT, f))) fail(`${f} is missing from the build`);
 const missing = new Set();
 for (const p of walk(OUT).filter((p) => /\.(html|js|css)$/.test(p))) {
   for (const m of readFileSync(p, 'utf8').matchAll(/["'`(]\/((?:[\w.-]+\/)*[\w.-]+\.(?:png|jpe?g|webp|avif|svg|woff2|json|js|css))(?=[?#"'`)])/g)) {
